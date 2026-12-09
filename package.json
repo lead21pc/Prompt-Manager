@@ -12,13 +12,13 @@
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test tests/m0.test.ts tests/m1.test.ts tests/m12.test.ts",
-    "test:ui": "node --import tsx --test --test-concurrency=1 tests/m0-ui.test.ts tests/m1-ui.test.ts tests/m12-ui.test.ts",
+    "test": "node --import tsx --test tests/m0.test.ts tests/m1.test.ts tests/m12.test.ts tests/m2.test.ts",
+    "test:ui": "node --import tsx --test --test-concurrency=1 tests/m0-ui.test.ts tests/m1-ui.test.ts tests/m12-ui.test.ts tests/m2-ui.test.ts",
     "desktop:compile": "node desktop/build.mjs",
     "desktop:dev": "npm run desktop:compile && electron . --desktop-dev",
     "desktop:start": "electron .",
     "desktop:build": "npm run build && npm run desktop:compile && node desktop/package.mjs",
-    "test:desktop": "node --import tsx --test --test-concurrency=1 tests/desktop.test.ts"
+    "test:desktop": "node --import tsx --test --test-concurrency=1 tests/desktop.test.ts tests/m2-desktop.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

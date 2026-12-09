@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import OperationPanel from './OperationPanel';
+import type { TextSelection, OperationRequest } from '../operation-types';
 import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow, Revision, ComparisonSource, DocumentComparison } from '../workspace-types';
 
 async function api<T>(route: string, body?: unknown, method = 'POST'): Promise<T> {
@@ -9,6 +11,7 @@ async function api<T>(route: string, body?: unknown, method = 'POST'): Promise<T
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
 }
+
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
 type Draft = { content: string; expectedHash: string };
@@ -41,7 +44,7 @@ function FileTree({ documents, selected, open, candidates, toggle, prefix = '' }
   })}</ul>;
 }
 
-export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
+export function PhysicalDiff({ diff, onFact }: { diff: DocumentDiff; onFact?: (id: string) => void }) {
   const [layout, setLayout] = useState<'split' | 'inline'>('split');
   const [change, setChange] = useState(0);
   const leftPane = useRef<HTMLDivElement>(null), rightPane = useRef<HTMLDivElement>(null), inlinePane = useRef<HTMLDivElement>(null);
@@ -49,7 +52,7 @@ export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
   function jump(index: number) {
     if (!diff.facts.length) return;
     const next = (index + diff.facts.length) % diff.facts.length;
-    setChange(next);
+    setChange(next); onFact?.(diff.facts[next].id);
     const factId = diff.facts[next].id;
     for (const pane of [leftPane.current, rightPane.current, inlinePane.current]) {
       const anchor = pane?.querySelector<HTMLElement>(`[data-change="${factId}"]`);
@@ -74,6 +77,7 @@ export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
         {!diff.facts.length && <option value="">Không có thay đổi</option>}
         {diff.facts.map((f, i) => <option key={f.id} value={f.id}>{i + 1}: {f.type} ({f.oldRange?.start ?? '—'} → {f.newRange?.start ?? '—'})</option>)}
       </select>
+      {onFact && <button disabled={!diff.facts.length} onClick={() => onFact(diff.facts[change].id)}>Dùng vùng thay đổi cho LLM</button>}
     </div>
     <div data-testid="physical-diff" data-layout={layout} className="font-mono text-xs">
       {layout === 'split' ? <div className="flex min-w-0">
@@ -107,9 +111,9 @@ export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
   </section>;
 }
 
-function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
+function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact }: {
   selection: ComparisonSelection; setSelection: React.Dispatch<React.SetStateAction<ComparisonSelection>>;
-  documents: WorkspaceDocument[]; onLoaded: (result: DocumentComparison) => void;
+  documents: WorkspaceDocument[]; onLoaded: (result: DocumentComparison) => void; onFact: (diff?: OperationRequest['diff']) => void;
 }) {
   const [histories, setHistories] = useState<Record<string, Revision[]>>({});
   const [result, setResult] = useState<DocumentComparison | null>(null);
@@ -118,7 +122,7 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
   const [comparing, setComparing] = useState(false);
   const generation = useRef(0);
   useEffect(() => {
-    generation.current++; setResult(null); setError(''); setStale(false); setComparing(false);
+    onFact(undefined); generation.current++; setResult(null); setError(''); setStale(false); setComparing(false);
   }, [selection.left, selection.right]);
   useEffect(() => {
     generation.current++; setComparing(false);
@@ -128,7 +132,7 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
       if (source.kind !== 'current') return false;
       const doc = documents.find(d => d.id === source.documentId);
       return !doc || !!doc.missing || doc.currentHash !== source.contentHash || doc.relativePath !== source.relativePath;
-    })) { setStale(true); setResult(null); }
+    })) { setStale(true); setResult(null); onFact(undefined); }
   }, [documents, result]);
   useEffect(() => {
     let cancelled = false;
@@ -144,6 +148,7 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
     setSelection(previous => ({ ...previous, [side]: value }));
   }
   async function compare() {
+    onFact(undefined);
     const token = ++generation.current;
     setComparing(true); setError(''); setResult(null); setStale(false);
     const source = (side: ComparisonSide): ComparisonSource => side.revisionId
@@ -191,7 +196,7 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
         </p>)}
       </div>
       {!result.facts.length && <p>Không có thay đổi</p>}
-      <PhysicalDiff diff={result} />
+      <PhysicalDiff diff={result} onFact={id => onFact({ left: result.left.kind === 'current' ? { kind: 'current', documentId: result.left.documentId } : { kind: 'revision', revisionId: result.left.revisionId! }, right: result.right.kind === 'current' ? { kind: 'current', documentId: result.right.documentId } : { kind: 'revision', revisionId: result.right.revisionId! }, leftHash: result.left.contentHash, rightHash: result.right.contentHash, factIds: [id] })} />
     </>}
   </section>;
 }
@@ -215,6 +220,13 @@ export default function DocumentWorkspace() {
   const [oldId, setOldId] = useState(''), [newId, setNewId] = useState('');
   const [diff, setDiff] = useState<DocumentDiff | null>(null);
   const [snapshot, setSnapshot] = useState<{ id: string; content: string } | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<TextSelection | null>(null);
+  const [operationDiff, setOperationDiff] = useState<OperationRequest['diff']>();
+  useEffect(() => { setPendingSelection(null); setOperationDiff(undefined); }, [active]);
+  function capture(area: HTMLTextAreaElement, source: TextSelection['source'], hash: string) {
+    if (!opened || area.selectionEnd <= area.selectionStart) return;
+    setPendingSelection({ documentId: opened.document.id, source, contentHash: hash, range: { start: area.selectionStart, end: area.selectionEnd }, selectedText: area.value.slice(area.selectionStart, area.selectionEnd) });
+  }
   const editor = useRef<HTMLTextAreaElement>(null);
   const dirty = !!opened && !!draft && draft.content !== normalized(opened.content);
   const external = opened && documents.find(d => d.id === opened.document.id)?.currentHash !== opened.hash;
@@ -341,7 +353,7 @@ export default function DocumentWorkspace() {
         {!active && <p>Chọn thư mục chứa file .txt, .md, .yaml hoặc .yml. Không cần API key.</p>}
       </aside>
       <main className="flex-1 min-w-0 overflow-auto p-4">
-        <ComparisonPanel selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
+        <ComparisonPanel onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
           setDocuments(previous => previous.map(doc => {
             const source = [result.left, result.right].find(s => s.kind === 'current' && s.documentId === doc.id);
             return source ? { ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 } : doc;
@@ -368,7 +380,7 @@ export default function DocumentWorkspace() {
           {opened.lineEnding === 'mixed' && <p className="bg-yellow-50 p-2">Line ending hỗn hợp: có thể đọc, từ chối lưu thay đổi để tránh chuyển đổi âm thầm.</p>}
           {opened.parsed.error && <p role="alert" className="bg-yellow-50 p-2 whitespace-pre-wrap">YAML không hợp lệ; vẫn sửa raw text và so sánh được. {opened.parsed.error}</p>}
           <textarea ref={editor} aria-label="Nội dung tài liệu" spellCheck={false} disabled={busy}
-            className="w-full min-h-72 h-[40vh] border rounded p-3 font-mono text-sm leading-[21px] whitespace-pre" value={draft.content} onChange={e => changeContent(e.target.value)} />
+            className="w-full min-h-72 h-[40vh] border rounded p-3 font-mono text-sm leading-[21px] whitespace-pre" value={draft.content} onSelect={e => { if (!dirty && !external) capture(e.currentTarget, { kind: 'current', documentId: opened.document.id }, opened.hash); else setPendingSelection(null); }} onChange={e => changeContent(e.target.value)} />
           {!!opened.parsed.entries.length && <details className="my-2"><summary>Cấu trúc bản đã lưu</summary>{opened.parsed.entries.filter(e => e.title).map((entry, i) =>
             <button key={i} className="m-1 text-xs" onClick={() => goLine(entry.line, draft.content)}>{entry.title} · {entry.line}–{entry.endLine}</button>)}</details>}
           <section aria-label="Lịch sử revision" className="mt-4">
@@ -385,10 +397,11 @@ export default function DocumentWorkspace() {
                 const data = await api<{ content: string }>(`/revisions/${oldId}`); setSnapshot({ id: oldId, content: data.content });
               })}>Đọc snapshot cũ</button>
             </div>
-            {snapshot && <details open className="my-2"><summary>Snapshot {snapshot.id}</summary><pre className="whitespace-pre-wrap border p-3 max-h-80 overflow-auto" data-testid="snapshot-content">{snapshot.content}</pre></details>}
+            {snapshot && <details open className="my-2"><summary>Snapshot {snapshot.id}</summary><pre className="whitespace-pre-wrap border p-3 max-h-80 overflow-auto" data-testid="snapshot-content">{snapshot.content}</pre><details><summary>Chọn đoạn trong snapshot</summary><textarea aria-label="Nội dung snapshot" readOnly className="w-full h-48 font-mono border" value={normalized(snapshot.content)} onSelect={e => capture(e.currentTarget, { kind: 'revision', revisionId: snapshot.id }, opened.revisions.find(r => r.id === snapshot.id)!.contentHash)} /></details></details>}
             {diff && <PhysicalDiff diff={diff} />}
           </section>
         </>}
+        <OperationPanel workspaceId={active} pending={pendingSelection} diff={operationDiff} documents={documents} opened={opened} draft={draft?.content} apply={changeContent} />
       </main>
     </div>
   </div>;

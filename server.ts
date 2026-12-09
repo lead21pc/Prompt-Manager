@@ -21,7 +21,7 @@ if (process.env.PROMPT_MANAGER_PORT) app.use((req, res, next) => {
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
-export const localWorkspaceApi = workspaceApi();
+export const localWorkspaceApi = workspaceApi(() => readDb().aiState!);
 app.use('/api/local', localWorkspaceApi);
 app.use(express.json());
 const PORT = 3000;
