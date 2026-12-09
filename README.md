@@ -2,6 +2,20 @@
 
 # Prompt Manager
 
+## M1.2 — so sánh nhiều tài liệu theo cặp
+
+Trong cây thư mục, dùng **Lọc tên/đường dẫn** để lọc theo chuỗi con, không phân biệt hoa thường. Filter chỉ xét đường dẫn, không đọc nội dung; **Tìm** vẫn tìm nội dung/heading/YAML như M1. Checkbox chọn tập tài liệu để so sánh; click tên file vẫn mở editor. Filter ẩn một tài liệu không bỏ lựa chọn của nó.
+
+Ở **So sánh tài liệu**, tài liệu đầu tiên được chọn điền A, tài liệu thứ hai điền B; chọn thêm không đổi cặp hiện tại. Hai dropdown tài liệu chỉ dùng tập đã chọn. Mỗi bên chọn độc lập **CURRENT** hoặc revision; **Đổi A/B** đổi cả tài liệu và nguồn. Bỏ tài liệu đang dùng sẽ để trống bên tương ứng. Đổi workspace hoặc tải lại ứng dụng xóa tập lựa chọn; không lưu phiên so sánh. Lịch sử revision của editor và chức năng đọc snapshot cũ vẫn giữ nguyên.
+
+**So sánh A/B** đọc CURRENT từ filesystem tại lần bấm, không lấy draft hoặc tự thay bằng latest revision. Kết quả ghi rõ nguồn, đường dẫn, revision nếu có và SHA-256 từng bên. Mở CURRENT vẫn ghi nhận revision thật theo cơ chế quan sát của M1. Quét lại/tìm kiếm/mở/lưu thành công cập nhật trạng thái đã quan sát; nếu CURRENT của kết quả khác trạng thái đó hoặc mất file, kết quả bị xóa và yêu cầu so sánh lại. Không có watcher hoặc cam kết phát hiện tức thời. CURRENT bị mất báo lỗi; vẫn chọn được revision nếu snapshot còn nguyên.
+
+**Hai cột** có hai vùng cuộn độc lập và vạch chia cố định 50/50. **Thay đổi trước/sau** và dropdown vùng thay đổi đưa cả hai pane tới cùng vùng, kể cả bên chỉ có ô trống khi thêm/xóa. **Liền dòng** dùng cùng kết quả; chuyển chế độ không tính diff lại. Mọi đường so sánh dùng chung `documentDiff`, không gọi LLM. Không đổi SQLite schema/revision/snapshots và không thêm dependency.
+
+API mới: `POST /api/local/diff` nhận `{ left, right }`; mỗi nguồn là `{ kind: 'current', documentId }` hoặc `{ kind: 'revision', revisionId }`. Response có `left/right` mô tả nguồn và cùng mô hình rows/facts. `GET /api/local/diff?old=…&new=…` vẫn hoạt động, dùng chung đường tính toán, nay hỗ trợ revision khác tài liệu. Không tạo revision ID giả cho CURRENT.
+
+Kiểm chứng M1.2: `npm run lint`, `npm run build`, `npm run desktop:compile`, `npm test`, `npm run test:ui`, `npm run test:desktop`. Test mới dùng corpus đủ dài, wheel input thật, đo `scrollTop` hai bên, kiểm tra vị trí hunk, phản hồi đến muộn, đổi nguồn, stale/delete và giữ draft. Bản exe/ASAR được đóng gói riêng trong `.cache/m12-package/` để kiểm thử; ZIP M1.1 trong `release/` không được thay thế bởi task M1.2.
+
 ## M1.1 — ứng dụng desktop Windows
 
 Giải nén toàn bộ `release/Prompt-Manager-0.1.1-win-x64.zip` vào thư mục có quyền đọc, rồi mở **Prompt Manager.exe**. Giữ các file runtime đi kèm exe. Không cần Node/npm, terminal hay browser. Đây là bản portable dạng thư mục, không phải installer. Chưa cấu hình code signing; chưa có updater.

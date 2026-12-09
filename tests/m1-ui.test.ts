@@ -48,7 +48,8 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'So sánh', exact: true }).click();
     const diff = page.getByTestId('physical-diff'); await diff.waitFor();
     assert.equal(await diff.getAttribute('data-layout'), 'split');
-    const splitIds = await diff.locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change')));
+    const splitIds = await diff.getByTestId('diff-old-pane').locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change')));
+    assert.deepEqual(await diff.getByTestId('diff-new-pane').locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change'))), splitIds);
     await page.getByRole('button', { name: 'Liền dòng', exact: true }).click();
     assert.equal(await diff.getAttribute('data-layout'), 'inline');
     assert.deepEqual(await diff.locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change'))), splitIds);

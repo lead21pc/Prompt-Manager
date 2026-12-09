@@ -26,6 +26,7 @@ export function workspaceApi() {
   router.get('/documents/:id/revisions', (req, res) => res.json(store.revisions(req.params.id)));
   router.get('/revisions/:id', (req, res) => res.json(store.revision(req.params.id)));
   router.get('/diff', (req, res) => res.json(store.diff(String(req.query.old || ''), String(req.query.new || ''))));
+  router.post('/diff', (req, res) => res.json(store.compare(req.body?.left, req.body?.right)));
   router.use(((error, _req, res, _next) => {
     if (!(error instanceof WorkspaceError)) process.parentPort?.postMessage({ type: 'storage-failure', code: 'WORKSPACE_IO' });
     res.status(error instanceof WorkspaceError ? error.status : 500).json({ error: error instanceof Error ? error.message : 'Thao tác workspace thất bại; dữ liệu chưa được xác nhận.' });

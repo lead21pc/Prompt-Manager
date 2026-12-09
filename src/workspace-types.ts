@@ -14,6 +14,16 @@ export interface OpenDocument {
   lineEnding: 'LF' | 'CRLF' | 'mixed'; parsed: ParsedDocument; revisions: Revision[];
 }
 export interface SearchHit { document: WorkspaceDocument; line: number; preview: string }
+export type ComparisonSource =
+  | { kind: 'current'; documentId: string }
+  | { kind: 'revision'; revisionId: string };
+export interface ComparisonProvenance {
+  kind: 'current' | 'revision'; documentId: string; revisionId?: string;
+  contentHash: string; relativePath: string; type: WorkspaceDocument['type'];
+}
+export interface DocumentComparison extends DocumentDiff {
+  left: ComparisonProvenance; right: ComparisonProvenance;
+}
 export interface WordPart { value: string; added?: boolean; removed?: boolean }
 export interface DiffRow {
   oldLine?: number; newLine?: number; oldText?: string; newText?: string;
@@ -24,6 +34,6 @@ export interface DiffFact {
   oldRange?: { start: number; end: number }; newRange?: { start: number; end: number };
 }
 export interface DocumentDiff {
-  oldRevisionId: string; newRevisionId: string; rows: DiffRow[]; facts: DiffFact[];
+  oldRevisionId?: string; newRevisionId?: string; rows: DiffRow[]; facts: DiffFact[];
   oldStructure?: ParsedDocument; newStructure?: ParsedDocument;
 }

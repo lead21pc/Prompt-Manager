@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow } from '../workspace-types';
+import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow, Revision, ComparisonSource, DocumentComparison } from '../workspace-types';
 
 async function api<T>(route: string, body?: unknown, method = 'POST'): Promise<T> {
   const res = await fetch(`/api/local${route}`, body === undefined ? {} : {
@@ -12,9 +12,14 @@ async function api<T>(route: string, body?: unknown, method = 'POST'): Promise<T
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
 type Draft = { content: string; expectedHash: string };
+type ComparisonSide = { documentId: string; revisionId: string };
+type ComparisonSelection = { candidates: string[]; left: ComparisonSide; right: ComparisonSide };
+const emptySide = (): ComparisonSide => ({ documentId: '', revisionId: '' });
+const emptyComparison = (): ComparisonSelection => ({ candidates: [], left: emptySide(), right: emptySide() });
 
-function FileTree({ documents, selected, open, prefix = '' }: {
+function FileTree({ documents, selected, open, candidates, toggle, prefix = '' }: {
   documents: WorkspaceDocument[]; selected?: string; open: (id: string) => void; prefix?: string;
+  candidates: string[]; toggle: (id: string) => void;
 }) {
   const groups = new Map<string, WorkspaceDocument[]>();
   for (const doc of documents) {
@@ -25,24 +30,32 @@ function FileTree({ documents, selected, open, prefix = '' }: {
   return <ul className="pl-3 space-y-1">{[...groups].map(([name, docs]) => {
     const nested = docs[0].relativePath.replace(/\\/g, '/') !== prefix + name;
     return <li key={name}>{nested ? <details open><summary>{name}/</summary>
-      <FileTree documents={docs} prefix={`${prefix}${name}/`} selected={selected} open={open} />
-    </details> : <button disabled={!!docs[0].missing} title={docs[0].relativePath}
+      <FileTree documents={docs} prefix={`${prefix}${name}/`} selected={selected} open={open} candidates={candidates} toggle={toggle} />
+    </details> : <div className="flex items-start gap-1">
+      <input type="checkbox" aria-label={`Chọn so sánh ${docs[0].relativePath}`} checked={candidates.includes(docs[0].id)} onChange={() => toggle(docs[0].id)} />
+      <button disabled={!!docs[0].missing} title={docs[0].relativePath}
       className={`text-left w-full p-1 rounded break-all ${selected === docs[0].id ? 'bg-blue-100' : ''} ${docs[0].missing ? 'text-gray-400 line-through' : ''}`}
       onClick={() => open(docs[0].id)}>{name} <small className="text-gray-500">{docs[0].missing ? '(đã xóa)' : docs[0].type}</small>
       {docs[0].structure?.error && <small className="block text-amber-700">Lỗi parse/encoding</small>}
-      {selected === docs[0].id && <small className="block text-blue-700">Đang mở</small>}</button>}</li>;
+      {selected === docs[0].id && <small className="block text-blue-700">Đang mở</small>}</button></div>}</li>;
   })}</ul>;
 }
 
 export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
   const [layout, setLayout] = useState<'split' | 'inline'>('split');
   const [change, setChange] = useState(0);
-  const container = useRef<HTMLDivElement>(null);
+  const leftPane = useRef<HTMLDivElement>(null), rightPane = useRef<HTMLDivElement>(null), inlinePane = useRef<HTMLDivElement>(null);
   useEffect(() => { setChange(0); }, [diff]);
   function jump(index: number) {
+    if (!diff.facts.length) return;
     const next = (index + diff.facts.length) % diff.facts.length;
     setChange(next);
-    container.current?.querySelector(`[data-change="${diff.facts[next]?.id}"]`)?.scrollIntoView({ block: 'center' });
+    const factId = diff.facts[next].id;
+    for (const pane of [leftPane.current, rightPane.current, inlinePane.current]) {
+      const anchor = pane?.querySelector<HTMLElement>(`[data-change="${factId}"]`);
+      if (pane && anchor) pane.scrollTo({ top: pane.scrollTop + anchor.getBoundingClientRect().top
+        - pane.getBoundingClientRect().top - (pane.clientHeight - anchor.offsetHeight) / 2 });
+    }
   }
   function words(row: DiffRow, side: 'old' | 'new') {
     if (!row.words) return side === 'old' ? row.oldText : row.newText;
@@ -62,16 +75,26 @@ export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
         {diff.facts.map((f, i) => <option key={f.id} value={f.id}>{i + 1}: {f.type} ({f.oldRange?.start ?? '—'} → {f.newRange?.start ?? '—'})</option>)}
       </select>
     </div>
-    <div ref={container} data-testid="physical-diff" data-layout={layout} className="font-mono text-xs overflow-auto max-h-96">
+    <div data-testid="physical-diff" data-layout={layout} className="font-mono text-xs">
+      {layout === 'split' ? <div className="flex min-w-0">
+        {(['old', 'new'] as const).map((side, sideIndex) => <React.Fragment key={side}>
+          {sideIndex === 1 && <div role="separator" aria-orientation="vertical" aria-label="Vạch chia hai bản" className="w-1 shrink-0 bg-gray-500" />}
+          <div ref={side === 'old' ? leftPane : rightPane} data-testid={`diff-${side}-pane`} aria-label={side === 'old' ? 'Bản bên trái' : 'Bản bên phải'}
+            tabIndex={0} className="flex-1 min-w-0 overflow-auto overscroll-contain max-h-96">
+            {diff.rows.map((row, i) => <pre key={i} data-change={row.factId} data-row={i}
+              data-line={side === 'old' ? row.oldLine : row.newLine}
+              className={`whitespace-pre-wrap break-all p-1 min-h-6 border-l-4 ${row.factId === diff.facts[change]?.id ? 'border-blue-500' : 'border-transparent'} ${row.type === 'unchanged' ? '' : side === 'old' ? 'bg-red-50' : 'bg-green-50'}`}>
+              {(side === 'old' ? row.oldLine : row.newLine) ?? ' '} {words(row, side)}
+            </pre>)}
+          </div>
+        </React.Fragment>)}
+      </div> : <div ref={inlinePane} className="overflow-auto overscroll-contain max-h-96">
       {diff.rows.map((row, i) => <div key={i} data-change={row.factId} className={row.factId === diff.facts[change]?.id ? 'border-l-4 border-blue-500' : 'border-l-4 border-transparent'}>
-        {layout === 'split' ? <div className="grid grid-cols-2 divide-x">
-          <pre className={`whitespace-pre-wrap break-all p-1 ${row.type === 'unchanged' ? '' : 'bg-red-50'}`}>{row.oldLine ?? ' '} {words(row, 'old')}</pre>
-          <pre className={`whitespace-pre-wrap break-all p-1 ${row.type === 'unchanged' ? '' : 'bg-green-50'}`}>{row.newLine ?? ' '} {words(row, 'new')}</pre>
-        </div> : row.type === 'unchanged' ? <pre className="whitespace-pre-wrap p-1"> {row.newLine} {row.newText}</pre> : <>
+        {row.type === 'unchanged' ? <pre className="whitespace-pre-wrap p-1"> {row.newLine} {row.newText}</pre> : <>
           {row.oldText !== undefined && <pre className="whitespace-pre-wrap break-all p-1 bg-red-50">− {row.oldLine} {words(row, 'old')}</pre>}
           {row.newText !== undefined && <pre className="whitespace-pre-wrap break-all p-1 bg-green-50">+ {row.newLine} {words(row, 'new')}</pre>}
         </>}
-      </div>)}
+      </div>)}</div>}
     </div>
     <p className="text-xs p-2 text-gray-500">CRLF/LF được coi tương đương khi so sánh. Dòng trống cuối biểu thị newline cuối file.</p>
     {(diff.oldStructure || diff.newStructure) && <details className="p-2"><summary>Cấu trúc và phạm vi nguồn</summary>
@@ -84,11 +107,102 @@ export function PhysicalDiff({ diff }: { diff: DocumentDiff }) {
   </section>;
 }
 
+function ComparisonPanel({ selection, setSelection, documents, onLoaded }: {
+  selection: ComparisonSelection; setSelection: React.Dispatch<React.SetStateAction<ComparisonSelection>>;
+  documents: WorkspaceDocument[]; onLoaded: (result: DocumentComparison) => void;
+}) {
+  const [histories, setHistories] = useState<Record<string, Revision[]>>({});
+  const [result, setResult] = useState<DocumentComparison | null>(null);
+  const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const generation = useRef(0);
+  useEffect(() => {
+    generation.current++; setResult(null); setError(''); setStale(false); setComparing(false);
+  }, [selection.left, selection.right]);
+  useEffect(() => {
+    generation.current++; setComparing(false);
+  }, [documents]);
+  useEffect(() => {
+    if (result && [result.left, result.right].some(source => {
+      if (source.kind !== 'current') return false;
+      const doc = documents.find(d => d.id === source.documentId);
+      return !doc || !!doc.missing || doc.currentHash !== source.contentHash || doc.relativePath !== source.relativePath;
+    })) { setStale(true); setResult(null); }
+  }, [documents, result]);
+  useEffect(() => {
+    let cancelled = false;
+    const ids = [...new Set([selection.left.documentId, selection.right.documentId].filter(Boolean))];
+    void Promise.all(ids.map(async id => [id, await api<Revision[]>(`/documents/${id}/revisions`)] as const))
+      .then(entries => { if (!cancelled) setHistories(Object.fromEntries(entries)); })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { cancelled = true; };
+  }, [selection.left.documentId, selection.right.documentId, documents]);
+  useEffect(() => () => { generation.current++; }, []);
+  function changeSide(side: 'left' | 'right', value: ComparisonSide) {
+    generation.current++;
+    setSelection(previous => ({ ...previous, [side]: value }));
+  }
+  async function compare() {
+    const token = ++generation.current;
+    setComparing(true); setError(''); setResult(null); setStale(false);
+    const source = (side: ComparisonSide): ComparisonSource => side.revisionId
+      ? { kind: 'revision', revisionId: side.revisionId } : { kind: 'current', documentId: side.documentId };
+    try {
+      const data = await api<DocumentComparison>('/diff', { left: source(selection.left), right: source(selection.right) });
+      if (token !== generation.current) return;
+      onLoaded(data); setResult(data);
+    } catch (e) { if (token === generation.current) setError(e instanceof Error ? e.message : String(e)); }
+    finally { if (token === generation.current) setComparing(false); }
+  }
+  return <section aria-label="So sánh tài liệu" className="border rounded p-3 mb-4">
+    <h2 className="font-bold">So sánh tài liệu · Đã chọn {selection.candidates.length}</h2>
+    {!selection.candidates.length && <p>Đánh dấu tài liệu trong cây thư mục để chọn cặp A/B.</p>}
+    {(['left', 'right'] as const).map((side, index) => {
+      const value = selection[side], label = index === 0 ? 'A' : 'B';
+      return <div key={side} className="flex flex-wrap items-center gap-2 my-2">
+        <label>{label}: <select aria-label={`Tài liệu ${label}`} value={value.documentId}
+          onChange={e => changeSide(side, { documentId: e.target.value, revisionId: '' })}>
+          <option value="">Chọn tài liệu</option>
+          {documents.filter(d => selection.candidates.includes(d.id)).map(d => <option key={d.id} value={d.id}>{d.relativePath}{d.missing ? ' (đã mất file)' : ''}</option>)}
+        </select></label>
+        <label>Nguồn <select aria-label={`Nguồn ${label}`} disabled={!value.documentId} value={value.revisionId}
+          onChange={e => changeSide(side, { ...value, revisionId: e.target.value })}>
+          <option value="">CURRENT · file trên đĩa</option>
+          {(histories[value.documentId] || []).map((r, i) => <option key={r.id} value={r.id}>{i + 1} · {r.observedAt} · {r.id.slice(0, 8)}</option>)}
+        </select></label>
+      </div>;
+    })}
+    <div className="flex gap-2">
+      <button disabled={!selection.left.documentId || !selection.right.documentId} onClick={() => {
+        generation.current++; setSelection(previous => ({ ...previous, left: previous.right, right: previous.left }));
+      }}>Đổi A/B</button>
+      <button disabled={comparing || !selection.left.documentId || !selection.right.documentId} onClick={() => void compare()}>
+        {comparing ? 'Đang so sánh…' : 'So sánh A/B'}
+      </button>
+    </div>
+    <p className="text-xs text-gray-500 mt-2">CURRENT đọc file khi so sánh, không dùng draft. Quét lại để kiểm tra thay đổi bên ngoài.</p>
+    {stale && <p role="status" className="bg-yellow-50 p-2">Nguồn CURRENT đã thay đổi hoặc mất file. Hãy so sánh lại để nạp dữ liệu mới.</p>}
+    {error && <p role="alert" className="bg-red-50 p-2 whitespace-pre-wrap">{error}</p>}
+    {result && <>
+      <div className="text-xs break-all my-2" data-testid="comparison-provenance">
+        {[result.left, result.right].map((source, i) => <p key={i}>
+          {i === 0 ? 'A' : 'B'}: {source.relativePath} · {source.kind === 'current' ? 'CURRENT' : `revision ${source.revisionId}`} · {source.type} · SHA-256 {source.contentHash}
+        </p>)}
+      </div>
+      {!result.facts.length && <p>Không có thay đổi</p>}
+      <PhysicalDiff diff={result} />
+    </>}
+  </section>;
+}
+
 export default function DocumentWorkspace() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [active, setActive] = useState('');
   const [root, setRoot] = useState('');
   const [documents, setDocuments] = useState<WorkspaceDocument[]>([]);
+  const [filter, setFilter] = useState('');
+  const [comparison, setComparison] = useState<ComparisonSelection>(emptyComparison);
   const [opened, setOpened] = useState<OpenDocument | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [query, setQuery] = useState('');
@@ -164,12 +278,26 @@ export default function DocumentWorkspace() {
   async function selectWorkspace(id: string) {
     await perform(async () => {
       await scan(id); setActive(id); setOpened(null); setDraft(null); setHits([]); setSearched(false); setDiff(null); setSnapshot(null);
+      setComparison(emptyComparison()); setFilter('');
     });
   }
   async function registerWorkspace(rootPath: string) {
     const w = await api<Workspace>('/workspaces', { rootPath });
     setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setActive(w.id);
-    setOpened(null); setDraft(null); setHits([]); setSearched(false); await scan(w.id);
+    setOpened(null); setDraft(null); setHits([]); setSearched(false); setDiff(null); setSnapshot(null);
+    setComparison(emptyComparison()); setFilter(''); await scan(w.id);
+  }
+  function toggleCandidate(id: string) {
+    setComparison(previous => {
+      if (previous.candidates.includes(id)) return {
+        candidates: previous.candidates.filter(candidate => candidate !== id),
+        left: previous.left.documentId === id ? emptySide() : previous.left,
+        right: previous.right.documentId === id ? emptySide() : previous.right,
+      };
+      return { candidates: [...previous.candidates, id],
+        left: !previous.left.documentId ? { documentId: id, revisionId: '' } : previous.left,
+        right: previous.left.documentId && !previous.right.documentId ? { documentId: id, revisionId: '' } : previous.right };
+    });
   }
   return <div id="document-workspace" className="flex-1 flex flex-col min-h-0 text-sm bg-white [&_button]:border [&_button]:rounded [&_button]:px-2 [&_button]:py-1 [&_button]:disabled:opacity-40 [&_input]:border [&_input]:rounded [&_input]:p-2 [&_select]:border [&_select]:rounded [&_select]:p-1">
     <div className="p-3 border-b flex flex-wrap gap-2 items-center">
@@ -194,9 +322,13 @@ export default function DocumentWorkspace() {
     {!!warnings.length && <div role="alert" className="p-2 bg-yellow-50 whitespace-pre-wrap">{warnings.join('\n')}</div>}
     <div className="flex flex-1 overflow-hidden">
       <aside className="w-80 shrink-0 border-r p-3 overflow-auto">
+        <label className="block mb-3">Lọc tên/đường dẫn
+          <input aria-label="Lọc tên/đường dẫn" className="w-full" value={filter} onChange={e => { setFilter(e.target.value); setSearched(false); }} />
+        </label>
         <form className="flex gap-1 mb-3" onSubmit={e => { e.preventDefault(); void perform(async () => {
           const data = await api<{ hits: SearchHit[]; errors: string[] }>(`/workspaces/${active}/search?q=${encodeURIComponent(query)}`);
           setHits(data.hits); setWarnings(data.errors); setSearched(true);
+          await scan(active);
         }); }}>
           <input aria-label="Tìm nội dung" className="w-full min-w-0" value={query} onChange={e => { setQuery(e.target.value); setSearched(false); }} placeholder="Tên file, nội dung, heading, YAML" />
           <button disabled={busy || !active}>Tìm</button>
@@ -204,10 +336,17 @@ export default function DocumentWorkspace() {
         {searched ? <div><p>{hits.length} kết quả</p><button onClick={() => setSearched(false)}>Cây thư mục</button>
           {hits.map(hit => <button className="block w-full text-left my-2 break-all" key={`${hit.document.id}:${hit.line}`} disabled={busy}
             onClick={() => void openDocument(hit.document.id, hit.line)}>{hit.document.relativePath}:{hit.line}<small className="block">{hit.preview}</small></button>)}
-        </div> : <fieldset disabled={busy}><FileTree documents={documents} selected={opened?.document.id} open={id => void openDocument(id)} /></fieldset>}
+        </div> : <fieldset disabled={busy}><FileTree documents={documents.filter(d => d.relativePath.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))}
+          selected={opened?.document.id} open={id => void openDocument(id)} candidates={comparison.candidates} toggle={toggleCandidate} /></fieldset>}
         {!active && <p>Chọn thư mục chứa file .txt, .md, .yaml hoặc .yml. Không cần API key.</p>}
       </aside>
       <main className="flex-1 min-w-0 overflow-auto p-4">
+        <ComparisonPanel selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
+          setDocuments(previous => previous.map(doc => {
+            const source = [result.left, result.right].find(s => s.kind === 'current' && s.documentId === doc.id);
+            return source ? { ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 } : doc;
+          }));
+        }} />
         {!opened || !draft ? <p>Chọn file trong workspace để mở và sửa nội dung.</p> : <>
           <div className="flex flex-wrap items-center gap-3 mb-2">
             <h2 className="font-bold break-all">{opened.document.relativePath}{dirty ? ' • chưa lưu' : ''}</h2>

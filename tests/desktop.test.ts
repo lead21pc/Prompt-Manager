@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
+import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
 
 const repo = path.resolve('.');
 const url = 'http://127.0.0.1:43127';
@@ -104,6 +105,20 @@ test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff
     await app.close(); app = undefined; await assertClosed();
     assert.match(fs.readFileSync(path.join(data, 'desktop.log'), 'utf8'), /backend ready/);
     assert.deepEqual(installFiles(), beforeInstall, 'Runtime must not add files to the install directory');
+  } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('M1.2 desktop: offline filter, candidates, pair comparison, independent panes and hunk navigation', { timeout: 120000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-m12-desktop-'));
+  const root = path.join(directory, 'corpus'); comparisonCorpus(root);
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launch(path.join(directory, 'data'));
+    const page = await pageOf(app);
+    await page.getByLabel('Đường dẫn workspace').fill(root);
+    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await basicComparisonFlow(page);
+    await app.close(); app = undefined; await assertClosed();
   } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

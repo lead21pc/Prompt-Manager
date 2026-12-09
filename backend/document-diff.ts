@@ -2,7 +2,7 @@ import { diffArrays, diffWordsWithSpace } from 'diff';
 import type { DocumentDiff, DiffRow } from '../src/workspace-types';
 
 // CRLF and LF are equivalent for physical diff; final newline remains significant.
-export function documentDiff(oldText: string, newText: string, oldRevisionId: string, newRevisionId: string): DocumentDiff {
+export function documentDiff(oldText: string, newText: string, oldRevisionId?: string, newRevisionId?: string): DocumentDiff {
   const parts = diffArrays(oldText.replace(/\r\n/g, '\n').split('\n'), newText.replace(/\r\n/g, '\n').split('\n'));
   const rows: DiffRow[] = [];
   const facts: DocumentDiff['facts'] = [];
