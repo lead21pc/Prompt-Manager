@@ -12,7 +12,10 @@ export function workspaceApi() {
     try {
       store ??= new WorkspaceStore(process.env.PROMPT_MANAGER_WORKSPACE_DATA || path.join(path.dirname(process.env.PROMPT_MANAGER_DB_PATH || path.join(process.cwd(), 'data', 'db.json')), 'workspace'));
       next();
-    } catch (error: any) { res.status(500).json({ error: `Không mở được SQLite/metadata; không reset dữ liệu. ${error.message}` }); }
+    } catch (error: any) {
+      process.parentPort?.postMessage({ type: 'storage-failure', code: 'SQLITE_OR_SNAPSHOTS' });
+      res.status(500).json({ error: `Không mở được SQLite/metadata; không reset dữ liệu. ${error.message}` });
+    }
   });
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));
@@ -24,6 +27,7 @@ export function workspaceApi() {
   router.get('/revisions/:id', (req, res) => res.json(store.revision(req.params.id)));
   router.get('/diff', (req, res) => res.json(store.diff(String(req.query.old || ''), String(req.query.new || ''))));
   router.use(((error, _req, res, _next) => {
+    if (!(error instanceof WorkspaceError)) process.parentPort?.postMessage({ type: 'storage-failure', code: 'WORKSPACE_IO' });
     res.status(error instanceof WorkspaceError ? error.status : 500).json({ error: error instanceof Error ? error.message : 'Thao tác workspace thất bại; dữ liệu chưa được xác nhận.' });
   }) as import('express').ErrorRequestHandler);
   return router;

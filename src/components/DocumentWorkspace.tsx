@@ -166,6 +166,11 @@ export default function DocumentWorkspace() {
       await scan(id); setActive(id); setOpened(null); setDraft(null); setHits([]); setSearched(false); setDiff(null); setSnapshot(null);
     });
   }
+  async function registerWorkspace(rootPath: string) {
+    const w = await api<Workspace>('/workspaces', { rootPath });
+    setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setActive(w.id);
+    setOpened(null); setDraft(null); setHits([]); setSearched(false); await scan(w.id);
+  }
   return <div id="document-workspace" className="flex-1 flex flex-col min-h-0 text-sm bg-white [&_button]:border [&_button]:rounded [&_button]:px-2 [&_button]:py-1 [&_button]:disabled:opacity-40 [&_input]:border [&_input]:rounded [&_input]:p-2 [&_select]:border [&_select]:rounded [&_select]:p-1">
     <div className="p-3 border-b flex flex-wrap gap-2 items-center">
       <label>Workspace <select aria-label="Workspace đã đăng ký" value={active} disabled={busy} onChange={e => void selectWorkspace(e.target.value)}>
@@ -173,13 +178,15 @@ export default function DocumentWorkspace() {
         {workspaces.map(w => <option key={w.id} value={w.id}>{w.rootPath}</option>)}
       </select></label>
       <form className="flex gap-2 flex-1" onSubmit={e => { e.preventDefault(); void perform(async () => {
-        const w = await api<Workspace>('/workspaces', { rootPath: root });
-        setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setActive(w.id);
-        setOpened(null); setDraft(null); setHits([]); setSearched(false); await scan(w.id);
+        await registerWorkspace(root);
       }); }}>
         <input aria-label="Đường dẫn workspace" className="min-w-40 flex-1" placeholder="Đường dẫn tuyệt đối tới thư mục có sẵn" value={root} onChange={e => setRoot(e.target.value)} />
         <button disabled={busy || !root.trim()}>Đăng ký thư mục</button>
       </form>
+      {window.promptManagerDesktop && <button disabled={busy} onClick={() => void perform(async () => {
+        const selected = await window.promptManagerDesktop!.chooseWorkspace();
+        if (selected) { setRoot(selected); await registerWorkspace(selected); }
+      })}>Mở workspace…</button>}
       <button disabled={busy || !active} onClick={() => void perform(async () => { await scan(active); setNotice('Đã quét lại file trên đĩa.'); })}>Quét lại</button>
     </div>
     {error && <div role="alert" className="p-3 bg-red-50 text-red-800 whitespace-pre-wrap">{error}</div>}

@@ -3,6 +3,9 @@ data/
 build/
 dist/
 coverage/
+.cache/
+release/
+desktop-dist/
 .DS_Store
 *.log
 .env*

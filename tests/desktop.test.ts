@@ -1,0 +1,200 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import net from 'node:net';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { _electron as electron } from 'playwright';
+import type { ElectronApplication, Page } from 'playwright';
+
+const repo = path.resolve('.');
+const url = 'http://127.0.0.1:43127';
+const executablePath = process.env.PROMPT_MANAGER_TEST_EXE;
+function env(data: string) {
+  const value: NodeJS.ProcessEnv = { ...process.env, PROMPT_MANAGER_USER_DATA: data, GEMINI_API_KEY: '' };
+  delete value.ELECTRON_RUN_AS_NODE;
+  if (executablePath) value.PATH = `${process.env.SystemRoot}\\System32;${process.env.SystemRoot}`;
+  return value;
+}
+async function launch(data: string, dev = false) {
+  return electron.launch({ ...(executablePath ? { executablePath, args: [] } : { args: [repo, ...(dev ? ['--desktop-dev'] : [])] }),
+    env: env(data), cwd: os.tmpdir(), timeout: 40000 });
+}
+async function pageOf(app: ElectronApplication) {
+  const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor(); return page;
+}
+async function assertClosed() {
+  await assert.rejects(fetch(`${url}/api/local/workspaces`));
+}
+async function backendPid(app: ElectronApplication) {
+  return app.evaluate(({ app }) => app.getAppMetrics().find(metric => metric.name === 'Prompt Manager Backend')!.pid);
+}
+async function assertExited(pid: number) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try { process.kill(pid, 0); } catch { return; }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.fail(`Backend process ${pid} is still alive`);
+}
+
+test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff, restart/draft and process cleanup', { timeout: 120000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-desktop-'));
+  const data = path.join(directory, 'app-data'), root = path.join(directory, 'Tài liệu');
+  fs.mkdirSync(root); const file = path.join(root, 'desktop.md'); fs.writeFileSync(file, '# Desktop\noriginal text\n');
+  let app: ElectronApplication | undefined;
+  const installFiles = () => executablePath ? fs.readdirSync(path.dirname(executablePath), { recursive: true }).sort() : [];
+  const beforeInstall = installFiles();
+  try {
+    app = await launch(data, process.env.PROMPT_MANAGER_TEST_DEV === '1');
+    let page = await pageOf(app);
+    const pid = await backendPid(app);
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    const security = await app.evaluate(({ BrowserWindow }) => {
+      const prefs = (BrowserWindow.getAllWindows()[0].webContents as any).getLastWebPreferences();
+      return { node: prefs.nodeIntegration, isolation: prefs.contextIsolation, sandbox: prefs.sandbox };
+    });
+    assert.deepEqual(security, { node: false, isolation: true, sandbox: true });
+    assert.equal(await page.evaluate(() => typeof (window as any).require), 'undefined');
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.promptManagerDesktop!)), ['chooseWorkspace']);
+    // SIMULATED DEPENDENCY: only OS dialog selection is supplied; real preload/IPC/API/core are exercised.
+    await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
+    await page.getByRole('button', { name: 'Mở workspace…', exact: true }).click();
+    await page.getByRole('button', { name: /desktop.md markdown/ }).click();
+    const editor = () => page.getByRole('textbox', { name: 'Nội dung tài liệu', exact: true });
+    await editor().fill('# Desktop\nchanged desktop\n');
+    await page.getByRole('button', { name: 'Lưu file', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
+    assert.equal(fs.readFileSync(file, 'utf8'), '# Desktop\nchanged desktop\n');
+    await page.getByLabel('Tìm nội dung').fill('changed desktop');
+    await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+    await page.getByRole('button', { name: /desktop.md:2/ }).click();
+    await page.getByRole('button', { name: 'So sánh', exact: true }).click();
+    await page.getByTestId('physical-diff').waitFor();
+    await page.getByRole('button', { name: 'Đọc snapshot cũ', exact: true }).click();
+    assert.match(await page.getByTestId('snapshot-content').innerText(), /original text/);
+    await page.screenshot({ path: path.join(repo, '.cache', executablePath ? 'packaged.png' : process.env.PROMPT_MANAGER_TEST_DEV === '1' ? 'desktop-dev.png' : 'desktop.png') });
+    const records = await (await fetch(`${url}/api/local/workspaces`)).json();
+    const workspaceId = records.activeWorkspaceId;
+    assert.equal(records.workspaces[0].rootPath, fs.realpathSync(root));
+    assert.ok(fs.existsSync(path.join(data, 'workspace', 'workspace.sqlite')));
+    assert.equal(fs.readdirSync(path.join(data, 'workspace', 'snapshots')).length, 2);
+    // Persist an unsaved draft across an actual application shutdown/relaunch.
+    await editor().fill('retained unsaved desktop draft');
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
+    await app.close(); app = undefined; await assertClosed(); await assertExited(pid);
+    app = await launch(data); page = await pageOf(app);
+    await page.getByRole('button', { name: /desktop.md markdown/ }).click();
+    assert.equal(await editor().inputValue(), 'retained unsaved desktop draft');
+    assert.equal((await (await fetch(`${url}/api/local/workspaces`)).json()).activeWorkspaceId, workspaceId);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Bỏ draft / nạp lại', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'phục hồi draft' }).waitFor({ state: 'hidden' });
+    // Missing/moved workspace stays registered and surfaces an error; no corpus reset.
+    fs.renameSync(root, root + '-moved');
+    await page.getByRole('button', { name: 'Quét lại', exact: true }).click();
+    await page.getByRole('alert').first().waitFor();
+    assert.ok(fs.existsSync(file.replace(root, root + '-moved')));
+    const denied = await fetch(`${url}/api/local/workspaces`, { headers: { Origin: 'https://untrusted.example' } });
+    assert.equal(denied.status, 403);
+    assert.deepEqual(errors, []);
+    await app.close(); app = undefined; await assertClosed();
+    assert.match(fs.readFileSync(path.join(data, 'desktop.log'), 'utf8'), /backend ready/);
+    assert.deepEqual(installFiles(), beforeInstall, 'Runtime must not add files to the install directory');
+  } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('M1.1 backend crash: visible error and bounded shutdown, no automatic respawn', { timeout: 30000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-desktop-crash-'));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launch(directory); await pageOf(app);
+    const pid = await backendPid(app);
+    const messages: string[] = [];
+    app.on('console', message => messages.push(message.text()));
+    await app.evaluate(({ dialog }) => {
+      dialog.showErrorBox = (_title, content) => { console.log('PM_FATAL:' + content); };
+    });
+    const exited = app.waitForEvent('close');
+    process.kill(pid); await exited; app = undefined;
+    assert.match(messages.join('\n'), /PM_FATAL:Backend đã dừng/);
+    assert.equal(fs.readFileSync(path.join(directory, 'desktop.log'), 'utf8').match(/backend ready/g)?.length, 1);
+    await assertClosed(); await assertExited(pid);
+  } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('M1.1 startup: occupied loopback port and unwritable app-data surface fatal error without reset', { timeout: 30000 }, async () => {
+  // The harness substitutes only the blocking OS error dialog so the failure can be asserted unattended.
+  const directory = fs.mkdtempSync(path.join(repo, '.cache', 'startup-'));
+  const runtime = createRequire(import.meta.url)('electron') as string;
+  const listener = net.createServer();
+  await new Promise<void>(resolve => listener.listen(43127, '127.0.0.1', resolve));
+  try {
+    for (const mode of ['port', 'data']) {
+      const result = path.join(directory, `${mode}.txt`), data = path.join(directory, mode);
+      if (mode === 'data') fs.writeFileSync(data, 'preserve app-data fixture');
+      const harness = path.join(directory, `${mode}.cjs`);
+      fs.writeFileSync(harness, `const {app,dialog}=require('electron'); app.setAppPath(${JSON.stringify(repo)}); dialog.showErrorBox=(_title,text)=>require('node:fs').writeFileSync(${JSON.stringify(result)},text); require(${JSON.stringify(path.join(repo, 'desktop-dist/main.cjs'))});`);
+      const child = spawn(runtime, [harness], { cwd: os.tmpdir(), env: env(data), windowsHide: true, stdio: 'ignore' });
+      const deadline = setTimeout(() => child.kill(), 10000);
+      await once(child, 'exit'); clearTimeout(deadline);
+      assert.match(fs.readFileSync(result, 'utf8'), mode === 'port' ? /Cổng loopback 43127/ : /Không tạo được thư mục dữ liệu/);
+      if (mode === 'data') assert.equal(fs.readFileSync(data, 'utf8'), 'preserve app-data fixture');
+    }
+  } finally { await new Promise<void>(resolve => listener.close(() => resolve())); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('M1.1 recovery: corrupt SQLite and unavailable snapshots report errors without resetting bytes', { timeout: 90000 }, async () => {
+  for (const failure of ['sqlite', 'snapshots']) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-desktop-recovery-'));
+    const data = path.join(directory, 'app-data'); fs.mkdirSync(path.join(data, 'workspace'), { recursive: true });
+    const target = path.join(data, 'workspace', failure === 'sqlite' ? 'workspace.sqlite' : 'snapshots');
+    fs.writeFileSync(target, 'preserve this corrupt fixture');
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launch(data); const page = await pageOf(app);
+      await page.getByRole('alert').filter({ hasText: 'không reset dữ liệu' }).waitFor();
+      assert.equal(fs.readFileSync(target, 'utf8'), 'preserve this corrupt fixture');
+      assert.match(fs.readFileSync(path.join(data, 'desktop.log'), 'utf8'), /storage failure/);
+    } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+    await assertClosed();
+  }
+});
+
+test('M1.1 bundled M0: real HTTP transport to local provider fixture, key boundary, execution and persisted legacy JSON', { timeout: 30000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-desktop-m0-'));
+  const calls: any[] = [];
+  const provider = http.createServer(async (req, res) => {
+    let content = ''; for await (const chunk of req) content += chunk;
+    calls.push({ authorization: req.headers.authorization, body: JSON.parse(content) });
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: 'Packaged provider fixture' } }], usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } }));
+  });
+  await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
+  let app: ElectronApplication | undefined;
+  const post = async (route: string, body: unknown) => {
+    const res = await fetch(url + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.ok([200, 201].includes(res.status), `HTTP ${res.status}`); return res.json();
+  };
+  try {
+    app = await launch(directory); await pageOf(app);
+    const key = 'desktop-fixture-only';
+    const state = await post('/api/ai/state', { providers: { openai: { enabled: true, apiKey: key,
+      baseUrl: `http://127.0.0.1:${(provider.address() as net.AddressInfo).port}/v1`, defaultModel: 'fixture-model' } } });
+    assert.equal(JSON.stringify(state).includes(key), false);
+    const prompt = await post('/api/prompts', { name: 'Desktop M0 fixture', template: 'Hello {{name}}',
+      modelConfig: { provider: 'openai', modelName: 'fixture-model', temperature: 0.2 } });
+    const result = await post(`/api/prompts/${prompt.id}/run`, { versionId: prompt.activeVersionId, variables: { name: 'Fixture' } });
+    assert.equal(result.success, true); assert.equal(result.response, 'Packaged provider fixture'); assert.equal(result.tokensUsed, 7);
+    assert.equal(calls[0].authorization, `Bearer ${key}`); assert.equal(calls[0].body.model, 'fixture-model');
+    assert.equal(fs.readFileSync(path.join(directory, 'desktop.log'), 'utf8').includes(key), false);
+    await app.close(); app = undefined;
+    app = await launch(directory); await pageOf(app);
+    const library = await (await fetch(url + '/api/prompts')).json();
+    assert.ok(library.runs.some((run: any) => run.id === result.id));
+    assert.ok(fs.existsSync(path.join(directory, 'db.json')));
+  } finally { await app?.close(); await new Promise<void>(resolve => provider.close(() => resolve())); fs.rmSync(directory, { recursive: true, force: true }); }
+});

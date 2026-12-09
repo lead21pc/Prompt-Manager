@@ -28,12 +28,12 @@
     "backend",
     "server.ts",
     "vite.config.ts",
-    "tests"
+    "tests",
+    "desktop"
   ],
   "exclude": [
     "node_modules",
     "dist",
-    "legacy_demo",
-    "src-tauri"
+    "legacy_demo"
   ]
 }

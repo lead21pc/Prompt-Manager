@@ -2,6 +2,56 @@
 
 # Prompt Manager
 
+## M1.1 — ứng dụng desktop Windows
+
+Giải nén toàn bộ `release/Prompt-Manager-0.1.1-win-x64.zip` vào thư mục có quyền đọc, rồi mở **Prompt Manager.exe**. Giữ các file runtime đi kèm exe. Không cần Node/npm, terminal hay browser. Đây là bản portable dạng thư mục, không phải installer. Chưa cấu hình code signing; chưa có updater.
+
+Electron mở backend Express bằng runtime Node đi kèm, chờ tín hiệu sẵn sàng rồi mở React. Production dùng assets đã build trong ASAR; không chạy Vite. Backend chỉ bind `127.0.0.1:43127`. Port cố định giữ origin/localStorage của draft qua restart; nếu bị chiếm, ứng dụng báo lỗi và thoát. Mở lần hai đưa cửa sổ hiện tại ra trước. Đóng app sẽ đóng HTTP, SQLite và backend; có thời hạn cưỡng chế dừng nếu cần. Backend lỗi không được tự spawn lại.
+
+Renderer có `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`; không có filesystem API. Preload chỉ mở hộp thoại chọn thư mục và trả đường dẫn user chọn. Backend M1 vẫn kiểm tra root/path. Production chặn navigation/cửa sổ mới, không bật DevTools mặc định, có CSP và kiểm tra Host/Origin cho HTTP desktop.
+
+Chọn **Mở workspace…** để dùng hộp thoại Windows; cách nhập đường dẫn tuyệt đối vẫn dùng được. Workspace là thư mục tài liệu do bạn sở hữu, không bị chuyển vào app-data. Editor/search/history/diff dùng offline, không cần cấu hình key.
+
+Thư mục dữ liệu desktop là Electron `app.getPath('userData')`: mặc định trên Windows là `%APPDATA%\Prompt Manager`. Đã xác nhận bằng chính exe đóng gói. Bên trong:
+
+- `workspace/workspace.sqlite`: metadata/identity M1, giữ schema hiện tại.
+- `workspace/snapshots/<sha256>`: snapshot byte bất biến.
+- `db.json`: thư viện/config/provider M0 legacy, không import vào document workspace.
+- `desktop.log`: version, startup, đường dẫn SQLite, lỗi storage và backend; không ghi raw key/header/nội dung prompt hay tài liệu.
+- `Local Storage/` cùng các thư mục Electron: draft và trạng thái renderer.
+
+Dữ liệu này nằm ngoài thư mục giải nén/bundle và giữ qua restart/thay binaries. Desktop bỏ qua `PROMPT_MANAGER_DB_PATH`/`PROMPT_MANAGER_WORKSPACE_DATA` từ shell để dùng một bộ dữ liệu nhất quán. `PROMPT_MANAGER_USER_DATA` là đường dẫn tuyệt đối tùy chọn cho fixture hoặc vị trí dữ liệu riêng, không phải đường dẫn corpus. Browser/dev cũ vẫn dùng cấu hình M0/M1 ở phần dưới.
+
+Không tự di chuyển dữ liệu dev. Nếu cần dùng lịch sử dev trong desktop: đóng cả hai ứng dụng, sao lưu `data/`, kiểm tra thư mục userData đích chưa có `db.json`/`workspace/`, rồi **copy** `data/db.json` và cả `data/workspace/` sang userData tương ứng. Không ghi đè đích đã có dữ liệu; giữ nguyên nguồn. Đường dẫn workspace đã đăng ký vẫn trỏ tới corpus cũ. Draft trong browser cũ không được tự copy sang Electron. Với thư mục dữ liệu đã tùy chỉnh, dùng đúng đường dẫn nguồn bạn đã cấu hình.
+
+SQLite hỏng, schema mới hơn, snapshot không truy cập được hoặc workspace đã mất đều báo lỗi; không reset corpus/DB. Lỗi backend/app-data/port có hộp thoại. Key legacy tiếp tục chỉ đọc/ghi ở backend và vẫn plaintext trong `db.json`: mã hóa bằng `safeStorage` là việc liên quan nhưng tách riêng, chưa thay định dạng hay tự migrate secret trong M1.1.
+
+### Build và kiểm chứng desktop
+
+```powershell
+npm install
+npm run dev                  # browser/dev M0/M1 vẫn giữ
+npm run desktop:dev          # Electron + Vite middleware
+npm run desktop:build        # production + Electron + ZIP Windows x64
+npm run desktop:start        # mở production build đã có
+npm run lint
+npm test
+npm run test:ui              # Playwright project-local; cần Edge
+npm run test:desktop         # build production/desktop trước
+$env:PROMPT_MANAGER_TEST_EXE = "$PWD/release/win-unpacked/Prompt Manager.exe"
+npm run test:desktop         # chạy chính exe đóng gói
+Remove-Item Env:PROMPT_MANAGER_TEST_EXE
+$env:PROMPT_MANAGER_TEST_DEV = '1'
+npm run test:desktop         # luồng desktop dev
+Remove-Item Env:PROMPT_MANAGER_TEST_DEV
+```
+
+Dependency Electron cần tải binary khi cài. Nếu npm chặn install script, chạy `node node_modules/electron/install.js` sau khi đã duyệt dependency; không cần thao tác này trên máy chỉ dùng bản ZIP. Bộ đóng gói dùng electron-builder với target Windows `zip`: [tài liệu Windows targets](https://www.electron.build/v26/docs/win/). Backend dùng [Electron utility process](https://www.electronjs.org/docs/latest/tutorial/process-model).
+
+Tests desktop dùng dữ liệu tạm, chạy cửa sổ thật, kiểm tra offline/save/search/history/diff, restart/draft, process PID, crash, port conflict, app-data lỗi, SQLite hỏng, snapshots lỗi và M0 qua provider HTTP fixture cục bộ. Chỉ phần trả kết quả hộp thoại native và hộp thoại lỗi chặn được mô phỏng để chạy tự động; không mock core/API. Kiểm tra native thủ công: mở exe → **Mở workspace…** → chọn thư mục fixture → **Select Folder** → mở file từ cây → sửa/lưu → đóng/mở lại. Không gọi provider thật trong các kiểm thử này.
+
+Kết quả kiểm chứng M1.1 ngày 10/12/2026: typecheck, production build/main/preload, 24 test M0/M1, 3 test UI và 5 test desktop đều PASS. Desktop đã chạy ở dev, production và exe giải nén từ ZIP sang thư mục khác; lần chạy ZIP dùng PATH chỉ có Windows, không có Node/npm, và không thêm file vào thư mục cài. Restart giữ metadata, snapshot, legacy execution và draft; PID backend đã thoát sau đóng app. Hộp thoại Windows thật đã mở và được quan sát qua accessibility, nhưng thao tác chọn thư mục native trọn vẹn NOT RUN do công cụ Windows lỗi geometry/activation; integration test thay kết quả dialog bằng fixture. Provider thật, code signing và installer NOT RUN/NOT CONFIGURED; artifact M1.1 là ZIP portable.
+
 ## M1 — workspace tài liệu local
 
 Luồng M1 hiện tại dùng file `.txt`, `.md`, `.yaml`, `.yml` trên đĩa làm nguồn nội dung hiện tại. Các phần mô tả prototype bên dưới vẫn thuộc thư viện prompt legacy.
@@ -23,12 +73,11 @@ Kiểm chứng bằng fixture tạm:
 npm run lint
 npm run build
 npm test
-# Dùng Playwright có sẵn, không cài global; cần Microsoft Edge.
-$env:PLAYWRIGHT_MODULE = '<đường dẫn module playwright hiện có>'
+# Playwright đã là devDependency trong dự án; cần Microsoft Edge.
 npm run test:ui
 ```
 
-UI tests thao tác app thật trên loopback, không gọi API LLM; một test HTTP lỗi lưu và một test filesystem lỗi được đánh dấu `SIMULATED DEPENDENCY`. Tauri vẫn là scaffold, chưa phải host production cho backend này. M1 chưa có watcher tự động hoặc khóa chống ghi đồng thời giữa ứng dụng ngoài; hash được kiểm tra ngay trước rename, vẫn còn cửa sổ race filesystem nhỏ. Generic document chưa có execution semantics; phần đó thuộc M2+.
+UI tests thao tác app thật trên loopback, không gọi API LLM; một test HTTP lỗi lưu và một test filesystem lỗi được đánh dấu `SIMULATED DEPENDENCY`. Electron là desktop host; scaffold Tauri, lockfile pnpm và gợi ý extension Tauri/Rust đã bị loại bỏ. M1 chưa có watcher tự động hoặc khóa chống ghi đồng thời giữa ứng dụng ngoài; hash được kiểm tra ngay trước rename, vẫn còn cửa sổ race filesystem nhỏ. Generic document chưa có execution semantics; phần đó thuộc M2+.
 
 ### A professional desktop IDE for Prompt Engineering.
 
@@ -308,7 +357,7 @@ npm install
 # Start the local development server and Vite sandbox environment
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) to access the desktop simulator layout.
+Developer có thể mở [http://127.0.0.1:3000](http://127.0.0.1:3000) để debug browser. Người dùng desktop mở exe trong bản ZIP theo phần M1.1 ở trên.
 
 ---
 
