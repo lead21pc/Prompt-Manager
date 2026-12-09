@@ -210,7 +210,7 @@ export class WorkspaceStore {
   diff(oldId: string, newId: string) {
     return this.compare({ kind: 'revision', revisionId: oldId }, { kind: 'revision', revisionId: newId });
   }
-  private comparisonSource(source: ComparisonSource) {
+  comparisonSource(source: ComparisonSource) {
     if (!source || typeof source !== 'object') throw new WorkspaceError('Nguồn so sánh không hợp lệ.');
     let content: string, document: WorkspaceDocument, contentHash: string, revisionId: string | undefined;
     if (source.kind === 'current' && typeof source.documentId === 'string' && source.documentId) {

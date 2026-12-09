@@ -1,8 +1,10 @@
 import express, { Router } from 'express';
 import path from 'node:path';
+import type { AIIntegrationState } from '../src/types';
+import { runOperation, resolveOperation } from './llm-operation';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
-export function workspaceApi() {
+export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} })) {
   const router = Router() as Router & { close: () => void };
   router.use(express.json({ limit: '16mb' }));
   let store: WorkspaceStore;
@@ -16,6 +18,12 @@ export function workspaceApi() {
       process.parentPort?.postMessage({ type: 'storage-failure', code: 'SQLITE_OR_SNAPSHOTS' });
       res.status(500).json({ error: `Không mở được SQLite/metadata; không reset dữ liệu. ${error.message}` });
     }
+  });
+  router.post('/llm-operation', (req, res, next) => {
+    void runOperation(store, req.body, aiState()).then(result => res.json(result)).catch(next);
+  });
+  router.post('/llm-operation/validate', (req, res, next) => {
+    try { res.json(resolveOperation(store, req.body)); } catch (error) { next(error); }
   });
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));

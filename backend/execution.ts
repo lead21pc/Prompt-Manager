@@ -6,6 +6,7 @@ export interface ProviderResult {
   success: boolean;
   error?: string;
   tokensUsed?: number;
+  actualModel?: string;
 }
 
 export function publicAIState(state: AIIntegrationState): AIIntegrationState {
@@ -18,7 +19,7 @@ export function publicAIState(state: AIIntegrationState): AIIntegrationState {
 
 // Do not forward provider bodies/errors: they can echo credentials or request headers.
 export async function callProvider(
-  version: PromptVersion, content: string, state?: AIIntegrationState,
+  version: Pick<PromptVersion, 'modelConfig' | 'systemInstruction'>, content: string, state?: AIIntegrationState,
   onChunk?: (text: string) => void,
 ): Promise<ProviderResult> {
   const config = version.modelConfig;
@@ -53,7 +54,7 @@ export async function callProvider(
       }
       const result = await ai.models.generateContent(request);
       if (typeof result.text !== "string") return fail("Provider returned no text response.");
-      return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount };
+      return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount, actualModel: result.modelVersion };
     }
     const defaults: Record<string, string> = {
       openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1",
@@ -89,7 +90,7 @@ export async function callProvider(
       ? data.usage.input_tokens + data.usage.output_tokens : data.usage?.total_tokens;
     // Providers without native streaming deliver one real, buffered chunk; no simulated typing.
     if (onChunk && text) onChunk(text);
-    return { text, success: true, tokensUsed };
+    return { text, success: true, tokensUsed, actualModel: typeof data.model === 'string' ? data.model : undefined };
   } catch {
     return fail(`Provider ${provider} request failed or timed out.`);
   }
