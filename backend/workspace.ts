@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parseSource } from './document-parser';
 import { documentDiff } from './document-diff';
-import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit } from '../src/workspace-types';
+import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit, ComparisonSource, ComparisonProvenance, DocumentComparison } from '../src/workspace-types';
 
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -208,11 +208,35 @@ export class WorkspaceStore {
     return { revision, ...decode(bytes) };
   }
   diff(oldId: string, newId: string) {
-    const old = this.revision(oldId), next = this.revision(newId);
-    if (old.revision.documentId !== next.revision.documentId) throw new WorkspaceError('Chỉ so sánh revision cùng tài liệu.');
-    const type = this.document(old.revision.documentId).type;
-    return { ...documentDiff(old.content, next.content, oldId, newId),
-      oldStructure: parseSource(old.content, type), newStructure: parseSource(next.content, type) };
+    return this.compare({ kind: 'revision', revisionId: oldId }, { kind: 'revision', revisionId: newId });
+  }
+  private comparisonSource(source: ComparisonSource) {
+    if (!source || typeof source !== 'object') throw new WorkspaceError('Nguồn so sánh không hợp lệ.');
+    let content: string, document: WorkspaceDocument, contentHash: string, revisionId: string | undefined;
+    if (source.kind === 'current' && typeof source.documentId === 'string' && source.documentId) {
+      const opened = this.open(source.documentId);
+      ({ content, document } = opened); contentHash = opened.hash;
+    } else if (source.kind === 'revision' && typeof source.revisionId === 'string' && source.revisionId) {
+      const snapshot = this.revision(source.revisionId);
+      content = snapshot.content; document = this.document(snapshot.revision.documentId);
+      contentHash = snapshot.revision.contentHash; revisionId = snapshot.revision.id;
+    } else throw new WorkspaceError('Nguồn so sánh không hợp lệ.');
+    const provenance: ComparisonProvenance = { kind: source.kind, documentId: document.id,
+      contentHash, relativePath: document.relativePath, type: document.type,
+      ...(revisionId ? { revisionId } : {}) };
+    return { content, provenance };
+  }
+  compare(left: ComparisonSource, right: ComparisonSource): DocumentComparison {
+    const old = this.comparisonSource(left);
+    // Resolve identical sources once so CURRENT vs itself always compares the same read.
+    const same = left.kind === right?.kind && (left.kind === 'current'
+      ? left.documentId === (right as { documentId: string }).documentId
+      : left.revisionId === (right as { revisionId: string }).revisionId);
+    const next = same ? old : this.comparisonSource(right);
+    return { ...documentDiff(old.content, next.content, old.provenance.revisionId, next.provenance.revisionId),
+      left: old.provenance, right: next.provenance,
+      oldStructure: parseSource(old.content, old.provenance.type),
+      newStructure: parseSource(next.content, next.provenance.type) };
   }
   search(id: string, query: string) {
     const scan = this.scan(id), hits: SearchHit[] = [];
