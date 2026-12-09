@@ -1,0 +1,6 @@
+{
+  "name": "Prompt Manager",
+  "description": "A professional IDE for Prompt Engineering: design, version, test, benchmark, and evolve AI prompts with semantic differences, variables, and playgrounds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
