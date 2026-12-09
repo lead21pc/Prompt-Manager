@@ -7,10 +7,17 @@ import { workspaceApi } from "./backend/workspace-api";
 import path from "path";
 import fs from "fs";
 import { GoogleGenAI } from "@google/genai";
-import { createServer as createViteServer } from "vite";
 import { Prompt, PromptVersion, ExecutionRun, SemanticDiff, DiffSegment, ModuleDiff, MovedBlock, TreeNodeDiff, ArchitectureMetric, AISemanticComparison, VersionRecommendation, BenchmarkSuite, BenchmarkResult, TestCaseResult, GitCommit, GitBranch, GitRepository, GitIntegrationState, AIIntegrationState, AIProviderConfig, AeroPlugin } from "./src/types";
 
 export const app = express();
+if (process.env.PROMPT_MANAGER_PORT) app.use((req, res, next) => {
+  const host = `127.0.0.1:${process.env.PROMPT_MANAGER_PORT}`;
+  if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== `http://${host}`)) {
+    res.status(403).json({ error: 'Không cho phép origin này.' }); return;
+  }
+  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'");
+  next();
+});
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
@@ -1990,25 +1997,29 @@ const apiError: ErrorRequestHandler = (error, req, res, next) => {
 app.use("/api", apiError);
 
 // Vite dev server mounting or build asset hosting
-export async function startServer() {
+export async function startServer(options: { port?: number; distPath?: string } = {}) {
+  let vite: import('vite').ViteDevServer | undefined;
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    const { createServer: createViteServer } = await import('vite');
+    vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
+    const distPath = options.distPath || path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
 
-  const server = app.listen(PORT, "127.0.0.1", () => {
-    console.log(`[Prompt Manager Server] Booted successfully on http://127.0.0.1:${PORT}`);
-  });
-  server.on('close', () => localWorkspaceApi.close());
+  const server = await new Promise<import('node:http').Server>((resolve, reject) => {
+    const listening = app.listen(options.port ?? PORT, "127.0.0.1", () => resolve(listening));
+    listening.once('error', reject);
+  }).catch(async error => { localWorkspaceApi.close(); await vite?.close(); throw error; });
+  server.on('close', () => { localWorkspaceApi.close(); void vite?.close(); });
+  console.log(`[Prompt Manager Server] Booted successfully on http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`);
   return server;
 }
 
