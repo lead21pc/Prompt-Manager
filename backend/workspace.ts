@@ -1,0 +1,232 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { parseSource } from './document-parser';
+import { documentDiff } from './document-diff';
+import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit } from '../src/workspace-types';
+
+export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
+const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const types: Record<string, WorkspaceDocument['type']> = { '.txt': 'text', '.md': 'markdown', '.yaml': 'yaml', '.yml': 'yaml' };
+function decode(bytes: Buffer) {
+  try {
+    const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (content.includes('\0')) throw new Error();
+    const bom = content.startsWith('\uFEFF');
+    const text = bom ? content.slice(1) : content;
+    const crlf = text.includes('\r\n'), other = /(?<!\r)\n|\r(?!\n)/.test(text);
+    return { content: text, bom, lineEnding: (crlf && other || /\r(?!\n)/.test(text) ? 'mixed' : crlf ? 'CRLF' : 'LF') as OpenDocument['lineEnding'] };
+  } catch { throw new WorkspaceError('Không hỗ trợ encoding này; chỉ mở/lưu UTF-8. File gốc không bị thay đổi.'); }
+}
+
+export class WorkspaceStore {
+  readonly db: DatabaseSync;
+  readonly snapshots: string;
+  constructor(readonly directory: string) {
+    fs.mkdirSync(directory, { recursive: true });
+    this.snapshots = path.join(directory, 'snapshots');
+    this.db = new DatabaseSync(path.join(directory, 'workspace.sqlite'));
+    try {
+      this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+      const version = (this.db.prepare('PRAGMA user_version').get() as any).user_version;
+      if (version > 1) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
+      if (version === 0) this.transaction(() => this.db.exec(`
+        CREATE TABLE workspaces (id TEXT PRIMARY KEY, rootPath TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL, lastOpenedAt TEXT NOT NULL);
+        CREATE TABLE documents (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), relativePath TEXT NOT NULL, type TEXT NOT NULL, currentHash TEXT NOT NULL, missing INTEGER NOT NULL DEFAULT 0, fileKey TEXT NOT NULL DEFAULT '', UNIQUE(workspaceId, relativePath));
+        CREATE TABLE revisions (id TEXT PRIMARY KEY, documentId TEXT NOT NULL REFERENCES documents(id), contentHash TEXT NOT NULL, snapshotRef TEXT NOT NULL, observedAt TEXT NOT NULL);
+        CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        PRAGMA user_version = 1;
+      `));
+      this.db.prepare('SELECT id FROM revisions LIMIT 1').get();
+      fs.mkdirSync(this.snapshots, { recursive: true });
+    } catch (error) { this.db.close(); throw error; }
+  }
+  close() { this.db.close(); }
+  transaction<T>(action: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try { const result = action(); this.db.exec('COMMIT'); return result; }
+    catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
+  list() { return this.db.prepare('SELECT * FROM workspaces ORDER BY lastOpenedAt DESC').all() as unknown as Workspace[]; }
+  active() { return (this.db.prepare("SELECT value FROM state WHERE key='activeWorkspace'").get() as any)?.value as string | undefined; }
+  workspace(id: string) {
+    const value = this.db.prepare('SELECT * FROM workspaces WHERE id=?').get(id) as unknown as Workspace;
+    if (!value) throw new WorkspaceError('Workspace không tồn tại.', 404);
+    return value;
+  }
+  register(rootPath: string) {
+    if (typeof rootPath !== 'string' || !path.isAbsolute(rootPath)) throw new WorkspaceError('Cần đường dẫn thư mục tuyệt đối.');
+    const root = fs.realpathSync(rootPath);
+    if (!fs.statSync(root).isDirectory()) throw new WorkspaceError('Workspace phải là thư mục.');
+    if (this.within(this.directory, root)) throw new WorkspaceError('Không chọn thư mục metadata làm workspace.');
+    const now = new Date().toISOString();
+    this.db.prepare('INSERT INTO workspaces VALUES (?, ?, ?, ?) ON CONFLICT(rootPath) DO UPDATE SET lastOpenedAt=excluded.lastOpenedAt').run(randomUUID(), root, now, now);
+    const workspace = this.list().find(w => w.rootPath === root)!;
+    this.activate(workspace.id);
+    return workspace;
+  }
+  activate(id: string) {
+    const workspace = this.workspace(id);
+    this.transaction(() => {
+      this.db.prepare('UPDATE workspaces SET lastOpenedAt=? WHERE id=?').run(new Date().toISOString(), id);
+      this.db.prepare("INSERT INTO state VALUES ('activeWorkspace', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(id);
+    });
+    return workspace;
+  }
+  private within(root: string, target: string) {
+    const rel = path.relative(path.resolve(root), path.resolve(target));
+    return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
+  }
+  private file(workspaceId: string, relativePath: string) {
+    const root = this.workspace(workspaceId).rootPath;
+    if (!relativePath || path.isAbsolute(relativePath) || relativePath.includes(':')) throw new WorkspaceError('Đường dẫn không hợp lệ.');
+    const target = path.resolve(root, relativePath);
+    if (!this.within(root, target) || this.within(this.directory, target)) throw new WorkspaceError('Đường dẫn nằm ngoài workspace hoặc thuộc metadata.');
+    // Reject symlinks/junctions, including intermediate directories; do not follow them on save.
+    let current = root;
+    if (fs.realpathSync(root) !== root) throw new WorkspaceError('Workspace root đã bị thay thế.');
+    for (const segment of path.relative(root, target).split(path.sep)) {
+      current = path.join(current, segment);
+      if (fs.lstatSync(current).isSymbolicLink()) throw new WorkspaceError('Không mở symlink/junction.');
+    }
+    if (!fs.statSync(target).isFile()) throw new WorkspaceError('Đường dẫn không phải file.');
+    return target;
+  }
+  document(id: string) {
+    const doc = this.db.prepare('SELECT * FROM documents WHERE id=?').get(id) as unknown as WorkspaceDocument;
+    if (!doc) throw new WorkspaceError('Tài liệu không tồn tại.', 404);
+    return doc;
+  }
+  private snapshot(bytes: Buffer) {
+    const digest = hash(bytes), target = path.join(this.snapshots, digest);
+    try { fs.writeFileSync(target, bytes, { flag: 'wx', mode: 0o400 }); }
+    catch (error: any) { if (error.code !== 'EEXIST') throw error; }
+    if (hash(fs.readFileSync(target)) !== digest) throw new Error('Snapshot hỏng; từ chối ghi nhận revision.');
+    return digest;
+  }
+  private observe(workspaceId: string, relativePath: string, bytes: Buffer) {
+    const digest = this.snapshot(bytes);
+    const stat = fs.statSync(this.file(workspaceId, relativePath), { bigint: true });
+    const fileKey = stat.ino ? `${stat.dev}:${stat.ino}` : '';
+    return this.transaction(() => {
+      let doc = this.db.prepare('SELECT * FROM documents WHERE workspaceId=? AND relativePath=?').get(workspaceId, relativePath) as unknown as WorkspaceDocument;
+      if (!doc && fileKey) {
+        // Bounded rename heuristic: unique same filesystem identity + bytes, old path absent.
+        const candidates = this.db.prepare('SELECT * FROM documents WHERE workspaceId=? AND fileKey=? AND currentHash=?').all(workspaceId, fileKey, digest) as unknown as WorkspaceDocument[];
+        if (candidates.length === 1 && !fs.existsSync(path.join(this.workspace(workspaceId).rootPath, candidates[0].relativePath))) {
+          doc = { ...candidates[0], relativePath, type: types[path.extname(relativePath).toLowerCase()] };
+          this.db.prepare('UPDATE documents SET relativePath=?, type=? WHERE id=?').run(relativePath, doc.type, doc.id);
+        }
+      }
+      if (!doc) {
+        doc = { id: randomUUID(), workspaceId, relativePath, type: types[path.extname(relativePath).toLowerCase()], currentHash: '', missing: 0 };
+        this.db.prepare('INSERT INTO documents (id, workspaceId, relativePath, type, currentHash, missing) VALUES (?, ?, ?, ?, ?, 0)').run(doc.id, workspaceId, relativePath, doc.type, '');
+      }
+      if (doc.currentHash !== digest) {
+        this.db.prepare('INSERT INTO revisions VALUES (?, ?, ?, ?, ?)').run(randomUUID(), doc.id, digest, digest, new Date().toISOString());
+      }
+      this.db.prepare('UPDATE documents SET currentHash=?, missing=0, fileKey=? WHERE id=?').run(digest, fileKey, doc.id);
+      return { ...doc, currentHash: digest, missing: 0 };
+    });
+  }
+  scan(id: string) {
+    const workspace = this.activate(id), seen = new Set<string>(), errors: string[] = [];
+    const structures = new Map<string, WorkspaceDocument['structure']>();
+    const metadata = path.resolve(this.directory);
+    const walk = (directory: string) => {
+      let entries: fs.Dirent[];
+      try { entries = fs.readdirSync(directory, { withFileTypes: true }); }
+      catch (error: any) { errors.push(`${directory}: ${error.message}`); return; }
+      for (const entry of entries) {
+        const full = path.join(directory, entry.name);
+        if (entry.isSymbolicLink() || this.within(metadata, full) || ['.git', 'node_modules'].includes(entry.name)) continue;
+        if (entry.isDirectory()) { walk(full); continue; }
+        if (!entry.isFile() || !types[path.extname(entry.name).toLowerCase()]) continue;
+        const relative = path.relative(workspace.rootPath, full);
+        seen.add(relative);
+        try {
+          const bytes = fs.readFileSync(this.file(id, relative));
+          this.observe(id, relative, bytes);
+          try { structures.set(relative, parseSource(decode(bytes).content, types[path.extname(relative).toLowerCase()])); }
+          catch (error: any) { structures.set(relative, { entries: [], error: error.message }); }
+        } catch (error: any) { errors.push(`${relative}: ${error.message}`); }
+      }
+    };
+    walk(workspace.rootPath);
+    // Incomplete scans must not mark unreadable subtrees as deleted.
+    if (!errors.length) this.transaction(() => {
+      for (const doc of this.documents(id)) if (!seen.has(doc.relativePath)) this.db.prepare('UPDATE documents SET missing=1 WHERE id=?').run(doc.id);
+    });
+    return { documents: this.documents(id).map(doc => ({ ...doc, structure: structures.get(doc.relativePath) })), errors };
+  }
+  documents(id: string) { return this.db.prepare('SELECT * FROM documents WHERE workspaceId=? ORDER BY relativePath').all(id) as unknown as WorkspaceDocument[]; }
+  revisions(id: string) { this.document(id); return this.db.prepare('SELECT * FROM revisions WHERE documentId=? ORDER BY rowid').all(id) as unknown as Revision[]; }
+  open(id: string): OpenDocument {
+    const previous = this.document(id);
+    const bytes = fs.readFileSync(this.file(previous.workspaceId, previous.relativePath));
+    const decoded = decode(bytes);
+    const document = this.observe(previous.workspaceId, previous.relativePath, bytes);
+    return { document, ...decoded, hash: hash(bytes), parsed: parseSource(decoded.content, document.type), revisions: this.revisions(id) };
+  }
+  save(id: string, content: string, expectedHash: string) {
+    if (typeof content !== 'string' || typeof expectedHash !== 'string') throw new WorkspaceError('Thiếu nội dung hoặc hash gốc.');
+    const doc = this.document(id), target = this.file(doc.workspaceId, doc.relativePath);
+    const before = fs.readFileSync(target), format = decode(before);
+    if (hash(before) !== expectedHash) {
+      this.observe(doc.workspaceId, doc.relativePath, before);
+      throw new WorkspaceError('File đã thay đổi bên ngoài. Draft được giữ; hãy mở lại file để đối chiếu trước khi lưu.', 409);
+    }
+    const normalized = content.replace(/\r\n/g, '\n');
+    if (normalized === format.content.replace(/\r\n/g, '\n')) return this.open(id);
+    if (format.lineEnding === 'mixed') throw new WorkspaceError('File có line ending hỗn hợp; từ chối chuyển đổi âm thầm. Draft được giữ.');
+    const next = Buffer.from((format.bom ? '\uFEFF' : '') + (format.lineEnding === 'CRLF' ? normalized.replace(/\n/g, '\r\n') : normalized), 'utf8');
+    this.observe(doc.workspaceId, doc.relativePath, before);
+    this.snapshot(next); // Fail before writing the user's file if history storage is unavailable.
+    const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${randomUUID()}.tmp`);
+    let wrote = false;
+    try {
+      const fd = fs.openSync(temporary, 'wx', fs.statSync(target).mode);
+      try { fs.writeFileSync(fd, next); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      this.file(doc.workspaceId, doc.relativePath);
+      if (hash(fs.readFileSync(target)) !== expectedHash) throw new WorkspaceError('File thay đổi trong khi lưu; draft được giữ.', 409);
+      fs.renameSync(temporary, target);
+      wrote = true;
+      this.observe(doc.workspaceId, doc.relativePath, next);
+      return this.open(id);
+    } catch (error) {
+      if (wrote) throw new WorkspaceError('File đã ghi nhưng metadata chưa được xác nhận. Draft được giữ; scan/mở lại để phục hồi revision.', 500);
+      throw error;
+    } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+  }
+  revision(id: string) {
+    const revision = this.db.prepare('SELECT * FROM revisions WHERE id=?').get(id) as unknown as Revision;
+    if (!revision) throw new WorkspaceError('Revision không tồn tại.', 404);
+    if (!/^[a-f0-9]{64}$/.test(revision.snapshotRef)) throw new Error('Snapshot reference không hợp lệ.');
+    const bytes = fs.readFileSync(path.join(this.snapshots, revision.snapshotRef));
+    if (hash(bytes) !== revision.contentHash) throw new Error('Snapshot hỏng.');
+    return { revision, ...decode(bytes) };
+  }
+  diff(oldId: string, newId: string) {
+    const old = this.revision(oldId), next = this.revision(newId);
+    if (old.revision.documentId !== next.revision.documentId) throw new WorkspaceError('Chỉ so sánh revision cùng tài liệu.');
+    const type = this.document(old.revision.documentId).type;
+    return { ...documentDiff(old.content, next.content, oldId, newId),
+      oldStructure: parseSource(old.content, type), newStructure: parseSource(next.content, type) };
+  }
+  search(id: string, query: string) {
+    const scan = this.scan(id), hits: SearchHit[] = [];
+    if (!query.trim()) return { hits, errors: scan.errors };
+    const needle = query.toLocaleLowerCase();
+    for (const doc of scan.documents.filter(d => !d.missing)) {
+      try {
+        const opened = this.open(doc.id), lines = opened.content.split(/\r?\n/), matched = new Set<number>();
+        if (doc.relativePath.toLocaleLowerCase().includes(needle)) matched.add(1);
+        lines.forEach((line, i) => { if (line.toLocaleLowerCase().includes(needle)) matched.add(i + 1); });
+        opened.parsed.entries.forEach(entry => { if (`${entry.path} ${entry.title}`.toLocaleLowerCase().includes(needle)) matched.add(entry.line); });
+        for (const line of [...matched].sort((a, b) => a - b)) hits.push({ document: doc, line, preview: (lines[line - 1] || doc.relativePath).slice(0, 240) });
+      } catch (error: any) { scan.errors.push(`${doc.relativePath}: ${error.message}`); }
+    }
+    return { hits, errors: scan.errors };
+  }
+}

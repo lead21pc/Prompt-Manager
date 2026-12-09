@@ -1,0 +1,29 @@
+export interface Workspace { id: string; rootPath: string; createdAt: string; lastOpenedAt: string }
+export interface WorkspaceDocument {
+  id: string; workspaceId: string; relativePath: string;
+  type: 'text' | 'markdown' | 'yaml'; currentHash: string; missing: number;
+  structure?: ParsedDocument;
+}
+export interface Revision {
+  id: string; documentId: string; contentHash: string; snapshotRef: string; observedAt: string;
+}
+export interface StructureEntry { path: string; title: string; line: number; endLine: number; parent?: number }
+export interface ParsedDocument { entries: StructureEntry[]; error?: string }
+export interface OpenDocument {
+  document: WorkspaceDocument; content: string; hash: string; bom: boolean;
+  lineEnding: 'LF' | 'CRLF' | 'mixed'; parsed: ParsedDocument; revisions: Revision[];
+}
+export interface SearchHit { document: WorkspaceDocument; line: number; preview: string }
+export interface WordPart { value: string; added?: boolean; removed?: boolean }
+export interface DiffRow {
+  oldLine?: number; newLine?: number; oldText?: string; newText?: string;
+  type: 'unchanged' | 'added' | 'removed' | 'modified'; words?: WordPart[]; factId?: string;
+}
+export interface DiffFact {
+  id: string; type: 'added' | 'removed' | 'modified';
+  oldRange?: { start: number; end: number }; newRange?: { start: number; end: number };
+}
+export interface DocumentDiff {
+  oldRevisionId: string; newRevisionId: string; rows: DiffRow[]; facts: DiffFact[];
+  oldStructure?: ParsedDocument; newStructure?: ParsedDocument;
+}
