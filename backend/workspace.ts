@@ -30,13 +30,24 @@ export class WorkspaceStore {
     try {
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
       const version = (this.db.prepare('PRAGMA user_version').get() as any).user_version;
-      if (version > 1) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
+      if (version > 2) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
       if (version === 0) this.transaction(() => this.db.exec(`
         CREATE TABLE workspaces (id TEXT PRIMARY KEY, rootPath TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL, lastOpenedAt TEXT NOT NULL);
         CREATE TABLE documents (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), relativePath TEXT NOT NULL, type TEXT NOT NULL, currentHash TEXT NOT NULL, missing INTEGER NOT NULL DEFAULT 0, fileKey TEXT NOT NULL DEFAULT '', UNIQUE(workspaceId, relativePath));
         CREATE TABLE revisions (id TEXT PRIMARY KEY, documentId TEXT NOT NULL REFERENCES documents(id), contentHash TEXT NOT NULL, snapshotRef TEXT NOT NULL, observedAt TEXT NOT NULL);
         CREATE TABLE state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         PRAGMA user_version = 1;
+      `));
+      // Check the existing base before upgrading; malformed v1 data must not be stamped v2.
+      this.db.prepare('SELECT id, rootPath, createdAt, lastOpenedAt FROM workspaces LIMIT 1').get();
+      this.db.prepare('SELECT id, workspaceId, relativePath, currentHash FROM documents LIMIT 1').get();
+      this.db.prepare('SELECT id, documentId, contentHash, snapshotRef, observedAt FROM revisions LIMIT 1').get();
+      this.db.prepare('SELECT key, value FROM state LIMIT 1').get();
+      if (version < 2) this.transaction(() => this.db.exec(`
+        CREATE TABLE changes (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), observedAt TEXT NOT NULL, sources TEXT NOT NULL);
+        CREATE TABLE changelog_entries (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), status TEXT NOT NULL CHECK(status IN ('proposed','accepted','rejected')), origin TEXT NOT NULL CHECK(origin IN ('manual','llm')), text TEXT NOT NULL, entryCreatedAt TEXT NOT NULL, acceptedAt TEXT, metadata TEXT NOT NULL);
+        CREATE TABLE changelog_evidence (entryId TEXT NOT NULL REFERENCES changelog_entries(id), changeId TEXT NOT NULL REFERENCES changes(id), PRIMARY KEY(entryId, changeId));
+        PRAGMA user_version = 2;
       `));
       this.db.prepare('SELECT id FROM revisions LIMIT 1').get();
       fs.mkdirSync(this.snapshots, { recursive: true });

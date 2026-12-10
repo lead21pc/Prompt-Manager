@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import path from 'node:path';
 import type { AIIntegrationState } from '../src/types';
 import { runOperation, resolveOperation } from './llm-operation';
+import { ChangelogStore } from './changelog';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
 export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} })) {
@@ -24,6 +25,18 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   });
   router.post('/llm-operation/validate', (req, res, next) => {
     try { res.json(resolveOperation(store, req.body)); } catch (error) { next(error); }
+  });
+  router.post('/changes', (req, res) => res.status(201).json(new ChangelogStore(store).record(req.body)));
+  router.get('/changes', (req, res) => res.json(new ChangelogStore(store).changes(String(req.query.workspaceId || ''))));
+  router.get('/changes/:id', (req, res) => {
+    const log = new ChangelogStore(store); res.json(log.resolve(log.change(String(req.query.workspaceId || ''), req.params.id)));
+  });
+  router.get('/changelog/entries', (req, res) => res.json(new ChangelogStore(store).entries(String(req.query.workspaceId || ''))));
+  router.post('/changelog/entries', (req, res) => res.status(201).json(new ChangelogStore(store).manual(req.body)));
+  router.patch('/changelog/entries/:id', (req, res) => res.json(new ChangelogStore(store).patch(req.body?.workspaceId, req.params.id, req.body)));
+  router.post('/changelog/entries/:id/evidence', (req, res) => res.json(new ChangelogStore(store).attach(req.body?.workspaceId, req.params.id, req.body?.changeIds)));
+  router.post('/changelog/propose', (req, res, next) => {
+    void new ChangelogStore(store).propose(req.body, aiState()).then(entry => res.status(201).json(entry)).catch(next);
   });
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));
