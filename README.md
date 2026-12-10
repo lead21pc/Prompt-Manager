@@ -2,6 +2,8 @@
 
 # Prompt Manager
 
+Root hiện tại chứa ứng dụng document workspace đến M3. Thư mục `legacy/` lưu nguyên root GitHub cũ tại commit `038f9f04d31909537a009d51aab722b4613d18a1`, chỉ để tham khảo lịch sử; không dùng làm đầu vào build. `legacy_demo/` là bản prototype đã được lưu trong lịch sử local trước lần đồng bộ này.
+
 ## M3 — Changelog và Evidence
 
 Trong workspace, so sánh A/B rồi chọn **Ghi Change**. Chỉ thao tác này tạo Change; so sánh, lưu file và tạo revision không tự ghi changelog. Mở **Changelog**, chọn một hoặc nhiều Change, nhập **Entry thủ công**, chỉnh sửa và **Chấp nhận Entry** hoặc **Từ chối Entry**. Có bộ lọc tài liệu và trạng thái. Luồng thủ công không cần API key.
