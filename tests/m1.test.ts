@@ -151,7 +151,7 @@ test('M1 SQLite: schema version, newer schema refusal, corruption/unreadable dat
     const root = path.join(directory, 'corpus'); fs.mkdirSync(root); fs.writeFileSync(path.join(root, 'a.txt'), 'owned by user');
     const data = path.join(directory, 'metadata');
     const store = new WorkspaceStore(data);
-    assert.equal((store.db.prepare('PRAGMA user_version').get() as any).user_version, 1);
+    assert.equal((store.db.prepare('PRAGMA user_version').get() as any).user_version, 2);
     store.db.exec('PRAGMA user_version = 9'); store.close();
     assert.throws(() => new WorkspaceStore(data), /Schema mới hơn/);
     const db = new DatabaseSync(path.join(data, 'workspace.sqlite'));

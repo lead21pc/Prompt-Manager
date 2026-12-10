@@ -2,6 +2,22 @@
 
 # Prompt Manager
 
+## M3 — Changelog và Evidence
+
+Trong workspace, so sánh A/B rồi chọn **Ghi Change**. Chỉ thao tác này tạo Change; so sánh, lưu file và tạo revision không tự ghi changelog. Mở **Changelog**, chọn một hoặc nhiều Change, nhập **Entry thủ công**, chỉnh sửa và **Chấp nhận Entry** hoặc **Từ chối Entry**. Có bộ lọc tài liệu và trạng thái. Luồng thủ công không cần API key.
+
+Change giữ UUID, workspace, định danh tài liệu hai bên, loại nguồn, SHA-256 và thời điểm ghi nhận. CURRENT vẫn mang loại CURRENT, đồng thời tham chiếu revision snapshot bất biến mà M1 đã lưu; không dùng file hiện tại để tái dựng lịch sử. **Xem evidence** hiển thị nguồn, timestamp revision được quan sát, hash, DiffFact, phạm vi dòng và văn bản trước/sau. Một Entry có thể gắn nhiều Change từ nhiều tài liệu. Nếu snapshot mất/hỏng, Entry vẫn được giữ và evidence báo unavailable, không đổi sang nguồn mới.
+
+Entry bắt đầu ở `proposed`; người dùng chỉnh sửa rồi chọn `accepted` hoặc `rejected`. Entry accepted khóa văn bản/evidence; **Mở lại để sửa Entry** yêu cầu xác nhận, chuyển về proposed và cần chấp nhận lại. Không có thao tác xóa dữ liệu lịch sử trong M3. Thứ tự mặc định là thời điểm tạo Entry giảm dần, UUID phân định khi trùng thời điểm.
+
+**Đề xuất changelog bằng LLM** dùng provider/model đã cấu hình và đường gọi provider chung với M2. Chỉ gửi nguồn và các dòng thay đổi của Change đã chọn (giới hạn 48000 ký tự); kết quả có nội dung, diễn giải và độ bất định. Đề xuất luôn là proposed, không tự chấp nhận; lưu bản đề xuất gốc cùng provider/model/thời điểm/hash để phân biệt với nội dung người dùng chỉnh. Phản hồi đến muộn vẫn gắn với Change ban đầu và không ghi vào lựa chọn mới; tải lại changelog để xem đề xuất cũ đã lưu.
+
+`observedAt` là lúc ghi Change, `entryCreatedAt` là lúc tạo Entry, `acceptedAt` là lần chấp nhận gần nhất. Timestamp revision là lúc app quan sát revision, không phải ngày tạo tài liệu. Ngày lịch sử mặc định chưa xác định. Ngày đề xuất do người dùng hoặc LLM nhập luôn đi cùng căn cứ/độ bất định/nguồn và giữ nhãn proposed/chưa xác minh, kể cả sau khi chấp nhận Entry; không dùng để sắp xếp lịch sử. Không có hành động tự suy hoặc điền ngày.
+
+SQLite hiện có nâng từ v1 lên v2 bằng migration cộng thêm trong transaction: `changes`, `changelog_entries`, `changelog_evidence`. Không đổi schema revision, không thêm database/snapshot store, không nhập dữ liệu prototype cũ. Ứng dụng cũ chỉ hỗ trợ v1 sẽ từ chối mở v2.
+
+Kiểm chứng M3: `npm test`, `npm run test:ui`, `npm run lint`, `npm run build`, `npm run desktop:compile`, `npm run test:desktop`. Các kiểm thử LLM dùng HTTP stub tại loopback, không xác nhận chất lượng hoặc hành vi model thật. M3 không triển khai M4/M5, Git integration, export hoặc gắn kết quả diễn giải M2 làm evidence.
+
 ## M1.2 — so sánh nhiều tài liệu theo cặp
 
 Trong cây thư mục, dùng **Lọc tên/đường dẫn** để lọc theo chuỗi con, không phân biệt hoa thường. Filter chỉ xét đường dẫn, không đọc nội dung; **Tìm** vẫn tìm nội dung/heading/YAML như M1. Checkbox chọn tập tài liệu để so sánh; click tên file vẫn mở editor. Filter ẩn một tài liệu không bỏ lựa chọn của nó.

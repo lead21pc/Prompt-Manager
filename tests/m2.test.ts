@@ -82,7 +82,7 @@ test('M2 diff: backend recomputes facts, exact old/new text, hashes and identifi
     assert.throws(() => resolveOperation(f.store, { ...request, diff: { ...diff, factIds: ['fake'] } }), /không tồn tại/);
     assert.throws(() => resolveOperation(f.store, { ...request, diff: { ...diff, leftHash: 'fake' } }), /đã cũ/);
     assert.throws(() => resolveOperation(f.store, { ...request, operation: 'improve' }), /vùng chọn A/);
-    assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 1);
+    assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 2);
   } finally { f.close(); }
 });
 

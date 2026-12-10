@@ -55,9 +55,9 @@ test('M1.2 sources: all cross-document combinations, filesystem CURRENT/hash, hi
     assert.equal(revisions.length, 2);
     assert.deepEqual(contents(f.store.diff(revisions[0].id, revisions[1].id)), [a.content, '# A\ncurrent A']);
     assert.equal(f.store.revision(revisions[0].id).content, a.content);
-    assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 1);
+    assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 2);
     assert.deepEqual(f.store.db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r: any) => r.name),
-      ['documents', 'revisions', 'state', 'workspaces']);
+      ['changelog_entries', 'changelog_evidence', 'changes', 'documents', 'revisions', 'state', 'workspaces']);
   } finally { f.cleanup(); }
 });
 

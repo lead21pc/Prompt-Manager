@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import OperationPanel from './OperationPanel';
+import ChangelogPanel from './ChangelogPanel';
+import type { RecordedChange } from '../changelog-types';
 import type { TextSelection, OperationRequest } from '../operation-types';
 import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow, Revision, ComparisonSource, DocumentComparison } from '../workspace-types';
 
@@ -111,7 +113,8 @@ export function PhysicalDiff({ diff, onFact }: { diff: DocumentDiff; onFact?: (i
   </section>;
 }
 
-function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact }: {
+function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact, workspaceId, onRecorded }: {
+  workspaceId: string; onRecorded: (change: RecordedChange) => void;
   selection: ComparisonSelection; setSelection: React.Dispatch<React.SetStateAction<ComparisonSelection>>;
   documents: WorkspaceDocument[]; onLoaded: (result: DocumentComparison) => void; onFact: (diff?: OperationRequest['diff']) => void;
 }) {
@@ -196,12 +199,22 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact 
         </p>)}
       </div>
       {!result.facts.length && <p>Không có thay đổi</p>}
+      <button disabled={comparing || !result.facts.length} onClick={() => {
+        const token = generation.current; setComparing(true); setError('');
+        const source = (s: DocumentComparison['left']): ComparisonSource => s.kind === 'current' ? { kind: 'current', documentId: s.documentId } : { kind: 'revision', revisionId: s.revisionId! };
+        void api<RecordedChange>('/changes', { workspaceId, left: source(result.left), right: source(result.right), leftHash: result.left.contentHash, rightHash: result.right.contentHash })
+          .then(change => { if (token === generation.current) { onRecorded(change); } })
+          .catch(e => { if (token === generation.current) setError(e.message); })
+          .finally(() => { if (token === generation.current) setComparing(false); });
+      }}>Ghi Change</button>
+      <a href="#changelog-panel">Xem trong Changelog</a>
       <PhysicalDiff diff={result} onFact={id => onFact({ left: result.left.kind === 'current' ? { kind: 'current', documentId: result.left.documentId } : { kind: 'revision', revisionId: result.left.revisionId! }, right: result.right.kind === 'current' ? { kind: 'current', documentId: result.right.documentId } : { kind: 'revision', revisionId: result.right.revisionId! }, leftHash: result.left.contentHash, rightHash: result.right.contentHash, factIds: [id] })} />
     </>}
   </section>;
 }
 
 export default function DocumentWorkspace() {
+  const [recorded, setRecorded] = useState<RecordedChange | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [active, setActive] = useState('');
   const [root, setRoot] = useState('');
@@ -222,7 +235,7 @@ export default function DocumentWorkspace() {
   const [snapshot, setSnapshot] = useState<{ id: string; content: string } | null>(null);
   const [pendingSelection, setPendingSelection] = useState<TextSelection | null>(null);
   const [operationDiff, setOperationDiff] = useState<OperationRequest['diff']>();
-  useEffect(() => { setPendingSelection(null); setOperationDiff(undefined); }, [active]);
+  useEffect(() => { setPendingSelection(null); setOperationDiff(undefined); setRecorded(null); }, [active]);
   function capture(area: HTMLTextAreaElement, source: TextSelection['source'], hash: string) {
     if (!opened || area.selectionEnd <= area.selectionStart) return;
     setPendingSelection({ documentId: opened.document.id, source, contentHash: hash, range: { start: area.selectionStart, end: area.selectionEnd }, selectedText: area.value.slice(area.selectionStart, area.selectionEnd) });
@@ -353,7 +366,7 @@ export default function DocumentWorkspace() {
         {!active && <p>Chọn thư mục chứa file .txt, .md, .yaml hoặc .yml. Không cần API key.</p>}
       </aside>
       <main className="flex-1 min-w-0 overflow-auto p-4">
-        <ComparisonPanel onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
+        <ComparisonPanel workspaceId={active} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
           setDocuments(previous => previous.map(doc => {
             const source = [result.left, result.right].find(s => s.kind === 'current' && s.documentId === doc.id);
             return source ? { ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 } : doc;
@@ -401,6 +414,7 @@ export default function DocumentWorkspace() {
             {diff && <PhysicalDiff diff={diff} />}
           </section>
         </>}
+        <ChangelogPanel key={active} workspaceId={active} documents={documents} recorded={recorded} />
         <OperationPanel workspaceId={active} pending={pendingSelection} diff={operationDiff} documents={documents} opened={opened} draft={draft?.content} apply={changeContent} />
       </main>
     </div>
