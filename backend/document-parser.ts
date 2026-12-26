@@ -1,5 +1,6 @@
 import { isMap, isSeq, LineCounter, parseDocument } from 'yaml';
 import { fromMarkdown } from 'mdast-util-from-markdown';
+import { splitFrontmatter } from '../src/instruction-platforms';
 import type { ParsedDocument, WorkspaceDocument } from '../src/workspace-types';
 
 export function parseSource(source: string, type: WorkspaceDocument['type']): ParsedDocument {
@@ -18,7 +19,9 @@ export function parseSource(source: string, type: WorkspaceDocument['type']): Pa
         stack.push({ level, index: entries.length - 1 });
       } else node.children?.forEach(visit);
     }
-    visit(fromMarkdown(source));
+    // Blank the frontmatter, keeping line numbers: Markdown would read its closing --- as a heading underline.
+    const { raw, body } = splitFrontmatter(source);
+    visit(fromMarkdown(raw.replace(/[^\r\n]/g, '') + body));
     return { entries };
   }
   const counter = new LineCounter();

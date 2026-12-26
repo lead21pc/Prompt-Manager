@@ -76,7 +76,7 @@ npm run test:desktop
 | Command | Scope and prerequisites |
 | --- | --- |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
-| `npm test` | Backend M0-M3 tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
+| `npm test` | Backend M0-M3, foundation, and preview tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
@@ -109,6 +109,8 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | Path | Responsibility |
 | --- | --- |
 | `src/components/DocumentWorkspace.tsx` | Document editor, revision views, comparison controls, and workspace integration. |
+| `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
+| `src/components/InstructionPreview.tsx` | Read-only platform preview of the current draft. |
 | `src/components/OperationPanel.tsx` | Selection-based AI operation review and draft application. |
 | `src/components/ChangelogPanel.tsx` | Recorded Changes, Entry review, and evidence display. |
 | `backend/workspace.ts` | Workspace identity, file access/save, snapshots, revisions, and SQLite initialization/migration. |
@@ -126,7 +128,7 @@ Current workspace routes live under `/api/local`: workspace registration/scannin
 
 SQLite schema version is 2. Its tables are `workspaces`, `documents`, `revisions`, `state`, `changes`, `changelog_entries`, and `changelog_evidence`. The last three are added transactionally when upgrading version 1. A Change references existing snapshot revisions; changelog storage does not duplicate full document contents. The older JSON library remains separate and is not automatically imported.
 
-The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions and Host/Origin checks are implemented for the desktop origin. These controls do not turn the application into an internet-facing or multi-user service.
+The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions are implemented for the desktop origin. Host/Origin checks apply to both desktop and browser modes; browser mode accepts only loopback hostnames. These controls do not turn the application into an internet-facing or multi-user service.
 
 ## Configuration and troubleshooting
 

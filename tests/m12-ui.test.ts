@@ -91,6 +91,7 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     const other = path.join(directory, 'other'); fs.mkdirSync(other);
     await page.getByLabel('Đường dẫn workspace').fill(other);
     await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await comparison.getByText('Đã chọn 0').waitFor(); // Registration is asynchronous.
     assert.equal(await a.inputValue(), ''); assert.equal(await b.inputValue(), '');
     assert.match(await comparison.innerText(), /Đã chọn 0/); assert.equal(await filter.inputValue(), '');
     // Selecting the previous registered workspace also resets comparison state.
