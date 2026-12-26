@@ -87,7 +87,7 @@ body { overflow: hidden; }
   .seg button { min-height: 40px; padding: 0 13px; border: 0; background: none; border-radius: 8px; font-size: max(14px, .9em); }
   .seg button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
   details { border-top: 1px solid var(--line); }
-  .box:not(.pad, .files) > details { padding: 0 var(--pad); }
+  .box:not(.pad, .files) > details, .box > section > details { padding: 0 var(--pad); }
   .box:not(.pad) > details:first-child, details.box { border-top: 0; }
   summary { cursor: pointer; font-weight: 700; padding: calc(var(--pad) * .55) 0; min-height: 44px; }
   details.box > summary { padding-inline: var(--pad); }
@@ -161,6 +161,56 @@ body { overflow: hidden; }
   .cell.add mark { background: color-mix(in oklab, var(--add) var(--k2), var(--paper)); }
   .cell.gap { background: repeating-linear-gradient(135deg, var(--desk) 0 6px, var(--paper) 6px 12px); }
   [data-current] { box-shadow: inset 5px 0 var(--mark), inset 0 0 0 2px var(--mark); }
+
+  .steps, .bar .end { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .steps button { padding: 0; width: 44px; font-size: 1.15em; }
+  .bar .end { margin-left: auto; }
+  .heads { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+  .heads > div { padding: 6px 10px 6px 16px; display: flex; gap: 8px; align-items: center; }
+  .heads > div > div { flex: 1; }
+  .icon { flex: none; width: 40px; min-height: 40px; padding: 0; display: grid; place-content: center; }
+  .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .heads > div + div { border-left: 4px solid var(--line); margin-left: -2px; }
+  .heads .tech { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .only-old :is([data-side=new], [role=separator]), .only-new :is([data-side=old], [role=separator]) { display: none; }
+  .only-old :is(.heads, .panes), .only-new :is(.heads, .panes) { grid-template-columns: minmax(0, 1fr); }
+  .only-new .heads > div { border-left: 0; margin-left: 0; }
+  .heads b { flex: none; display: grid; place-content: center; width: 1.7em; height: 1.7em; border-radius: 6px; background: var(--tint); }
+
+  /* The Compare tab fills the window: one picker block split in half on top, the diff below in all remaining space. */
+  main.fill { display: flex; flex-direction: column; padding-block: 26px 24px; }
+  main.fill > * { width: 100%; max-width: none; margin-inline: 0; }
+  main.fill > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin-bottom: 18px; }
+  main.fill > header h1 { font-size: 1.7em; }
+  main.fill > header p { margin: 0; }
+  main.fill > #document-workspace { flex: 1 0 auto; display: flex; flex-direction: column; }
+  main.fill:has(.wide) > header, .pair:has(.wide) :is(.files, .sides) { display: none; }
+  .work.pair { flex: 1 0 auto; grid-template: auto minmax(340px, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 18px 0; align-items: stretch; }
+  .pair:has(.wide) { grid-template-rows: minmax(340px, 1fr); }
+  .pair > .cells, .pair > .cells > section { display: contents; }
+  .pair .files { grid-template: auto auto auto minmax(96px, 1fr) / minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 18px 20px; border-radius: 14px 0 0 14px; }
+  .pair .files > label > span { display: none; }
+  .pair .files > .row { flex-wrap: nowrap; gap: 8px; }
+  .pair .files > hr { display: none; }
+  .pair .files > input { grid-area: 2 / 1; }
+  .pair .files > details { grid-area: 2 / 2; }
+  .pair .files > details[open] { grid-area: 3 / 1 / auto / -1; margin: 0; }
+  /* Size containment keeps a long list or a long diff from stretching the page; both scroll inside their own frame. */
+  .pair .files > fieldset { grid-area: 4 / 1 / auto / -1; align-self: stretch; contain: size; overflow: auto; align-content: start; }
+  .pair fieldset .tree { display: block; }
+  .pair fieldset > .tree { columns: 200px; }
+  .pair .tree label { min-height: 34px; padding-block: 4px; break-inside: avoid; }
+  .sides { display: grid; gap: 10px; align-content: center; padding: 18px 20px; border-radius: 0 14px 14px 0; border-left: 4px solid var(--line); margin-left: -2px; }
+  .side { display: flex; gap: 12px; align-items: center; }
+  .side select { flex: 1 1 0; }
+  .sides .row { align-items: center; }
+  .result { grid-column: 1 / -1; contain: size; overflow: auto; display: flex; flex-direction: column; }
+  .result.none { display: grid; place-content: center; color: var(--soft); background: none; box-shadow: none; border: 2px dashed var(--line); }
+  .result .bar { padding: 10px 16px; }
+  .result > section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .result .diff { flex: 1 0 200px; min-height: 0; height: 200px; }
+  .result .panes { height: 100%; grid-template-rows: minmax(0, 1fr); }
+  .result .pane { height: 100%; max-height: none; }
 
   .picks { display: grid; gap: 4px; }
   .picks label { display: flex; gap: 12px; align-items: center; min-height: 40px; font-weight: 500; }

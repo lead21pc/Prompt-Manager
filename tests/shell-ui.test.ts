@@ -18,7 +18,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
   const server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`;
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
     context.setDefaultTimeout(8000);
     const page = await context.newPage(), errors: string[] = [], outside: string[] = [];
     page.on('pageerror', e => errors.push(e.message)); context.on('request', r => { if (!r.url().startsWith(base)) outside.push(r.url()); });
@@ -83,6 +83,35 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     assert.equal(await card.getByLabel('API key').inputValue(), ''); assert.doesNotMatch(await (await page.request.get(base + '/api/ai/state')).text(), /shell-fixture-key/);
     await goTab(page, 'audit'); await page.getByLabel('Provider thao tác').selectOption('openai'); await advanced(page);
     assert.equal(await page.getByLabel('Model thao tác').inputValue(), 'fixture-model');
+
+    // Compare: the picker is one block split in half, the diff takes the rest of the window, and each side copies and expands alone.
+    const left = Array.from({ length: 90 }, (_, i) => `- Dòng ${i}: ${'chữ '.repeat(i % 7 * 9)}`).join('\n') + '\n', right = left.replace('Dòng 3:', 'Dòng ba:').replace('- Dòng 60:', '- Thêm mới\n- Dòng 60:');
+    fs.writeFileSync(path.join(root, 'left.md'), left); fs.writeFileSync(path.join(root, 'right.md'), right.replace(/\n/g, '\r\n'));
+    await goTab(page, 'diff'); await page.getByRole('button', { name: 'Quét lại', exact: true }).click();
+    await page.getByLabel('Chọn so sánh left.md').check(); await page.getByLabel('Chọn so sánh right.md').check();
+    await page.getByRole('button', { name: 'So sánh A/B', exact: true }).click(); await page.getByTestId('physical-diff').waitFor();
+    const box = (selector: string) => page.locator(selector).evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
+    const near = (a: number, b: number, what: string, slack = 2) => assert.ok(Math.abs(a - b) <= slack, `${what}: ${a} vs ${b}`);
+    const filesBox = await box('.files'), sides = await box('.sides'), result = await box('.result');
+    near(filesBox.width, sides.width, 'equal halves'); near(filesBox.right, sides.left, 'one block'); near(filesBox.top, sides.top, 'same top'); near(filesBox.bottom, sides.bottom, 'same bottom');
+    near(result.left, filesBox.left, 'diff starts at the block'); near(result.right, sides.right, 'diff ends at the block'); near(result.bottom, 900, 'diff reaches the window bottom', 40);
+    near((await box('.heads > :last-child')).left, sides.left, 'the halves line up');
+    for (const [name, text] of [['A', left], ['B', right]]) {
+      await page.getByRole('button', { name: `Sao chép ${name}`, exact: true }).click(); await page.getByRole('status').filter({ hasText: `Đã sao chép ${name}.` }).waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+    }
+    const oldPane = page.getByTestId('diff-old-pane'), newPane = page.getByTestId('diff-new-pane');
+    const topRow = (pane: typeof newPane) => pane.evaluate(el => ([...el.children] as HTMLElement[]).find(r => r.offsetTop + r.offsetHeight > el.scrollTop + 2)!.dataset.row);
+    await newPane.evaluate(el => { el.scrollTop = (el.children[40] as HTMLElement).offsetTop; });
+    await page.getByRole('button', { name: 'Phóng to B', exact: true }).click();
+    assert.equal(await oldPane.isVisible(), false); assert.equal(await page.locator('.files').isVisible(), false); assert.equal(await topRow(newPane), '40');
+    near((await box('[data-testid=diff-new-pane]')).width, result.width, 'one side takes the full width');
+    assert.ok((await box('[data-testid=diff-new-pane]')).height > result.height, 'an expanded side is taller than the whole diff box was');
+    await page.getByRole('button', { name: 'Thu nhỏ lại', exact: true }).click();
+    assert.equal(await page.locator('.files').isVisible(), true); assert.equal(await topRow(newPane), '40'); assert.equal(await topRow(oldPane), '40', 'the hidden side comes back at the same row');
+    await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).click();
+    assert.equal(await oldPane.isVisible() && await newPane.isVisible(), true); assert.equal(await page.locator('.sides').isVisible(), false);
+    await page.getByRole('button', { name: 'Thu nhỏ lại', exact: true }).click();
 
     // Fresh windows at real desktop sizes: nothing is cut off sideways and the shell fills the window exactly.
     const check = async (width: number, height: number, tab: Page) => {

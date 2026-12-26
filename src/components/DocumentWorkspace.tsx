@@ -97,23 +97,29 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact,
   }
   const ready = selection.left.documentId && selection.right.documentId;
   const source = (s: DocumentComparison['left']): ComparisonSource => s.kind === 'current' ? { kind: 'current', documentId: s.documentId } : { kind: 'revision', revisionId: s.revisionId! };
-  return <section aria-label={L('So sánh tài liệu', 'Compare documents')} className="stack">
-    <div className="box pad">
-      <h2>{L('Đã chọn', 'Selected')} {selection.candidates.length}</h2>
-      {!selection.candidates.length && <p>{L('Đánh dấu hai file trong danh sách để chọn cặp A/B.', 'Tick two files in the list to pick a pair, A and B.')}</p>}
+  const record = (data: DocumentComparison) => {
+    const token = generation.current; setComparing(true); setError('');
+    void api<RecordedChange>('/changes', { workspaceId, left: source(data.left), right: source(data.right), leftHash: data.left.contentHash, rightHash: data.right.contentHash })
+      .then(change => { if (token === generation.current) { onRecorded(change); setRecorded(true); } })
+      .catch(e => { if (token === generation.current) setError(toMessage(e)); })
+      .finally(() => { if (token === generation.current) setComparing(false); });
+  };
+  // The file list, the A/B picker and the diff are cells of one grid (.work.pair), so the picker's halves line up with the diff's columns.
+  return <section aria-label={L('So sánh tài liệu', 'Compare documents')}>
+    <div className="box sides">
       {(['left', 'right'] as const).map((side, index) => {
         const value = selection[side], label = index === 0 ? 'A' : 'B';
-        return <div key={side} className="row">
-          <label><b>{label}</b><select aria-label={`${L('Tài liệu', 'Document')} ${label}`} value={value.documentId}
+        return <div key={side} className="side">
+          <b>{label}</b><select aria-label={`${L('Tài liệu', 'Document')} ${label}`} value={value.documentId}
             onChange={e => changeSide(side, { documentId: e.target.value, revisionId: '' })}>
             <option value="">{L('Chọn tài liệu', 'Choose a document')}</option>
             {documents.filter(d => selection.candidates.includes(d.id)).map(d => <option key={d.id} value={d.id}>{d.relativePath}{d.missing ? L(' (đã mất file)', ' (file missing)') : ''}</option>)}
-          </select></label>
-          {(adv || value.revisionId) && <label>{L('Nguồn', 'Source')}<select aria-label={`${L('Nguồn', 'Source')} ${label}`} disabled={!value.documentId} value={value.revisionId}
+          </select>
+          {(adv || value.revisionId) && <select aria-label={`${L('Nguồn', 'Source')} ${label}`} disabled={!value.documentId} value={value.revisionId}
             onChange={e => changeSide(side, { ...value, revisionId: e.target.value })}>
             <option value="">{L('CURRENT · file trên đĩa', 'CURRENT · file on disk')}</option>
             {(histories[value.documentId] || []).map((r, i) => <option key={r.id} value={r.id}>{i + 1} · {when(r.observedAt)} · {r.id.slice(0, 8)}</option>)}
-          </select></label>}
+          </select>}
         </div>;
       })}
       <div className="row">
@@ -122,30 +128,25 @@ function ComparisonPanel({ selection, setSelection, documents, onLoaded, onFact,
           generation.current++; setSelection(previous => ({ ...previous, left: previous.right, right: previous.left }));
         }}>{L('Đổi A/B', 'Swap A/B')}</button>
       </div>
-      <p><small>{L('So sánh đọc file đang có trên đĩa, không dùng bản nháp chưa lưu.', 'A comparison reads the file on disk, not your unsaved draft.')}</small></p>
+      <small>{L('Đã chọn', 'Selected')} {selection.candidates.length}. {L('Đọc file đang có trên đĩa, không dùng bản nháp chưa lưu.', 'Reads the file on disk, not your unsaved draft.')}</small>
       {stale && <p role="status" className="note">{L('Nguồn CURRENT đã thay đổi hoặc mất file. Hãy so sánh lại để nạp dữ liệu mới.', 'The CURRENT source changed or its file is gone. Compare again to load the new data.')}</p>}
-      {error && <p role="alert" className="note bad">{say(error)}</p>}
+      {error && !result && <p role="alert" className="note bad">{say(error)}</p>}
     </div>
-    {result && <div className="box">
-      <div className="head"><h2>{result.left.relativePath} → {result.right.relativePath}</h2>
-        {!result.facts.length && <span>{L('Không có thay đổi', 'No changes')}</span>}
-        {recorded && <span role="status">{L('Đã ghi thay đổi.', 'Change recorded.')}</span>}
-        <button disabled={comparing || !result.facts.length} onClick={() => {
-          const token = generation.current; setComparing(true); setError('');
-          void api<RecordedChange>('/changes', { workspaceId, left: source(result.left), right: source(result.right), leftHash: result.left.contentHash, rightHash: result.right.contentHash })
-            .then(change => { if (token === generation.current) { onRecorded(change); setRecorded(true); } })
-            .catch(e => { if (token === generation.current) setError(toMessage(e)); })
-            .finally(() => { if (token === generation.current) setComparing(false); });
-        }}>{L('Ghi Change', 'Record change')}</button>
-        <button onClick={() => setSettings({ tab: 'log' })}>{L('Mở Nhật ký', 'Open Changelog')}</button></div>
-      {adv && <div className="foot tech" data-testid="comparison-provenance">
-        {[result.left, result.right].map((s, i) => <p key={i}>
-          {i === 0 ? 'A' : 'B'}: {s.relativePath} · {s.kind === 'current' ? 'CURRENT' : `revision ${s.revisionId}`} · {s.type} · SHA-256 {s.contentHash}
-        </p>)}
+    {!result ? <div className="box result none"><p>{ready ? L('Bấm So sánh A/B để xem thay đổi ở đây.', 'Press Compare A/B to see the changes here.') : L('Đánh dấu hai file trong danh sách để chọn cặp A/B.', 'Tick two files in the list to pick a pair, A and B.')}</p></div>
+      : <div className="box result">
+        {error && <p role="alert" className="note bad">{say(error)}</p>}
+        <PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined}
+          onFact={id => onFact({ left: source(result.left), right: source(result.right), leftHash: result.left.contentHash, rightHash: result.right.contentHash, factIds: [id] })}
+          heads={[result.left, result.right].map((s, i) => <React.Fragment key={i}>
+            <p>{s.relativePath}</p>
+            {adv && <p className="tech" title={s.contentHash}>{s.kind === 'current' ? 'CURRENT' : `revision ${s.revisionId}`} · {s.type} · SHA-256 {s.contentHash}</p>}
+          </React.Fragment>) as [React.ReactNode, React.ReactNode]}
+          actions={<>
+            {recorded && <span role="status">{L('Đã ghi thay đổi.', 'Change recorded.')}</span>}
+            <button disabled={comparing || !result.facts.length} onClick={() => record(result)}>{L('Ghi Change', 'Record change')}</button>
+            <button onClick={() => setSettings({ tab: 'log' })}>{L('Mở Nhật ký', 'Open Changelog')}</button>
+          </>} />
       </div>}
-      <PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined}
-        onFact={id => onFact({ left: source(result.left), right: source(result.right), leftHash: result.left.contentHash, rightHash: result.right.contentHash, factIds: [id] })} />
-    </div>}
   </section>;
 }
 
@@ -273,9 +274,9 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     {error && <div role="alert" className="note bad">{say(error)}</div>}
     {notice && <div role="status" className="note">{say(notice)}</div>}
     {!!warnings.length && <div role="alert" className="note">{warnings.map(say).join('\n')}</div>}
-    <div className={showFiles && !off('edit', 'diff', 'ver') ? 'work' : ''}>
+    <div className={tab === 'diff' ? 'work pair' : showFiles && !off('edit', 'ver') ? 'work' : ''}>
       <aside hidden={!showFiles || off('edit', 'diff', 'ver')} className="box files" aria-label={L('Danh sách file', 'File list')}>
-        <label>{L('Thư mục', 'Folder')}<select aria-label={L('Workspace đã đăng ký', 'Registered folder')} title={workspaces.find(w => w.id === active)?.rootPath} value={active} disabled={busy} onChange={e => void selectWorkspace(e.target.value)}>
+        <label><span>{L('Thư mục', 'Folder')}</span><select aria-label={L('Workspace đã đăng ký', 'Registered folder')} title={workspaces.find(w => w.id === active)?.rootPath} value={active} disabled={busy} onChange={e => void selectWorkspace(e.target.value)}>
           <option value="" disabled>{L('Chọn thư mục', 'Choose a folder')}</option>
           {workspaces.map(w => <option key={w.id} value={w.id}>{w.rootPath}</option>)}
         </select></label>
@@ -286,7 +287,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           })}>{L('Mở workspace…', 'Open folder…')}</button>}
           <button disabled={busy || !active} onClick={() => void perform(async () => { await scan(active); setNotice(['Đã quét lại file trên đĩa.', 'Files on disk were scanned again.']); })}>{L('Quét lại', 'Rescan')}</button>
         </div>
-        <details key={active ? 'more' : 'first'} open={!active}><summary>{active ? L('Thêm thư mục khác', 'Add another folder') : L('Thêm thư mục', 'Add a folder')}</summary>
+        <details key={active ? 'more' : 'first'} open={!active}><summary>{L('Thêm thư mục', 'Add a folder')}</summary>
         <form onSubmit={e => { e.preventDefault(); void perform(async () => { await registerWorkspace(root); }); }}>
           <input aria-label={L('Đường dẫn workspace', 'Folder path')} placeholder={L('Dán đường dẫn thư mục', 'Paste a folder path')} value={root} onChange={e => setRoot(e.target.value)} />
           <button disabled={busy || !root.trim()}>{L('Đăng ký thư mục', 'Add folder')}</button>
@@ -344,7 +345,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
             <button key={i} onClick={() => goLine(entry.line, draft.content)}>{entry.title} · {entry.line}–{entry.endLine}</button>)}</div></details>}
         </div>}
       </div>
-      <div hidden={off('diff')}><ComparisonPanel workspaceId={active} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
+      <div hidden={off('diff')} className="cells"><ComparisonPanel workspaceId={active} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
         setDocuments(previous => previous.map(doc => {
           const source = [result.left, result.right].find(s => s.kind === 'current' && s.documentId === doc.id);
           return source ? { ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 } : doc;

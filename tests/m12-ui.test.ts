@@ -33,7 +33,7 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     await sourceA.selectOption({ index: 1 }); await compare(); await comparison.getByTestId('physical-diff').waitFor();
     assert.doesNotMatch(await comparison.getByTestId('comparison-provenance').innerText(), /CURRENT/);
     await sourceB.selectOption(''); await compare(); await comparison.getByTestId('physical-diff').waitFor();
-    assert.match(await comparison.getByTestId('comparison-provenance').innerText(), /B: .*CURRENT/);
+    assert.match(await comparison.getByTestId('diff-new-head').innerText(), /CURRENT/); assert.doesNotMatch(await comparison.getByTestId('diff-old-head').innerText(), /CURRENT/);
 
     // Candidate controls do not open an editor. Opening/editing a file must not alter the pair.
     assert.equal(await page.getByLabel('Nội dung tài liệu', { exact: true }).count(), 0);
