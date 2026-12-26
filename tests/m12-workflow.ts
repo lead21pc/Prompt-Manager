@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page, Locator } from 'playwright';
+import { advanced, goTab } from './ui-helpers';
 
 export function comparisonCorpus(root: string) {
   fs.mkdirSync(path.join(root, 'folder'), { recursive: true });
@@ -44,7 +45,7 @@ export async function verifyPanes(page: Page, comparison: Locator) {
       const anchor = pane.locator(`[data-change="${id}"]`).first();
       assert.equal(await anchor.evaluate((el) => {
         const row = el.getBoundingClientRect(), box = el.parentElement!.getBoundingClientRect();
-        return row.bottom > box.top && row.top < box.bottom && el.classList.contains('border-blue-500');
+        return row.bottom > box.top && row.top < box.bottom && el.hasAttribute('data-current');
       }), true, `Hunk ${id} must be visible and selected in both panes`);
     }
   }
@@ -65,11 +66,12 @@ export async function verifyPanes(page: Page, comparison: Locator) {
 }
 
 export async function basicComparisonFlow(page: Page) {
+  await advanced(page); await goTab(page, 'diff');
   await page.getByLabel('Chọn so sánh FTH_CI_v3.3.md', { exact: true }).waitFor();
   const filter = page.getByLabel('Lọc tên/đường dẫn');
   await filter.fill('CI');
   assert.equal(await page.getByRole('checkbox').count(), 3);
-  assert.equal(await page.getByRole('button', { name: /notes.txt text/ }).count(), 0);
+  assert.equal(await page.getByRole('checkbox', { name: /notes.txt/ }).count(), 0);
   const comparison = page.getByRole('region', { name: 'So sánh tài liệu', exact: true });
   const a = comparison.getByLabel('Tài liệu A'), b = comparison.getByLabel('Tài liệu B');
   await page.getByLabel('Chọn so sánh FTH_CI_v3.3.md', { exact: true }).check();

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
+import { goTab } from './ui-helpers';
 import { m3Flow, m3Provider } from './m3-workflow';
 
 test('M3 Electron production: full manual/LLM flow and accepted evidence after actual app restart', { timeout: 120000 }, async () => {
@@ -16,8 +17,8 @@ test('M3 Electron production: full manual/LLM flow and accepted evidence after a
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await m3Flow(page, 'http://127.0.0.1:43127', root, provider.baseUrl); assert.deepEqual(errors, []);
     await app.close(); app = undefined;
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
-    const reopened = await app.firstWindow(); await reopened.getByText('Changelog', { exact: true }).click(); const entries = reopened.getByTestId('changelog-entry'); await entries.nth(1).waitFor();
-    assert.equal(await entries.getByText('accepted', { exact: true }).count(), 2);
+    const reopened = await app.firstWindow(); await goTab(reopened, 'log'); const entries = reopened.getByTestId('changelog-entry'); await entries.nth(1).waitFor();
+    assert.equal(await entries.getByText('Đã duyệt', { exact: true }).count(), 2);
     for (const summary of await entries.locator('summary').filter({ hasText: 'Xem evidence' }).all()) await summary.click(); assert.match(await entries.first().innerText(), /authority/);
     assert.equal(fs.readFileSync(path.join(dir, 'data', 'desktop.log'), 'utf8').includes('m3-fixture-key-only'), false);
   } finally { await app?.close(); await provider.close(); fs.rmSync(dir, { recursive: true, force: true }); }

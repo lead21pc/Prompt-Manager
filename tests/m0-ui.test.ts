@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { advanced, goTab } from "./ui-helpers";
 
 // Supply the existing browser tooling path; no application dependency is needed.
 test("browser: edit/save, failed save retains draft, reopen, basic tabs, loopback", async () => {
@@ -28,8 +29,10 @@ test("browser: edit/save, failed save retains draft, reopen, basic tabs, loopbac
     const page = await browser.newPage();
     const errors: string[] = [];
     page.on("pageerror", (error: Error) => errors.push(error.message));
+    // The old library moved from the top bar to Settings › Advanced.
+    const openLegacy = async () => { await advanced(page); await goTab(page, "set"); await page.getByRole("button", { name: "Mở thư viện prompt cũ", exact: true }).click(); };
     await page.goto("http://127.0.0.1:3000");
-    await page.getByRole('button', { name: 'Thư viện prompt cũ', exact: true }).click();
+    await openLegacy();
     await page.locator("#editor-workspace-canvas").waitFor();
     const textarea = page.locator("#editor-workspace-canvas textarea").first();
     const original = await textarea.inputValue();
@@ -45,7 +48,7 @@ test("browser: edit/save, failed save retains draft, reopen, basic tabs, loopbac
     assert.equal(await textarea.inputValue(), draft);
     assert.equal(await page.evaluate((k: string) => JSON.parse(localStorage.getItem(k)!).systemInstruction, key), draft);
     await page.reload();
-    await page.getByRole('button', { name: 'Thư viện prompt cũ', exact: true }).click();
+    await openLegacy();
     await page.locator("#editor-workspace-canvas").waitFor();
     assert.equal(await textarea.inputValue(), draft);
     await page.unroute("**/api/prompts/prompt-1/versions");
@@ -60,7 +63,7 @@ test("browser: edit/save, failed save retains draft, reopen, basic tabs, loopbac
     const saved = db.prompts[0].versions.find((v: any) => v.id === db.prompts[0].activeVersionId);
     assert.equal(saved.systemInstruction, draft);
     await page.reload();
-    await page.getByRole('button', { name: 'Thư viện prompt cũ', exact: true }).click();
+    await openLegacy();
     await page.locator("#editor-workspace-canvas").waitFor();
     assert.equal(await textarea.inputValue(), draft);
     // The existing navigation controls stay mounted and functional.

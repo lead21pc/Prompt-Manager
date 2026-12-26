@@ -16,6 +16,11 @@ let quitting = false;
 let stopped = false;
 let failed = false;
 let logFile: string | undefined;
+// The window owns the language choice and mirrors it here, so native dialogs match it even before the window opens.
+const languageFile = () => path.join(app.getPath('userData'), 'language');
+let english = false;
+try { english = fs.readFileSync(languageFile(), 'utf8').trim() === 'en'; } catch { /* Vietnamese until a choice is made. */ }
+const L = (vi: string, en: string) => english ? en : vi;
 function log(event: string) {
   try { if (logFile) fs.appendFileSync(logFile, `${new Date().toISOString()} ${event}\n`); } catch { /* fatal dialog remains available */ }
 }
@@ -24,7 +29,7 @@ function fail(message: string) {
   failed = true;
   log('fatal: ' + message);
   if (window && !window.isDestroyed()) window.hide();
-  dialog.showErrorBox('Prompt Manager — không thể tiếp tục', `${message}\nDữ liệu không bị reset.\nNhật ký: ${logFile || 'không ghi được'}`);
+  dialog.showErrorBox(L('Prompt Manager — không thể tiếp tục', 'Prompt Manager — cannot continue'), `${message}\n${L('Dữ liệu không bị reset.', 'Your data was not reset.')}\n${L('Nhật ký', 'Log')}: ${logFile || L('không ghi được', 'could not be written')}`);
   window?.destroy();
   app.quit();
 }
@@ -43,7 +48,7 @@ else {
     }
   });
   app.whenReady().then(async () => {
-    if (dataPathFailed) { fail('Không tạo được thư mục dữ liệu. Kiểm tra đường dẫn và quyền ghi.'); return; }
+    if (dataPathFailed) { fail(L('Không tạo được thư mục dữ liệu. Kiểm tra đường dẫn và quyền ghi.', 'Could not create the data folder. Check its path and write permission.')); return; }
     const userData = app.getPath('userData');
     fs.mkdirSync(userData, { recursive: true });
     logFile = path.join(userData, 'desktop.log');
@@ -52,8 +57,14 @@ else {
     const origin = `http://127.0.0.1:${43127}`;
     ipcMain.handle('choose-workspace', async event => {
       if (!window || event.sender !== window.webContents || event.senderFrame?.url !== origin + '/') throw new Error('Không cho phép yêu cầu này.');
-      const result = await dialog.showOpenDialog(window, { title: 'Mở workspace', properties: ['openDirectory'] });
+      const result = await dialog.showOpenDialog(window, { title: L('Mở workspace', 'Open folder'), properties: ['openDirectory'] });
       return result.canceled ? null : result.filePaths[0] || null;
+    });
+    ipcMain.handle('set-language', (event, lang: unknown) => {
+      if (!window || event.sender !== window.webContents || event.senderFrame?.url !== origin + '/' || (lang !== 'vi' && lang !== 'en')) return;
+      if (english === (lang === 'en')) return;
+      english = lang === 'en';
+      try { fs.writeFileSync(languageFile(), lang); } catch { log('language choice not saved'); }
     });
     backend = utilityProcess.fork(path.join(__dirname, 'backend.cjs'), [], {
       serviceName: 'Prompt Manager Backend', stdio: 'pipe',
@@ -67,17 +78,17 @@ else {
     // Drain output without recording content or provider credentials.
     backend.stdout?.on('data', () => {});
     backend.stderr?.on('data', () => {});
-    const deadline = setTimeout(() => fail('Backend không sẵn sàng sau 30 giây.'), 30000);
+    const deadline = setTimeout(() => fail(L('Backend không sẵn sàng sau 30 giây.', 'The local service was not ready after 30 seconds.')), 30000);
     backend.on('exit', code => {
       clearTimeout(deadline); stopped = true;
       log(`backend exit=${code}`);
-      if (!quitting) fail('Backend đã dừng. Hãy đóng và mở lại ứng dụng.');
+      if (!quitting) fail(L('Backend đã dừng. Hãy đóng và mở lại ứng dụng.', 'The local service stopped. Close the app and open it again.'));
     });
     backend.on('message', async message => {
       if (message?.type === 'storage-failure') log('storage failure: SQLite/schema/snapshots/workspace IO; xem thông báo trong cửa sổ');
       if (message?.type === 'failure') {
         clearTimeout(deadline);
-        fail(message.code === 'EADDRINUSE' ? 'Cổng loopback 43127 đang được sử dụng. Hãy đóng tiến trình đang dùng cổng này rồi mở lại.' : 'Không khởi động được backend. Kiểm tra quyền ghi thư mục dữ liệu.');
+        fail(message.code === 'EADDRINUSE' ? L('Cổng loopback 43127 đang được sử dụng. Hãy đóng tiến trình đang dùng cổng này rồi mở lại.', 'Loopback port 43127 is in use. Close the program that uses it, then open the app again.') : L('Không khởi động được backend. Kiểm tra quyền ghi thư mục dữ liệu.', 'The local service could not start. Check write permission for the data folder.'));
       }
       if (message?.type !== 'ready' || window || quitting || failed) return;
       clearTimeout(deadline); log('backend ready');
@@ -87,16 +98,16 @@ else {
       window.removeMenu();
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
-      window.webContents.on('render-process-gone', () => fail('Cửa sổ ứng dụng gặp lỗi. Hãy mở lại ứng dụng.'));
+      window.webContents.on('render-process-gone', () => fail(L('Cửa sổ ứng dụng gặp lỗi. Hãy mở lại ứng dụng.', 'The app window failed. Open the app again.')));
       window.webContents.on('will-prevent-unload', event => {
-        const answer = dialog.showMessageBoxSync(window!, { type: 'question', buttons: ['Ở lại', 'Đóng'], defaultId: 0, cancelId: 0,
-          message: 'Có nội dung chưa lưu. Đóng ứng dụng?', detail: 'Draft được giữ cục bộ; file trên đĩa chỉ đổi khi bạn chọn Lưu file.' });
+        const answer = dialog.showMessageBoxSync(window!, { type: 'question', buttons: [L('Ở lại', 'Stay'), L('Đóng', 'Close')], defaultId: 0, cancelId: 0,
+          message: L('Có nội dung chưa lưu. Đóng ứng dụng?', 'There is unsaved text. Close the app?'), detail: L('Draft được giữ cục bộ; file trên đĩa chỉ đổi khi bạn chọn Lưu file.', 'Your draft is kept in the app; the file on disk changes only when you choose Save file.') });
         if (answer === 1) event.preventDefault();
       });
       try { await window.loadURL(origin); window.show(); log('window ready'); }
-      catch { fail('Không tải được giao diện ứng dụng.'); }
+      catch { fail(L('Không tải được giao diện ứng dụng.', 'The app window could not be loaded.')); }
     });
-  }).catch(() => fail('Không tạo được thư mục dữ liệu hoặc không khởi động được ứng dụng.'));
-  process.on('uncaughtException', () => fail('Ứng dụng gặp lỗi nội bộ. Hãy mở lại ứng dụng.'));
-  process.on('unhandledRejection', () => fail('Ứng dụng gặp lỗi nội bộ. Hãy mở lại ứng dụng.'));
+  }).catch(() => fail(L('Không tạo được thư mục dữ liệu hoặc không khởi động được ứng dụng.', 'Could not create the data folder or start the app.')));
+  process.on('uncaughtException', () => fail(L('Ứng dụng gặp lỗi nội bộ. Hãy mở lại ứng dụng.', 'The app hit an internal error. Open it again.')));
+  process.on('unhandledRejection', () => fail(L('Ứng dụng gặp lỗi nội bộ. Hãy mở lại ứng dụng.', 'The app hit an internal error. Open it again.')));
 }

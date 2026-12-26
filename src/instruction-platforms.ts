@@ -1,4 +1,6 @@
 import { isMap, parseDocument } from 'yaml';
+import { translate } from './messages';
+import type { Lang } from './messages';
 
 /** id names a plan in stored version records; keep it stable when the label changes. */
 export type PlatformLimit = { id?: string; label: string; max: number; unit: 'chars' | 'lines'; kind: 'hard' | 'advice'; official: boolean };
@@ -69,40 +71,41 @@ export function splitFrontmatter(text: string): Frontmatter {
 export const countChars = (text: string) => text.replace(/\r\n/g, '\n').length;
 export const countLines = (text: string) => text === '' ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length;
 export const measure = (text: string, unit: PlatformLimit['unit']) => unit === 'chars' ? countChars(text) : countLines(text);
-const number = (value: number) => value.toLocaleString('vi-VN');
-const unitName = { chars: 'ký tự', lines: 'dòng' };
 
-export function inspectInstruction(platform: InstructionPlatform, text: string, relativePath = ''): InstructionCheck[] {
+export function inspectInstruction(platform: InstructionPlatform, text: string, relativePath = '', lang: Lang = 'vi'): InstructionCheck[] {
+  const L = (vi: string, en: string) => lang === 'en' ? en : vi, number = (value: number) => value.toLocaleString(L('vi-VN', 'en-US'));
   const checks: InstructionCheck[] = [], front = splitFrontmatter(text);
-  if (!text.trim()) checks.push({ level: 'warn', text: 'Nội dung đang trống.' });
+  const add = (level: InstructionCheck['level'], vi: string, en: string) => checks.push({ level, text: L(vi, en) });
+  if (!text.trim()) add('warn', 'Nội dung đang trống.', 'There is no text yet.');
   for (const limit of platform.limits) {
-    const used = measure(platform.id === 'agent-skill' ? front.body : text, limit.unit), over = used - limit.max, unit = unitName[limit.unit];
-    const suffix = limit.official ? '' : ' (số chưa có nguồn chính thức)';
-    checks.push(over > 0
-      ? { level: limit.kind === 'hard' ? 'error' : 'warn', text: `${limit.label}: ${number(used)}/${number(limit.max)} ${unit}, ${limit.kind === 'hard' ? 'vượt giới hạn' : 'dài hơn mức khuyến nghị'} ${number(over)}${suffix}.` }
-      : { level: 'ok', text: `${limit.label}: ${number(used)}/${number(limit.max)} ${unit}, còn ${number(-over)}${suffix}.` });
+    const used = measure(platform.id === 'agent-skill' ? front.body : text, limit.unit), over = used - limit.max, hard = limit.kind === 'hard';
+    const amount = `${translate(limit.label, lang)}: ${number(used)}/${number(limit.max)} ${limit.unit === 'chars' ? L('ký tự', 'characters') : L('dòng', 'lines')}`;
+    const suffix = limit.official ? '' : L(' (số chưa có nguồn chính thức)', ' (no official source for this figure)');
+    if (over > 0) add(hard ? 'error' : 'warn', `${amount}, ${hard ? 'vượt giới hạn' : 'dài hơn mức khuyến nghị'} ${number(over)}${suffix}.`, `${amount}, ${number(over)} over the ${hard ? 'limit' : 'recommended length'}${suffix}.`);
+    else add('ok', `${amount}, còn ${number(-over)}${suffix}.`, `${amount}, ${number(-over)} left${suffix}.`);
   }
-  if (!platform.limits.length) checks.push({ level: 'info', text: 'Không tìm thấy giới hạn độ dài do nền tảng công bố.' });
-  if (text !== text.normalize('NFC')) checks.push({ level: 'warn', text: 'Có chữ dùng dấu tổ hợp rời (NFD); số ký tự bị đếm dài hơn chữ nhìn thấy.' });
+  if (!platform.limits.length) add('info', 'Không tìm thấy giới hạn độ dài do nền tảng công bố.', 'No length limit published by the platform was found.');
+  if (text !== text.normalize('NFC')) add('warn', 'Có chữ dùng dấu tổ hợp rời (NFD); số ký tự bị đếm dài hơn chữ nhìn thấy.', 'Some letters use separate combining marks (NFD), so the count is longer than the text you see.');
   if (platform.surface === 'field') {
-    if (front.raw) checks.push({ level: 'warn', text: 'Có frontmatter YAML; ô dán sẽ nhận nó như văn bản thường.' });
+    if (front.raw) add('warn', 'Có frontmatter YAML; ô dán sẽ nhận nó như văn bản thường.', 'There is YAML frontmatter; the text box will take it as ordinary text.');
     return checks;
   }
-  if (front.error) checks.push({ level: 'error', text: `Frontmatter YAML lỗi: ${front.error.split('\n')[0]}` });
+  const missing = (field: string) => add('error', `Thiếu trường ${field} trong frontmatter.`, `The ${field} field is missing from the frontmatter.`);
+  if (front.error) add('error', `Frontmatter YAML lỗi: ${front.error.split('\n')[0]}`, `YAML frontmatter error: ${front.error.split('\n')[0]}`);
   else if (platform.id === 'agent-skill') {
     const { name, description } = front.fields || {};
-    if (typeof name !== 'string' || !name) checks.push({ level: 'error', text: 'Thiếu trường name trong frontmatter.' });
+    if (typeof name !== 'string' || !name) missing('name');
     else {
-      if (name.length > 64) checks.push({ level: 'error', text: `name dài ${name.length}/64 ký tự.` });
-      if (!/^[a-z0-9-]+$/.test(name)) checks.push({ level: 'error', text: 'name chỉ được dùng chữ thường không dấu, số và dấu gạch ngang.' });
-      if (/anthropic|claude/.test(name)) checks.push({ level: 'error', text: 'name không được chứa "anthropic" hoặc "claude".' });
+      if (name.length > 64) add('error', `name dài ${name.length}/64 ký tự.`, `name has ${name.length}/64 characters.`);
+      if (!/^[a-z0-9-]+$/.test(name)) add('error', 'name chỉ được dùng chữ thường không dấu, số và dấu gạch ngang.', 'name may only use lowercase letters without accents, digits and hyphens.');
+      if (/anthropic|claude/.test(name)) add('error', 'name không được chứa "anthropic" hoặc "claude".', 'name must not contain "anthropic" or "claude".');
     }
-    if (typeof description !== 'string' || !description.trim()) checks.push({ level: 'error', text: 'Thiếu trường description trong frontmatter.' });
+    if (typeof description !== 'string' || !description.trim()) missing('description');
     else {
-      if (description.length > 1024) checks.push({ level: 'error', text: `description dài ${number(description.length)}/1.024 ký tự.` });
-      if (/<[^>]+>/.test(description)) checks.push({ level: 'error', text: 'description không được chứa thẻ XML.' });
+      if (description.length > 1024) add('error', `description dài ${number(description.length)}/${number(1024)} ký tự.`, `description has ${number(description.length)}/${number(1024)} characters.`);
+      if (/<[^>]+>/.test(description)) add('error', 'description không được chứa thẻ XML.', 'description must not contain XML tags.');
     }
   } else if (platform.id === 'copilot' && /\.instructions\.md$/i.test(relativePath) && !front.fields?.applyTo)
-    checks.push({ level: 'error', text: 'File theo đường dẫn cần trường applyTo trong frontmatter.' });
+    add('error', 'File theo đường dẫn cần trường applyTo trong frontmatter.', 'A path-specific file needs an applyTo field in its frontmatter.');
   return checks;
 }

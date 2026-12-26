@@ -76,7 +76,7 @@ npm run test:desktop
 | Command | Scope and prerequisites |
 | --- | --- |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
-| `npm test` | Backend M0-M3, foundation, preview, and verification tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
+| `npm test` | Backend M0-M3, foundation, preview, verification, and message tests: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
@@ -108,6 +108,10 @@ The application uses React and TypeScript for the UI, Express for its local API,
 
 | Path | Responsibility |
 | --- | --- |
+| `src/App.tsx`, `src/shell.css` | Tabbed shell; all shell styles are scoped under `#pm`. |
+| `src/settings.ts` | Interface settings, language, and `useUi()`. |
+| `src/messages.ts` | Vietnamese/English table for server messages; add an entry with each new message. |
+| `src/LegacyApp.tsx` | Older prompt library, opened from Settings in Advanced mode. |
 | `src/components/DocumentWorkspace.tsx` | Document editor, revision views, comparison controls, and workspace integration. |
 | `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
 | `src/verification.ts` | Wording for measured structure, behavioral evidence, and changelog export. |

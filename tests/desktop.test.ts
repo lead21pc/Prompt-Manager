@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
 import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
+import { addFolder, goTab } from './ui-helpers';
 
 const repo = path.resolve('.');
 const url = 'http://127.0.0.1:43127';
@@ -60,7 +61,7 @@ test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff
     });
     assert.deepEqual(security, { node: false, isolation: true, sandbox: true });
     assert.equal(await page.evaluate(() => typeof (window as any).require), 'undefined');
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.promptManagerDesktop!)), ['chooseWorkspace']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.promptManagerDesktop!)), ['chooseWorkspace', 'setLanguage']);
     // SIMULATED DEPENDENCY: only OS dialog selection is supplied; real preload/IPC/API/core are exercised.
     await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
     await page.getByRole('button', { name: 'Mở workspace…', exact: true }).click();
@@ -73,7 +74,7 @@ test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff
     await page.getByLabel('Tìm nội dung').fill('changed desktop');
     await page.getByRole('button', { name: 'Tìm', exact: true }).click();
     await page.getByRole('button', { name: /desktop.md:2/ }).click();
-    await page.getByRole('button', { name: 'So sánh', exact: true }).click();
+    await goTab(page, 'ver'); await page.getByRole('region', { name: 'Lịch sử revision' }).getByRole('button', { name: 'So sánh', exact: true }).click();
     await page.getByTestId('physical-diff').waitFor();
     await page.getByRole('button', { name: 'Đọc snapshot cũ', exact: true }).click();
     assert.match(await page.getByTestId('snapshot-content').innerText(), /original text/);
@@ -84,7 +85,7 @@ test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff
     assert.ok(fs.existsSync(path.join(data, 'workspace', 'workspace.sqlite')));
     assert.equal(fs.readdirSync(path.join(data, 'workspace', 'snapshots')).length, 2);
     // Persist an unsaved draft across an actual application shutdown/relaunch.
-    await editor().fill('retained unsaved desktop draft');
+    await goTab(page, 'edit'); await editor().fill('retained unsaved desktop draft');
     await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
     await app.close(); app = undefined; await assertClosed(); await assertExited(pid);
     app = await launch(data); page = await pageOf(app);
@@ -115,10 +116,28 @@ test('M1.2 desktop: offline filter, candidates, pair comparison, independent pan
   try {
     app = await launch(path.join(directory, 'data'));
     const page = await pageOf(app);
-    await page.getByLabel('Đường dẫn workspace').fill(root);
-    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await addFolder(page, root);
     await basicComparisonFlow(page);
     await app.close(); app = undefined; await assertClosed();
+  } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('Desktop language: native dialogs follow the window, also after a restart', { timeout: 60000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-desktop-language-'));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launch(directory); let page = await pageOf(app);
+    const title = async (button: string) => {
+      await app!.evaluate(({ dialog }) => { (dialog as any).showOpenDialog = async (_window: unknown, options: { title: string }) => { (globalThis as any).pmTitle = options.title; return { canceled: true, filePaths: [] }; }; });
+      await page.getByRole('button', { name: button, exact: true }).click();
+      for (let attempt = 0; attempt < 50; attempt++) { const value = await app!.evaluate(() => (globalThis as any).pmTitle); if (value) return value; await new Promise(resolve => setTimeout(resolve, 50)); }
+    };
+    assert.equal(await title('Mở workspace…'), 'Mở workspace');
+    await page.getByRole('button', { name: 'English' }).click(); await page.getByRole('button', { name: 'Open folder…', exact: true }).waitFor();
+    await app.close(); app = undefined; await assertClosed();
+    assert.equal(fs.readFileSync(path.join(directory, 'language'), 'utf8'), 'en');
+    app = await launch(directory); page = await app.firstWindow(); await page.getByRole('button', { name: 'Open folder…', exact: true }).waitFor();
+    assert.equal(await title('Open folder…'), 'Open folder');
   } finally { await app?.close(); fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
