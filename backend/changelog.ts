@@ -32,6 +32,10 @@ export class ChangelogStore {
     this.store.revision(revision.id);
     return { ...source, snapshotRevisionId: revision.id, revisionObservedAt: revision.observedAt };
   }
+  private label(source: FrozenSource): string | undefined {
+    return (this.store.db.prepare(`SELECT v.label FROM instruction_versions v JOIN revisions r ON r.id=v.revisionId
+      WHERE v.documentId=? AND r.contentHash=? ORDER BY v.rowid`).get(source.documentId, source.contentHash) as any)?.label;
+  }
   record(request: RecordChangeRequest): RecordedChange {
     this.workspace(request?.workspaceId);
     required(request.leftHash, 'Hash A', 64); required(request.rightHash, 'Hash B', 64);
@@ -60,7 +64,8 @@ export class ChangelogStore {
         if (snapshot.revision.documentId !== source.documentId || snapshot.revision.contentHash !== source.contentHash || this.store.document(source.documentId).workspaceId !== change.workspaceId || (source.kind === 'revision' && source.revisionId !== snapshot.revision.id)) throw new Error('Snapshot không khớp nguồn đã ghi.');
         return snapshot;
       });
-      return { change, available: true, stats: { left: content[0].stats, right: content[1].stats }, comparison: { ...documentDiff(content[0].content, content[1].content, change.left.revisionId, change.right.revisionId), left: change.left, right: change.right } };
+      return { change, available: true, stats: { left: content[0].stats, right: content[1].stats },
+        labels: { left: this.label(change.left), right: this.label(change.right) }, comparison: { ...documentDiff(content[0].content, content[1].content, change.left.revisionId, change.right.revisionId), left: change.left, right: change.right } };
     } catch { return { change, available: false, error: 'Evidence unavailable · Không đọc được snapshot gốc; không thay thế nguồn.' }; }
   }
   private ids(workspaceId: string, values: unknown): RecordedChange[] {

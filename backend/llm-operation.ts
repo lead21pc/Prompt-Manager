@@ -2,7 +2,7 @@ import { WorkspaceError, WorkspaceStore } from './workspace';
 import { parseSource } from './document-parser';
 import { callProvider, outputLimit, TRUNCATED_ERROR } from './execution';
 import type { AIIntegrationState } from '../src/types';
-import type { OperationRequest, OperationResult, OperationResponse, ResolvedOperation, TextSelection, ContextSlice, AuditClass, AuditFinding } from '../src/operation-types';
+import type { OperationRequest, OperationResult, OperationResponse, ResolvedOperation, TextSelection, ContextSlice, AuditClass, AuditFinding, ParityItem, ParityStatus } from '../src/operation-types';
 
 const normalize = (text: string) => text.replace(/\r\n/g, '\n');
 const LIMIT = 48000;
@@ -18,6 +18,12 @@ Text shows what is written, not how a model behaves: never report an observed or
 classification is one of: rule-conflict (two rules cannot both be followed), wording-regression (a guarantee in the older text is absent from the newer one; needs both versions), regression-risk (a plausible path to failure), tradeoff (a guarantee dropped on purpose, as the material states), compression (shorter, same trigger, exceptions and priority), ambiguity, format-only.
 evidence is one exact quote copied from the material; secondQuote is the other exact quote for a conflict or comparison, otherwise "". owner names the existing rule or section responsible. regressionTest is one concrete prompt plus the observable result that would settle the finding.
 Return {"findings":[{"finding":string,"classification":string,"evidence":string,"secondQuote":string,"impact":string,"owner":string,"smallestFix":string,"regressionTest":string,"uncertainty":string}]}.`,
+  parity: `Selection A is the full instruction set. Selection B is another version, often shortened for a smaller character budget. Decide which guarantees of A survive in B.
+List each distinct guarantee of A by meaning, not by heading or sentence. For each, look for it anywhere in B: it may be merged, reordered or worded differently. Compare trigger, exceptions and priority.
+status: kept (same behavior demanded, same conditions), weakened (present, but a condition, exception, priority or strength is gone), missing (nothing in B demands it), unclear (B can be read either way).
+A shared keyword is not proof of kept, and shorter wording is not proof of weakened. Do not judge whether a loss was acceptable, do not assume a model does it by default, and do not claim anything about observed behavior.
+sourceQuote is one exact quote from A; targetQuote is the exact quote from B that carries the guarantee, or "" when missing. difference states what changed, or "". regressionTest is one prompt to run on both versions plus the observable result that would settle it. additions lists what B demands that A does not.
+Return {"guarantees":[{"guarantee":string,"sourceQuote":string,"status":string,"targetQuote":string,"difference":string,"regressionTest":string}],"additions":string[]}.`,
   improve: 'Propose the smallest sufficient replacement for selection A. Selection B is reference material only. Preserve constraints. Stop after the proposal; never apply, save, run or continue. Return {"replacement":string,"rationale":string,"preservedConstraints":string[]}.',
   predict: 'Separate observed source/diff facts, interpreted semantic effects and uncertain predicted behavior. Predictions are not verification. Do not claim executed or verified behavior. Return {"observedChanges":string[],"semanticEffects":string[],"predictedEffects":string[],"uncertainties":string[]}.',
 };
@@ -36,6 +42,7 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
     if (document.workspaceId !== request.workspaceId) invalid('Nguồn không thuộc workspace đã chọn.');
     return { ...resolved, content: normalize(resolved.content) };
   }
+  if (request.operation === 'parity' && request.selections.length !== 2) invalid('Parity cần vùng A (bản đầy đủ) và vùng B (bản cần đối chiếu).');
   const context: ContextSlice[] = [];
   const selections = request.selections.map(s => {
     const { content, provenance } = resolve(s?.source);
@@ -44,6 +51,7 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > content.length) invalid('Phạm vi vùng chọn không hợp lệ (UTF-16).');
     if (content.slice(start, end) !== s.selectedText) stale();
     const selected: TextSelection = { documentId: s.documentId, source: s.source, contentHash: s.contentHash, range: { start, end }, selectedText: content.slice(start, end) };
+    if (request.operation === 'parity') return selected; // Both texts are compared as selected; surrounding text would blur the sides.
     const line = content.slice(0, start).split('\n').length;
     const lastLine = content.slice(0, end - 1).split('\n').length;
     const entries = parseSource(content, provenance.type).entries;
@@ -86,6 +94,14 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
 
 const auditClasses: AuditClass[] = ['rule-conflict', 'wording-regression', 'regression-risk', 'tradeoff', 'compression', 'ambiguity', 'format-only'];
 const squash = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+const contains = (text: string | undefined, quote: string) => !!squash(quote) && !!text && squash(text).includes(squash(quote));
+function parityItem(g: any, source?: ResolvedOperation): ParityItem {
+  const optional = (key: string) => typeof g[key] === 'string' ? g[key] : '';
+  const status: ParityStatus = ['kept', 'weakened', 'missing'].includes(g.status) ? g.status : 'unclear', targetQuote = optional('targetQuote');
+  const [a, b] = source?.selections.map(s => s.selectedText) || [];
+  return { guarantee: g.guarantee, sourceQuote: g.sourceQuote, status, targetQuote, difference: optional('difference'), regressionTest: optional('regressionTest'),
+    quoteVerified: contains(a, g.sourceQuote) && (targetQuote.trim() || ['kept', 'weakened'].includes(status) ? contains(b, targetQuote) : true) };
+}
 /** Checks what the application can decide itself instead of trusting the model's labels. */
 function auditFinding(f: any, source?: ResolvedOperation): AuditFinding {
   const optional = (key: string) => typeof f[key] === 'string' ? f[key] : '';
@@ -110,6 +126,8 @@ export function parseResult(operation: OperationRequest['operation'], text: stri
   switch (operation) {
     case 'explain': if (typeof value.summary === 'string' && strings(value.details) && strings(value.uncertainties)) return { operation, summary: value.summary, details: value.details, uncertainties: value.uncertainties }; break;
     case 'audit': if (Array.isArray(value.findings) && value.findings.every((f: any) => f && ['finding','evidence','impact','uncertainty'].every(k => typeof f[k] === 'string'))) return { operation, findings: value.findings.map((f: any) => auditFinding(f, source)) }; break;
+    case 'parity': if (Array.isArray(value.guarantees) && value.guarantees.every((g: any) => g && ['guarantee', 'sourceQuote', 'status'].every(k => typeof g[k] === 'string')) && (value.additions === undefined || strings(value.additions)))
+      return { operation, guarantees: value.guarantees.map((g: any) => parityItem(g, source)), additions: value.additions || [] }; break;
     case 'improve': if (typeof value.replacement === 'string' && typeof value.rationale === 'string' && strings(value.preservedConstraints)) return { operation, replacement: value.replacement, rationale: value.rationale, preservedConstraints: value.preservedConstraints }; break;
     case 'predict': if (['observedChanges','semanticEffects','predictedEffects','uncertainties'].every(k => strings(value[k]))) return { operation, observedChanges: value.observedChanges, semanticEffects: value.semanticEffects, predictedEffects: value.predictedEffects, uncertainties: value.uncertainties }; break;
   }

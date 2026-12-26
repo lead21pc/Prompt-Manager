@@ -28,7 +28,10 @@ export function entryMarkdown(entry: ChangelogEntry): string {
     const key = right.relativePath + right.contentHash;
     if (seen.has(key)) continue;
     seen.add(key);
-    lines.push(`- \`${right.relativePath}\`: ${structureSummary(e.stats.right)} So với \`${left.relativePath}\`, SHA-256 \`${left.contentHash.toUpperCase()}\`.`);
+    lines.push(`- \`${right.relativePath}\`: ${structureSummary(e.stats.right)} So với ${e.labels?.left ? `${e.labels.left}, ` : ''}\`${left.relativePath}\`, SHA-256 \`${left.contentHash.toUpperCase()}\`.`);
   }
-  return `${entry.text.trim()}\n\n### Ranh giới kiểm chứng\n\n${lines.join('\n')}\n- ${runtimeSummary(entry.metadata.runtime)}\n`;
+  const labels = [...new Set(entry.evidence.map(e => e.labels?.right).filter(Boolean))];
+  // Name the version only when the text does not already open with its own heading at that level.
+  const heading = labels.length && !/^##? /.test(entry.text.trim()) ? `## ${labels.join(', ')}\n\n` : '';
+  return `${heading}${entry.text.trim()}\n\n### Ranh giới kiểm chứng\n\n${lines.join('\n')}\n- ${runtimeSummary(entry.metadata.runtime)}\n`;
 }

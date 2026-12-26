@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { AIIntegrationState } from '../src/types';
 import { runOperation, resolveOperation } from './llm-operation';
 import { ChangelogStore } from './changelog';
+import { VersionStore } from './versions';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
 export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} })) {
@@ -38,6 +39,11 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/changelog/propose', (req, res, next) => {
     void new ChangelogStore(store).propose(req.body, aiState()).then(entry => res.status(201).json(entry)).catch(next);
   });
+  router.get('/versions', (req, res) => res.json(new VersionStore(store).list(String(req.query.workspaceId || ''))));
+  router.post('/versions', (req, res) => res.status(201).json(new VersionStore(store).register(req.body)));
+  router.patch('/versions/:id', (req, res) => res.json(new VersionStore(store).patch(req.body?.workspaceId, req.params.id, req.body)));
+  router.post('/versions/:id/deployed', (req, res) => res.json(new VersionStore(store).deployed(req.body?.workspaceId, req.params.id)));
+  router.delete('/versions/:id', (req, res) => res.json(new VersionStore(store).remove(req.body?.workspaceId, req.params.id)));
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));
   router.post('/workspaces/:id/scan', (req, res) => res.json(store.scan(req.params.id)));
