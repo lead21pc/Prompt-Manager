@@ -10,12 +10,14 @@ import { GoogleGenAI } from "@google/genai";
 import { Prompt, PromptVersion, ExecutionRun, SemanticDiff, DiffSegment, ModuleDiff, MovedBlock, TreeNodeDiff, ArchitectureMetric, AISemanticComparison, VersionRecommendation, BenchmarkSuite, BenchmarkResult, TestCaseResult, GitCommit, GitBranch, GitRepository, GitIntegrationState, AIIntegrationState, AIProviderConfig, AeroPlugin } from "./src/types";
 
 export const app = express();
-if (process.env.PROMPT_MANAGER_PORT) app.use((req, res, next) => {
-  const host = `127.0.0.1:${process.env.PROMPT_MANAGER_PORT}`;
-  if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== `http://${host}`)) {
+// Binding to loopback does not stop DNS rebinding: a hostile page can still reach this server under its own hostname.
+app.use((req, res, next) => {
+  const host = req.headers.host || '', desktopPort = process.env.PROMPT_MANAGER_PORT;
+  const allowed = desktopPort ? host === `127.0.0.1:${desktopPort}` : /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(host);
+  if (!allowed || (req.headers.origin && req.headers.origin.toLowerCase() !== `http://${host.toLowerCase()}`)) {
     res.status(403).json({ error: 'Không cho phép origin này.' }); return;
   }
-  if (process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'");
+  if (desktopPort && process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'");
   next();
 });
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
@@ -199,7 +201,7 @@ const SEED_AI_STATE: AIIntegrationState = {
       enabled: false,
       apiKey: "",
       baseUrl: "https://api.anthropic.com/v1",
-      defaultModel: "claude-3-5-sonnet"
+      defaultModel: ""
     },
     openrouter: {
       id: "openrouter",

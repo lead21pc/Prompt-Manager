@@ -111,9 +111,19 @@ export class WorkspaceStore {
   }
   private snapshot(bytes: Buffer) {
     const digest = hash(bytes), target = path.join(this.snapshots, digest);
-    try { fs.writeFileSync(target, bytes, { flag: 'wx', mode: 0o400 }); }
-    catch (error: any) { if (error.code !== 'EEXIST') throw error; }
-    if (hash(fs.readFileSync(target)) !== digest) throw new Error('Snapshot hỏng; từ chối ghi nhận revision.');
+    const intact = () => hash(fs.readFileSync(target)) === digest;
+    try { if (intact()) return digest; } catch (error: any) { if (error.code !== 'ENOENT') throw error; }
+    // Write aside, flush, then rename: a crash can never leave a partial file under the content hash.
+    // A damaged snapshot is replaced only here, where these bytes are proven to match its name.
+    const temporary = path.join(this.snapshots, `.${digest}.${randomUUID()}.tmp`);
+    try {
+      const fd = fs.openSync(temporary, 'wx', 0o600);
+      try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      if (fs.existsSync(target)) fs.chmodSync(target, 0o600); // Windows refuses to rename over a read-only file.
+      fs.renameSync(temporary, target);
+      fs.chmodSync(target, 0o400);
+    } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+    if (!intact()) throw new Error('Snapshot hỏng; từ chối ghi nhận revision.');
     return digest;
   }
   private observe(workspaceId: string, relativePath: string, bytes: Buffer) {
