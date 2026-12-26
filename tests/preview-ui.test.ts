@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { addFolder, advanced } from './ui-helpers';
 
 test('Preview browser: live draft, overflow by plan, formatted view, detection, remembered platform and no file or network side effects', { timeout: 60000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-preview-ui-'));
@@ -21,8 +22,7 @@ test('Preview browser: live draft, overflow by plan, formatted view, detection, 
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, permissions: ['clipboard-read', 'clipboard-write'] });
     const page = await context.newPage(), errors: string[] = [], outside: string[] = [];
     page.on('pageerror', e => errors.push(e.message)); page.on('request', r => { if (!r.url().startsWith(base)) outside.push(r.url()); });
-    await page.goto(base); await page.getByLabel('Đường dẫn workspace').fill(root);
-    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await page.goto(base); await addFolder(page, root);
     await page.getByRole('button', { name: /ci.md markdown/ }).click();
     const preview = page.getByRole('region', { name: 'Xem trước theo nền tảng' }), content = preview.getByTestId('preview-content');
     const select = preview.getByLabel('Nền tảng xem trước'), editor = page.getByLabel('Nội dung tài liệu', { exact: true });
@@ -32,7 +32,7 @@ test('Preview browser: live draft, overflow by plan, formatted view, detection, 
     assert.equal(await content.getByRole('heading', { name: 'Vai trò' }).count(), 1);
     assert.match(await content.innerText(), /<rules>giữ thẻ<\/rules>[\s\S]*\[Ảnh: theo dõi\]/); assert.equal(await content.locator('img').count(), 0);
 
-    assert.match(await page.getByTestId('structure-check').innerText(), /dấu xuống dòng LF, có xuống dòng cuối tệp.*SHA-256: `[0-9A-F]{64}`/);
+    await advanced(page); assert.match(await page.getByTestId('structure-check').innerText(), /dấu xuống dòng LF, có xuống dòng cuối tệp.*SHA-256: `[0-9A-F]{64}`/);
     await preview.getByRole('button', { name: 'Văn bản thô' }).click();
     const draft = 'ă'.repeat(1500) + 'PHẦN VƯỢT'; await editor.fill(draft);
     assert.equal(await preview.getByTestId('preview-overflow').textContent(), 'PHẦN VƯỢT');

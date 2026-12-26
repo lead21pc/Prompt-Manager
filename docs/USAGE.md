@@ -2,7 +2,23 @@
 
 [Back to README](../README.md) · [Development guide](DEVELOPMENT.md)
 
-This guide covers the document workspace in the repository root. The UI currently includes Vietnamese labels; actions below are described in English rather than presented as exact button labels.
+This guide covers the document workspace in the repository root. The interface is available in Vietnamese (default) and English; actions below are described rather than presented as exact button labels.
+
+## Interface and settings
+
+| Tab | Use it to |
+| --- | --- |
+| Write | Open a folder, edit a file, and preview it for a platform. |
+| Compare | Pick two files or revisions and read the coloured diff. |
+| Audit | Send a kept passage or change to a model. |
+| Changelog | Turn recorded Changes into reviewed Entries. |
+| Versions | Read or compare earlier revisions of the open file. |
+| Library | Read why changelogs, audits, and rationales exist and how to write them. |
+| Settings | Change the look, choose visible tabs, and connect AI providers. |
+
+The language switch at the bottom left applies at once, including to an error already on screen, and keeps unsaved text. **Simple** hides measurements and rarely used controls; **Advanced** adds sources, revisions in comparisons, SHA-256 hashes, ranges, the structure check, dates, and the older prompt library. Error and safety messages appear in both.
+
+Settings are stored in localStorage for the browser profile or desktop app. By default the interface scale follows the window size.
 
 ## Open and edit documents
 
@@ -54,7 +70,7 @@ CRLF and LF are equivalent for comparison, while a final newline remains signifi
 
 ## Optional AI operations
 
-Configure and save provider settings in the older prompt-library view's AI integration tab, then return to the document workspace. Choose a provider and model in the operation panel; use its reload action if settings have changed. No provider is required for the manual document or changelog workflow.
+Save provider settings under Settings › AI connections, then choose a provider in the Audit tab. The model defaults to the saved one and can be changed in Advanced mode. No provider is required for the manual document or changelog workflow.
 
 Select text from a saved CURRENT document or a historical snapshot, then keep one or two selections in the operation panel. An unsaved or stale CURRENT selection must be refreshed before use. A selected diff region can also be included.
 
@@ -84,7 +100,7 @@ A Change keeps a stable ID, workspace identity, both document/source descriptors
 ### Write or generate an Entry
 
 1. Open Changelog and select one or more recorded Changes.
-2. Create a manual Entry, or expand AI generation and choose a provider/model. Reload the app if the changelog provider list predates newly saved settings.
+2. Create a manual Entry, or expand AI generation and choose a provider/model.
 3. Review and edit the proposed text. Attach additional selected Changes if needed.
 4. Inspect the evidence, then explicitly accept or reject the Entry.
 
@@ -127,12 +143,12 @@ A missing historical date remains unknown. A date proposal stays proposed and un
 | Workspace metadata, revisions, Changes, Entries, evidence links | `data/workspace/workspace.sqlite` | `%APPDATA%\Prompt Manager\workspace\workspace.sqlite` |
 | Immutable original bytes | `data/workspace/snapshots/<sha256>` | `%APPDATA%\Prompt Manager\workspace\snapshots/<sha256>` |
 | Older prompt library and provider settings | `data/db.json` | `%APPDATA%\Prompt Manager\db.json` |
-| Drafts | Browser localStorage at the current origin | Electron localStorage in its user-data directory |
+| Drafts and interface settings | Browser localStorage at the current origin | Electron localStorage in its user-data directory |
 | Desktop diagnostics | Not applicable | `%APPDATA%\Prompt Manager\desktop.log` |
 
 The document files themselves remain in the folders you registered. API keys in `db.json` are unencrypted. Protect backups and omit credentials and private content from issue reports.
 
-SQLite schema version is currently **2**. The additive migration from version 1 adds changelog tables without replacing revision storage. Newer or damaged databases are refused rather than reset. Older application versions that only support schema 1 cannot open schema 2.
+SQLite schema version is currently **3**. Migrations from versions 1 and 2 only add tables and do not replace revision storage. Newer or damaged databases are refused rather than reset, so an older application version cannot open a database that a newer one has upgraded.
 
 For browser/source runs, `PROMPT_MANAGER_DB_PATH` changes the JSON path and `PROMPT_MANAGER_WORKSPACE_DATA` changes the workspace metadata directory. Without the latter override, workspace metadata defaults to a `workspace/` directory beside the configured JSON file. Desktop sets these paths from Electron user data instead; use an absolute `PROMPT_MANAGER_USER_DATA` path to select a different desktop data directory.
 

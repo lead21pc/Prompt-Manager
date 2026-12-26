@@ -1,0 +1,95 @@
+import { useMemo, useSyncExternalStore } from 'react';
+import { translate } from './messages';
+import type { Lang } from './messages';
+
+export type { Lang };
+export const TABS = ['edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as const;
+export type Tab = typeof TABS[number];
+/** Write and Settings always stay reachable; the rest can be hidden. */
+export const HIDEABLE: readonly Tab[] = ['diff', 'audit', 'log', 'ver', 'lib'];
+export const BRANDS = [
+  { id: 'ink', name: ['Mực xanh', 'Ink blue'], main: '#1b34c9', mark: '#ffd43b' },
+  { id: 'plum', name: ['Mận chín', 'Plum'], main: '#7a1f4f', mark: '#ffb8cc' },
+  { id: 'moss', name: ['Rêu', 'Moss'], main: '#1f5a3c', mark: '#f3d34a' },
+  { id: 'clay', name: ['Đất nung', 'Terracotta'], main: '#a13a1b', mark: '#ffd9a0' },
+  { id: 'coal', name: ['Than', 'Charcoal'], main: '#26282f', mark: '#ffd43b' },
+] as const;
+export const DIFF_COLORS = [
+  { name: ['Đỏ / xanh lá', 'Red / green'], del: '#e0322b', add: '#0f9d58' },
+  { name: ['Cam / xanh dương', 'Orange / blue'], del: '#e06a00', add: '#1572d6' },
+  { name: ['Hồng / xanh ngọc', 'Pink / teal'], del: '#d42a7d', add: '#0b9a9a' },
+] as const;
+export const SCALES = [0, 0.9, 1, 1.25, 1.5] as const; // 0: fit the window
+
+export interface Settings {
+  lang: Lang; tab: Tab; adv: boolean; files: boolean;
+  theme: 'auto' | 'light' | 'dark'; brand: string; del: string; add: string; strength: number;
+  fontSize: number; scale: number; dense: boolean; hide: Tab[];
+}
+export const DEFAULTS: Settings = {
+  lang: 'vi', tab: 'edit', adv: false, files: true,
+  theme: 'auto', brand: 'ink', del: '#e0322b', add: '#0f9d58', strength: 26,
+  fontSize: 16, scale: 0, dense: false, hide: [],
+};
+/** Where you are and how you read stay put when the look is reset. */
+const LOOK = ['theme', 'brand', 'del', 'add', 'strength', 'fontSize', 'scale', 'dense', 'hide'] as const;
+const KEY = 'pm-settings';
+
+const between = (min: number, max: number) => (v: unknown) => typeof v === 'number' && v >= min && v <= max;
+const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
+const flag = oneOf([true, false]), color = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const valid: Record<keyof Settings, (v: unknown) => boolean> = {
+  lang: oneOf(['vi', 'en']), tab: oneOf(TABS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
+  brand: oneOf(BRANDS.map(b => b.id)), del: color, add: color, strength: between(8, 40), fontSize: between(14, 21),
+  scale: oneOf(SCALES), dense: flag, hide: v => Array.isArray(v) && v.every(t => HIDEABLE.includes(t)),
+};
+/** Keeps every usable value and falls back per field, so one damaged value never resets the rest. */
+export function readSettings(raw: string | null): Settings {
+  let saved: any;
+  try { saved = JSON.parse(raw || ''); } catch { /* First run or damaged storage. */ }
+  const result = { ...DEFAULTS } as any;
+  if (saved && typeof saved === 'object') for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) if (valid[key](saved[key])) result[key] = saved[key];
+  if (result.hide.includes(result.tab)) result.tab = 'edit';
+  return result;
+}
+export const fitScale = (width: number, height: number) =>
+  Math.round(Math.min(2.4, Math.max(1, Math.min(width / 1700, height / 900))) * 20) / 20;
+
+function stored() { try { return localStorage.getItem(KEY); } catch { return null; } }
+let current = typeof window === 'undefined' ? DEFAULTS : readSettings(stored());
+const listeners = new Set<() => void>();
+export function setSettings(patch: Partial<Settings>) {
+  current = { ...current, ...patch };
+  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* The choice still applies until the window closes. */ }
+  apply(); listeners.forEach(notify => notify());
+}
+export const resetLook = () => setSettings(Object.fromEntries(LOOK.map(key => [key, DEFAULTS[key]])));
+
+function apply() {
+  const root = document.documentElement, s = current, brand = BRANDS.find(b => b.id === s.brand)!;
+  root.lang = s.lang; root.style.colorScheme = s.theme === 'auto' ? '' : s.theme;
+  const vars = { brand: brand.main, mark: brand.mark, add: s.add, del: s.del, k1: `${s.strength}%`, k2: `${Math.min(s.strength * 2.4, 80)}%`,
+    fs: `${s.fontSize}px`, gap: s.dense ? '14px' : '30px', pad: s.dense ? '15px' : '26px', row: s.dense ? '2px' : '7px',
+    zoom: String(s.scale || fitScale(window.innerWidth, window.innerHeight)) };
+  for (const [name, value] of Object.entries(vars)) root.style.setProperty(`--${name}`, value);
+  void window.promptManagerDesktop?.setLanguage?.(s.lang);
+}
+export function startSettings() { apply(); window.addEventListener('resize', apply); }
+
+export type Pair = readonly [vi: string, en: string];
+/** Text shown to people: a pair written here, or a raw message from the server that is translated when shown. */
+export type Message = string | Pair;
+export class UiError extends Error { constructor(readonly pair: Pair) { super(pair[0]); } }
+export const toMessage = (e: unknown): Message => e instanceof UiError ? e.pair : e instanceof Error ? e.message : String(e);
+
+export function useUi() {
+  const settings = useSyncExternalStore(notify => { listeners.add(notify); return () => listeners.delete(notify); }, () => current);
+  return useMemo(() => {
+    const { lang } = settings, locale = lang === 'en' ? 'en-US' : 'vi-VN';
+    return { ...settings,
+      L: (vi: string, en: string) => lang === 'en' ? en : vi,
+      say: (m: Message) => typeof m === 'string' ? translate(m, lang) : m[lang === 'en' ? 1 : 0],
+      n: (value: number) => value.toLocaleString(locale),
+      when: (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' }) };
+  }, [settings]);
+}

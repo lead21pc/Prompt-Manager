@@ -4,7 +4,7 @@ A local workspace for creating, editing, auditing, comparing, and previewing cus
 
 Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` files. Editing, platform preview, search, revision history, deterministic comparisons, and manual changelog entries work without an AI provider. Optional AI operations help explain, audit, improve, or predict the effects of selected changes; suggestions require user review.
 
-**Status:** actively developed through M3 (Changelog + Evidence). Windows desktop is the tested platform. The application UI currently includes Vietnamese labels; this documentation is in English.
+**Status:** actively developed through M3 (Changelog + Evidence). Windows desktop is the tested platform. The interface is available in Vietnamese and English and switches instantly; this documentation is in English.
 
 [Getting started](#getting-started) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Report an issue](https://github.com/lead21pc/Prompt-Manager/issues) · [MIT license](LICENSE)
 
@@ -19,6 +19,7 @@ Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` fi
 | Comparison | Compare CURRENT files or revisions across documents, with split/inline views and change navigation. |
 | AI assistance | Run Explain, Audit, Improve, or Predict on selected text or diff facts. Applying an improvement updates the draft; saving remains a separate action. |
 | Changelog | Record a Change, attach one or more Changes to an Entry, review its evidence, then accept or reject it. |
+| Interface | Seven tabs (Write, Compare, Audit, Changelog, Versions, Library, Settings), Simple and Advanced modes, light and dark themes, adjustable diff colours, text size and scale. Designed for desktop windows from 960 px wide to 4K. |
 | Desktop | Run the React interface and local backend in Electron on Windows. |
 
 The project treats an instruction set as an engineered artifact: each version is a hypothesis about behavior, changes are described by the guarantee they affect, and evidence about the text is kept apart from evidence about the model. A physical diff describes changed text. AI interpretations and predictions do not establish verified runtime behavior. Changelog acceptance records a user decision, not a benchmark result.
@@ -71,7 +72,7 @@ See the [user guide](docs/USAGE.md) for draft recovery, AI configuration, eviden
 
 ## AI configuration and data
 
-Provider settings are currently managed in the older prompt-library view, under its AI integration tab. Save the provider configuration there, then select the provider and model in the document operation or changelog panel. The document operation panel can reload provider settings; reload the application to refresh the changelog provider list after changing settings.
+Provider settings are in **Settings › AI connections**. Save a key and model there, then choose the provider in the Audit or Changelog tab; both read the saved settings when opened, so no restart is needed.
 
 Provider adapters exist for Gemini, OpenAI, Anthropic, OpenRouter, LM Studio, Ollama, and a custom endpoint. Availability depends on the configured endpoint, model, and credentials; this list is not a claim that every live provider has been tested.
 
@@ -86,6 +87,7 @@ Workspace metadata, snapshots, changelog records, and drafts are stored locally.
 
 - Creating a new document from the app and platform-specific AI audits are not implemented yet. Audit checks rule conflicts, ownership, triggers, and lost guarantees, but it does not map findings to your own rule or failure-mode catalogue.
 - Preview reproduces content and length, not each platform's interface. Limits are dated data in `src/instruction-platforms.ts`; figures without a vendor source are labelled as unofficial.
+- The older prompt library is not translated, and technical details from the operating system or the YAML parser are shown as received.
 - Windows is the tested desktop target; macOS and Linux packaging have not been qualified.
 - Code signing, an installer, and automatic updates are not configured. The Windows package is a portable ZIP.
 - External file changes are observed on scan, search, open, or comparison; there is no filesystem watcher. Hash checks reduce overwrite risk but are not a cross-application filesystem lock.
@@ -121,7 +123,7 @@ Keep changes focused, explain the behavior being changed, and run the relevant c
 - [legacy/](legacy/): the previous GitHub root, preserved from commit `038f9f04d31909537a009d51aab722b4613d18a1`.
 - [legacy_demo/](legacy_demo/): an earlier prototype retained in local development history.
 
-The repository root contains the current application. The archived directories are historical references, not current setup instructions or build inputs. The older prompt-library view is still available within the current application; its prototype features should not be read as document-workspace capabilities.
+The repository root contains the current application. The archived directories are historical references, not current setup instructions or build inputs. The older prompt-library view is still available from Settings in Advanced mode; its prototype features should not be read as document-workspace capabilities.
 
 ## License
 

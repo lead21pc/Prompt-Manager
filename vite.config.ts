@@ -11,6 +11,8 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    // The desktop content policy blocks data: fonts, so every font stays a file.
+    build: { assetsInlineLimit: 0 },
     server: {
       fs: {
         // Keep backend JSON (including provider keys) out of Vite's static serving.
