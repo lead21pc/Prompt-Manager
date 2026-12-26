@@ -98,7 +98,8 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     near((await box('.heads > :last-child')).left, sides.left, 'the halves line up');
     for (const [name, text] of [['A', left], ['B', right]]) {
       await page.getByRole('button', { name: `Sao chép ${name}`, exact: true }).click(); await page.getByRole('status').filter({ hasText: `Đã sao chép ${name}.` }).waitFor();
-      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+      // The Windows clipboard stores line breaks as CRLF.
+      assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), text);
     }
     const oldPane = page.getByTestId('diff-old-pane'), newPane = page.getByTestId('diff-new-pane');
     const topRow = (pane: typeof newPane) => pane.evaluate(el => ([...el.children] as HTMLElement[]).find(r => r.offsetTop + r.offsetHeight > el.scrollTop + 2)!.dataset.row);
