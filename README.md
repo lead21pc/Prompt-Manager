@@ -72,7 +72,7 @@ See the [user guide](docs/USAGE.md) for draft recovery, AI configuration, eviden
 
 ## AI configuration and data
 
-Provider settings are in **Settings › AI connections**. Save a key and model there, then choose the provider in the Audit or Changelog tab; both read the saved settings when opened, so no restart is needed.
+Provider settings are in **Settings › AI connection**. Save a key and model there, then choose the provider in the Audit or Changelog tab; both read the saved settings when opened, so no restart is needed.
 
 Provider adapters exist for Gemini, OpenAI, Anthropic, OpenRouter, LM Studio, Ollama, and a custom endpoint. Availability depends on the configured endpoint, model, and credentials; this list is not a claim that every live provider has been tested.
 

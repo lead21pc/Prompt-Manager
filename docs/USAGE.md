@@ -70,7 +70,7 @@ CRLF and LF are equivalent for comparison, while a final newline remains signifi
 
 ## Optional AI operations
 
-Save provider settings under Settings › AI connections, then choose a provider in the Audit tab. The model defaults to the saved one and can be changed in Advanced mode. No provider is required for the manual document or changelog workflow.
+Save provider settings under Settings › AI connection, then choose a provider in the Audit tab. The model defaults to the saved one and can be changed in Advanced mode. No provider is required for the manual document or changelog workflow.
 
 Select text from a saved CURRENT document or a historical snapshot, then keep one or two selections in the operation panel. An unsaved or stale CURRENT selection must be refreshed before use. A selected diff region can also be included.
 
