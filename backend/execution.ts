@@ -7,7 +7,13 @@ export interface ProviderResult {
   error?: string;
   tokensUsed?: number;
   actualModel?: string;
+  /** The model stopped at its output-token limit, so text is incomplete. */
+  truncated?: boolean;
 }
+
+// Thinking counts toward the limit on these providers; small local/OpenAI-compatible models reject a large one.
+export const outputLimit = (provider: string) => ['anthropic', 'gemini'].includes(provider) ? 16000 : 4096;
+export const TRUNCATED_ERROR = 'Model dừng vì hết giới hạn token đầu ra; kết quả chưa đủ. Hãy chọn vùng nhỏ hơn.';
 
 export function publicAIState(state: AIIntegrationState): AIIntegrationState {
   return { providers: Object.fromEntries(Object.entries(state.providers).map(([id, config]) => {
@@ -54,7 +60,8 @@ export async function callProvider(
       }
       const result = await ai.models.generateContent(request);
       if (typeof result.text !== "string") return fail("Provider returned no text response.");
-      return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount, actualModel: result.modelVersion };
+      return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount, actualModel: result.modelVersion,
+        truncated: result.candidates?.[0]?.finishReason === 'MAX_TOKENS' };
     }
     const defaults: Record<string, string> = {
       openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1",
@@ -75,14 +82,17 @@ export async function callProvider(
       { role: "user", content },
     ];
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/${anthropic ? "messages" : "chat/completions"}`, {
-      method: "POST", headers, signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({ model, messages, temperature: config.temperature, top_p: config.topP,
-        max_tokens: config.maxOutputTokens ?? (anthropic ? 1024 : undefined),
-        ...(anthropic ? { system: version.systemInstruction || undefined } : {}),
+      method: "POST", headers, signal: AbortSignal.timeout(180000),
+      // Current Anthropic models reject sampling parameters with HTTP 400; thinking also counts toward max_tokens.
+      body: JSON.stringify({ model, messages,
+        max_tokens: config.maxOutputTokens ?? (anthropic ? 16000 : undefined),
+        ...(anthropic ? { system: version.systemInstruction || undefined }
+          : { temperature: config.temperature, top_p: config.topP }),
       }),
     });
     if (!response.ok) return fail(`Provider ${provider} returned HTTP ${response.status}.`);
     const data: any = await response.json();
+    if (anthropic && data.stop_reason === "refusal") return fail("Provider anthropic declined this request.");
     const text = anthropic ? data.content?.filter((part: any) => part.type === "text").map((part: any) => part.text).join("")
       : data.choices?.[0]?.message?.content;
     if (typeof text !== "string") return fail("Provider returned no text response.");
@@ -90,7 +100,8 @@ export async function callProvider(
       ? data.usage.input_tokens + data.usage.output_tokens : data.usage?.total_tokens;
     // Providers without native streaming deliver one real, buffered chunk; no simulated typing.
     if (onChunk && text) onChunk(text);
-    return { text, success: true, tokensUsed, actualModel: typeof data.model === 'string' ? data.model : undefined };
+    return { text, success: true, tokensUsed, actualModel: typeof data.model === 'string' ? data.model : undefined,
+      truncated: anthropic ? data.stop_reason === "max_tokens" : data.choices?.[0]?.finish_reason === "length" };
   } catch {
     return fail(`Provider ${provider} request failed or timed out.`);
   }
