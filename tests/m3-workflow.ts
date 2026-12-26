@@ -39,7 +39,11 @@ export async function m3Flow(page: Page, base: string, root: string, baseUrl: st
   assert.match(await manual.innerText(), /old authority/); assert.match(await manual.innerText(), /new authority/); assert.doesNotMatch(await manual.innerText(), /LATER FILE/);
   page.once('dialog', d => d.accept()); await manual.getByRole('button', { name: 'Mở lại để sửa Entry', exact: true }).click(); await manual.getByText('proposed', { exact: true }).waitFor();
   assert.equal(await manual.getByLabel('Nội dung Entry', { exact: true }).inputValue(), 'Entry thủ công đã duyệt');
-  await manual.getByLabel('Nội dung Entry', { exact: true }).fill('Entry chỉnh lại'); await manual.getByRole('button', { name: 'Chấp nhận Entry', exact: true }).click(); await manual.getByText('accepted', { exact: true }).waitFor();
+  await manual.getByLabel('Nội dung Entry', { exact: true }).fill('Entry chỉnh lại');
+  assert.match(await manual.innerText(), /Chưa có kết quả kiểm thử hành vi/);
+  await manual.getByLabel('Kiểm chứng hành vi', { exact: true }).selectOption('user-reported'); await manual.getByLabel('Ghi chú kiểm chứng hành vi', { exact: true }).fill('Chat mới, ổn định.');
+  await manual.getByRole('button', { name: 'Chấp nhận Entry', exact: true }).click(); await manual.getByText('accepted', { exact: true }).waitFor();
+  assert.match(await manual.innerText(), /Hành vi do người dùng báo cáo: Chat mới, ổn định\./); assert.match(await manual.innerText(), /Kiểm tra cấu trúc B: 21 ký tự/);
   const state = await page.request.post(base + '/api/ai/state', { data: { providers: { openai: { enabled: true, apiKey: 'm3-fixture-key-only', baseUrl, defaultModel: 'm3-fixture' } } } }); assert.ok(state.ok());
   await page.reload(); await page.getByText('Changelog', { exact: true }).click(); await log.getByRole('checkbox').first().check();
   await log.getByText('Đề xuất changelog bằng LLM', { exact: true }).click(); await log.getByLabel('Provider changelog').selectOption('openai'); await log.getByLabel('Model changelog').fill('m3-fixture');

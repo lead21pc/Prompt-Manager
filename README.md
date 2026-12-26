@@ -21,7 +21,7 @@ Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` fi
 | Changelog | Record a Change, attach one or more Changes to an Entry, review its evidence, then accept or reject it. |
 | Desktop | Run the React interface and local backend in Electron on Windows. |
 
-A physical diff describes changed text. AI interpretations and predictions do not establish verified runtime behavior. Changelog acceptance records a user decision, not a benchmark result.
+The project treats an instruction set as an engineered artifact: each version is a hypothesis about behavior, changes are described by the guarantee they affect, and evidence about the text is kept apart from evidence about the model. A physical diff describes changed text. AI interpretations and predictions do not establish verified runtime behavior. Changelog acceptance records a user decision, not a benchmark result.
 
 ## Getting started
 
@@ -84,14 +84,14 @@ Workspace metadata, snapshots, changelog records, and drafts are stored locally.
 
 ## Current limitations
 
-- Creating a new document from the app and platform-specific AI audits are not implemented yet; the Audit operation uses general criteria.
+- Creating a new document from the app and platform-specific AI audits are not implemented yet. Audit checks rule conflicts, ownership, triggers, and lost guarantees, but it does not map findings to your own rule or failure-mode catalogue.
 - Preview reproduces content and length, not each platform's interface. Limits are dated data in `src/instruction-platforms.ts`; figures without a vendor source are labelled as unofficial.
 - Windows is the tested desktop target; macOS and Linux packaging have not been qualified.
 - Code signing, an installer, and automatic updates are not configured. The Windows package is a portable ZIP.
 - External file changes are observed on scan, search, open, or comparison; there is no filesystem watcher. Hash checks reduce overwrite risk but are not a cross-application filesystem lock.
 - AI predictions and changelog suggestions require review. Automated provider tests use local HTTP fixtures, not live model quality evaluations.
 - The current M3 packaged executable has not been exercised; M3 has been tested in Electron production mode from the source checkout.
-- M4/M5 work, rationale reconstruction, document A/B execution, automatic Git changelogs, and semantic search are not implemented in the document workspace.
+- M4/M5 work, version lineage and deployment profiles, rationale reconstruction, document A/B execution, automatic Git changelogs, and semantic search are not implemented in the document workspace.
 
 ## Development and verification
 

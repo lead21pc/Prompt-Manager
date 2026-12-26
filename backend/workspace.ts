@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parseSource } from './document-parser';
 import { documentDiff } from './document-diff';
-import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit, ComparisonSource, ComparisonProvenance, DocumentComparison } from '../src/workspace-types';
+import type { Workspace, WorkspaceDocument, Revision, FileStats, OpenDocument, SearchHit, ComparisonSource, ComparisonProvenance, DocumentComparison } from '../src/workspace-types';
 
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
@@ -18,6 +18,12 @@ function decode(bytes: Buffer) {
     const crlf = text.includes('\r\n'), other = /(?<!\r)\n|\r(?!\n)/.test(text);
     return { content: text, bom, lineEnding: (crlf && other || /\r(?!\n)/.test(text) ? 'mixed' : crlf ? 'CRLF' : 'LF') as OpenDocument['lineEnding'] };
   } catch { throw new WorkspaceError('Không hỗ trợ encoding này; chỉ mở/lưu UTF-8. File gốc không bị thay đổi.'); }
+}
+export function fileStats(bytes: Buffer): FileStats {
+  const { content, bom, lineEnding } = decode(bytes);
+  return { chars: content.length, pasteChars: content.replace(/\r\n/g, '\n').length, bytes: bytes.length,
+    lineBreaks: (content.match(/\r\n|\r|\n/g) || []).length, lineEnding, finalNewline: /[\r\n]$/.test(content),
+    trailingWhitespaceLines: content.split(/\r\n|\r|\n/).filter(line => /[ \t]$/.test(line)).length, bom, sha256: hash(bytes) };
 }
 
 export class WorkspaceStore {
@@ -188,7 +194,7 @@ export class WorkspaceStore {
     const bytes = fs.readFileSync(this.file(previous.workspaceId, previous.relativePath));
     const decoded = decode(bytes);
     const document = this.observe(previous.workspaceId, previous.relativePath, bytes);
-    return { document, ...decoded, hash: hash(bytes), parsed: parseSource(decoded.content, document.type), revisions: this.revisions(id) };
+    return { document, ...decoded, hash: hash(bytes), parsed: parseSource(decoded.content, document.type), revisions: this.revisions(id), stats: fileStats(bytes) };
   }
   save(id: string, content: string, expectedHash: string) {
     if (typeof content !== 'string' || typeof expectedHash !== 'string') throw new WorkspaceError('Thiếu nội dung hoặc hash gốc.');
@@ -226,7 +232,7 @@ export class WorkspaceStore {
     if (!/^[a-f0-9]{64}$/.test(revision.snapshotRef)) throw new Error('Snapshot reference không hợp lệ.');
     const bytes = fs.readFileSync(path.join(this.snapshots, revision.snapshotRef));
     if (hash(bytes) !== revision.contentHash) throw new Error('Snapshot hỏng.');
-    return { revision, ...decode(bytes) };
+    return { revision, ...decode(bytes), stats: fileStats(bytes) };
   }
   diff(oldId: string, newId: string) {
     return this.compare({ kind: 'revision', revisionId: oldId }, { kind: 'revision', revisionId: newId });

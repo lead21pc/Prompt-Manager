@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AIIntegrationState } from '../types';
 import type { WorkspaceDocument } from '../workspace-types';
-import type { ChangelogEntry, RecordedChange, ChangeEvidence } from '../changelog-types';
+import type { ChangelogEntry, RecordedChange, ChangeEvidence, RuntimeVerification } from '../changelog-types';
+import { entryMarkdown, runtimeLabels, runtimeSummary, structureSummary } from '../verification';
+import { copyText } from './clipboard';
 
 async function api<T>(route: string, body?: unknown, method = 'POST'): Promise<T> {
   const res = await fetch(`/api/local${route}`, body === undefined ? {} : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -13,6 +15,7 @@ function Evidence({ evidence }: { evidence: ChangeEvidence }) {
   return <details className="border p-2"><summary>Xem evidence · {label(c)}{!evidence.available ? ' · Evidence unavailable' : ''}</summary>
     <p>Ghi nhận Change: {c.observedAt}</p>
     {[c.left, c.right].map((s, i) => <p key={i} className="text-xs break-all">{i ? 'B' : 'A'}: {s.relativePath} · {s.kind === 'current' ? 'CURRENT đã đóng băng' : `revision ${s.revisionId}`} · tài liệu {s.documentId} · SHA-256 {s.contentHash} · revision quan sát {s.revisionObservedAt} · snapshot revision {s.snapshotRevisionId}</p>)}
+    {evidence.stats && [evidence.stats.left, evidence.stats.right].map((s, i) => <p key={i} className="text-xs break-all">Kiểm tra cấu trúc {i ? 'B' : 'A'}: {structureSummary(s)}</p>)}
     {evidence.error && <p role="status">{evidence.error}</p>}
     {evidence.comparison?.facts.map(f => <div key={f.id} className="my-2"><strong>{f.id} · {f.type} · A {f.oldRange ? `${f.oldRange.start}–${f.oldRange.end}` : '∅'} / B {f.newRange ? `${f.newRange.start}–${f.newRange.end}` : '∅'}</strong>
       <div className="grid grid-cols-2 gap-2 font-mono text-sm">{[false, true].map(after => <pre key={String(after)} className="whitespace-pre-wrap break-all max-h-64 overflow-auto">{evidence.comparison!.rows.filter(r => r.factId === f.id && (after ? r.newLine : r.oldLine) !== undefined).map(r => after ? r.newText : r.oldText).join('\n')}</pre>)}</div>
@@ -21,13 +24,23 @@ function Evidence({ evidence }: { evidence: ChangeEvidence }) {
 }
 function Entry({ entry, update, attach, selected }: { entry: ChangelogEntry; update: (body: unknown) => Promise<void>; attach: () => Promise<void>; selected: number }) {
   const [text, setText] = useState(entry.text), [date, setDate] = useState(entry.metadata.proposedHistoricalDate?.value || ''), [basis, setBasis] = useState(entry.metadata.proposedHistoricalDate?.basis || ''), [uncertainty, setUncertainty] = useState(entry.metadata.proposedHistoricalDate?.uncertainty || '');
+  const [runtime, setRuntime] = useState<RuntimeVerification>(entry.metadata.runtime || { status: 'not-run', note: '' }), [copied, setCopied] = useState('');
+  useEffect(() => { setRuntime(entry.metadata.runtime || { status: 'not-run', note: '' }); setCopied(''); }, [entry]);
   useEffect(() => { setText(entry.text); setDate(entry.metadata.proposedHistoricalDate?.value || ''); setBasis(entry.metadata.proposedHistoricalDate?.basis || ''); setUncertainty(entry.metadata.proposedHistoricalDate?.uncertainty || ''); }, [entry]);
   const editable = entry.status === 'proposed';
-  const patch = (status: ChangelogEntry['status']) => update({ text, status, ...(date !== (entry.metadata.proposedHistoricalDate?.value || '') || basis !== (entry.metadata.proposedHistoricalDate?.basis || '') || uncertainty !== (entry.metadata.proposedHistoricalDate?.uncertainty || '') ? { proposedHistoricalDate: date ? { value: date, basis, uncertainty } : null } : {}) });
+  const patch = (status: ChangelogEntry['status']) => update({ text, status, ...(runtime.status !== 'not-run' || entry.metadata.runtime ? { runtime } : {}), ...(date !== (entry.metadata.proposedHistoricalDate?.value || '') || basis !== (entry.metadata.proposedHistoricalDate?.basis || '') || uncertainty !== (entry.metadata.proposedHistoricalDate?.uncertainty || '') ? { proposedHistoricalDate: date ? { value: date, basis, uncertainty } : null } : {}) });
   return <article data-testid="changelog-entry" className="border rounded p-3 my-2 space-y-2">
     <p><strong>{entry.status}</strong> · nguồn {entry.origin}</p>
     <p className="text-xs">Tạo Entry: {entry.entryCreatedAt} · Chấp nhận lần gần nhất: {entry.acceptedAt || 'chưa chấp nhận'}</p>
     <textarea aria-label="Nội dung Entry" className="border w-full p-2" readOnly={!editable} value={text} onChange={e => setText(e.target.value)} />
+    <fieldset className="border p-2" disabled={!editable}><legend className="text-sm font-bold">Ranh giới kiểm chứng</legend>
+      <label>Hành vi của model <select aria-label="Kiểm chứng hành vi" value={runtime.status} onChange={e => setRuntime({ ...runtime, status: e.target.value as RuntimeVerification['status'] })}>
+        {Object.entries(runtimeLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
+      {runtime.status !== 'not-run' && <label className="block">Môi trường, cách thử và kết quả <textarea aria-label="Ghi chú kiểm chứng hành vi" className="border w-full p-2" maxLength={4000} value={runtime.note} onChange={e => setRuntime({ ...runtime, note: e.target.value })} /></label>}
+      <p className="text-xs">{runtimeSummary(entry.metadata.runtime)} Phần cấu trúc được đo từ snapshot, xem trong evidence.</p>
+    </fieldset>
+    <button type="button" onClick={() => void copyText(entryMarkdown(entry)).then(() => setCopied('Đã sao chép bản đã lưu của Entry.'), e => setCopied(e.message))}>Sao chép Markdown</button>
+    {copied && <span role="status" className="text-xs">{copied}</span>}
     <p className="text-xs">Ngày lịch sử: chưa xác minh. Ngày đề xuất luôn là đề xuất, kể cả khi Entry được chấp nhận.</p>
     <label>Ngày đề xuất <input aria-label="Ngày đề xuất" type="date" disabled={!editable} value={date} onChange={e => setDate(e.target.value)} /></label>
     <label>Căn cứ ngày <input aria-label="Căn cứ ngày" disabled={!editable} value={basis} onChange={e => setBasis(e.target.value)} /></label>

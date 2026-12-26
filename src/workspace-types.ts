@@ -9,9 +9,14 @@ export interface Revision {
 }
 export interface StructureEntry { path: string; title: string; line: number; endLine: number; parent?: number }
 export interface ParsedDocument { entries: StructureEntry[]; error?: string }
+/** Measured from stored bytes. chars excludes a BOM and counts CRLF as two; pasteChars counts it as one. */
+export interface FileStats {
+  chars: number; pasteChars: number; bytes: number; lineBreaks: number; lineEnding: 'LF' | 'CRLF' | 'mixed';
+  finalNewline: boolean; trailingWhitespaceLines: number; bom: boolean; sha256: string;
+}
 export interface OpenDocument {
   document: WorkspaceDocument; content: string; hash: string; bom: boolean;
-  lineEnding: 'LF' | 'CRLF' | 'mixed'; parsed: ParsedDocument; revisions: Revision[];
+  lineEnding: 'LF' | 'CRLF' | 'mixed'; parsed: ParsedDocument; revisions: Revision[]; stats: FileStats;
 }
 export interface SearchHit { document: WorkspaceDocument; line: number; preview: string }
 export type ComparisonSource =

@@ -16,6 +16,8 @@ export const PLATFORMS: InstructionPlatform[] = [
     limits: [{ label: 'Free / Go', max: 1500, unit: 'chars', kind: 'hard', official: true },
       { label: 'Plus / Pro / Business / Enterprise / Edu', max: 5000, unit: 'chars', kind: 'hard', official: true }],
     source: 'https://help.openai.com/en/articles/8096356-custom-instructions-in-chatgpt' },
+  { id: 'chatgpt-project', name: 'ChatGPT · Project instructions', surface: 'field', target: 'Project › Project instructions',
+    limits: [{ label: 'Project', max: 8000, unit: 'chars', kind: 'advice', official: false }] },
   { id: 'claude-project', name: 'Claude · Project instructions', surface: 'field', target: 'Project › Set project instructions', limits: [],
     source: 'https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects' },
   { id: 'gemini-gem', name: 'Gemini · Gem', surface: 'field', target: 'Gem editor › Instructions',
@@ -55,8 +57,8 @@ export function splitFrontmatter(text: string): Frontmatter {
   return { raw, body, fields: parsed.toJS() };
 }
 
-/** UTF-16 units, the count browsers apply to text boxes. An app may count some emoji differently. */
-export const countChars = (text: string) => text.length;
+/** UTF-16 units with LF line breaks, as a browser text box holds the text: a CRLF file is shorter once pasted. */
+export const countChars = (text: string) => text.replace(/\r\n/g, '\n').length;
 export const countLines = (text: string) => text === '' ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length;
 export const measure = (text: string, unit: PlatformLimit['unit']) => unit === 'chars' ? countChars(text) : countLines(text);
 const number = (value: number) => value.toLocaleString('vi-VN');

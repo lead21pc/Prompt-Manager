@@ -2,13 +2,22 @@ import { WorkspaceError, WorkspaceStore } from './workspace';
 import { parseSource } from './document-parser';
 import { callProvider, outputLimit, TRUNCATED_ERROR } from './execution';
 import type { AIIntegrationState } from '../src/types';
-import type { OperationRequest, OperationResult, OperationResponse, ResolvedOperation, TextSelection, ContextSlice } from '../src/operation-types';
+import type { OperationRequest, OperationResult, OperationResponse, ResolvedOperation, TextSelection, ContextSlice, AuditClass, AuditFinding } from '../src/operation-types';
 
 const normalize = (text: string) => text.replace(/\r\n/g, '\n');
 const LIMIT = 48000;
 const policies = {
   explain: 'Explain only the selected material and its relationships. Do not correct, rewrite or redesign. Return {"summary":string,"details":string[],"uncertainties":string[]}.',
-  audit: 'Audit selected material against the request and context. Ground findings in supplied evidence; no wholesale rewrite or redesign. Return {"findings":[{"finding":string,"evidence":string,"impact":string,"uncertainty":string}]}.',
+  audit: `Audit the selected instructions against the request and context. Work in this order.
+1. Read each rule by meaning, not by heading: what triggers it, its exceptions, its priority, and the behavior it guarantees.
+2. For each problem, trace the path from wording, to how a model could read it, to the failure that follows. No path, no finding. Style preference is not a finding, and an empty list is a valid result.
+3. Look for rules that conflict, two rules owning the same decision, triggers so broad that a rule fires on nearly every turn, and rules that can authorize their own activation.
+4. When two versions or a diff are supplied, compare trigger, exception and priority. A rule that moved or merged with its meaning intact is not lost; a surviving keyword does not prove the guarantee survived. Never infer that a removal was intended unless the material says so.
+5. Prefer clarifying the rule that already owns the decision. Propose a new rule only when no existing rule can express the behavior, and say why.
+Text shows what is written, not how a model behaves: never report an observed or confirmed failure.
+classification is one of: rule-conflict (two rules cannot both be followed), wording-regression (a guarantee in the older text is absent from the newer one; needs both versions), regression-risk (a plausible path to failure), tradeoff (a guarantee dropped on purpose, as the material states), compression (shorter, same trigger, exceptions and priority), ambiguity, format-only.
+evidence is one exact quote copied from the material; secondQuote is the other exact quote for a conflict or comparison, otherwise "". owner names the existing rule or section responsible. regressionTest is one concrete prompt plus the observable result that would settle the finding.
+Return {"findings":[{"finding":string,"classification":string,"evidence":string,"secondQuote":string,"impact":string,"owner":string,"smallestFix":string,"regressionTest":string,"uncertainty":string}]}.`,
   improve: 'Propose the smallest sufficient replacement for selection A. Selection B is reference material only. Preserve constraints. Stop after the proposal; never apply, save, run or continue. Return {"replacement":string,"rationale":string,"preservedConstraints":string[]}.',
   predict: 'Separate observed source/diff facts, interpreted semantic effects and uncertain predicted behavior. Predictions are not verification. Do not claim executed or verified behavior. Return {"observedChanges":string[],"semanticEffects":string[],"predictedEffects":string[],"uncertainties":string[]}.',
 };
@@ -75,7 +84,23 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
   return result;
 }
 
-export function parseResult(operation: OperationRequest['operation'], text: string): OperationResult {
+const auditClasses: AuditClass[] = ['rule-conflict', 'wording-regression', 'regression-risk', 'tradeoff', 'compression', 'ambiguity', 'format-only'];
+const squash = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+/** Checks what the application can decide itself instead of trusting the model's labels. */
+function auditFinding(f: any, source?: ResolvedOperation): AuditFinding {
+  const optional = (key: string) => typeof f[key] === 'string' ? f[key] : '';
+  const material = source ? [...source.selections, ...source.context].map(s => s.selectedText)
+    .concat((source.diff?.facts || []).flatMap(d => [d.oldText, d.newText])).map(squash) : [];
+  const quoted = (quote: string) => !!squash(quote) && material.some(text => text.includes(squash(quote)));
+  let classification: AuditClass = auditClasses.includes(f.classification) ? f.classification : 'unclassified';
+  // Losing a guarantee can only be read from two versions.
+  if (classification === 'wording-regression' && source && !source.diff && source.selections.length < 2) classification = 'regression-risk';
+  const secondQuote = optional('secondQuote');
+  return { finding: f.finding, classification, evidence: f.evidence, secondQuote, impact: f.impact, owner: optional('owner'), smallestFix: optional('smallestFix'),
+    regressionTest: optional('regressionTest'), uncertainty: f.uncertainty, quoteVerified: quoted(f.evidence) && (!secondQuote.trim() || quoted(secondQuote)) };
+}
+
+export function parseResult(operation: OperationRequest['operation'], text: string, source?: ResolvedOperation): OperationResult {
   if (text.length > 64000) invalid('Kết quả vượt giới hạn 64000 ký tự.');
   let value: any;
   try { value = JSON.parse(text.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '')); }
@@ -84,7 +109,7 @@ export function parseResult(operation: OperationRequest['operation'], text: stri
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('Cấu trúc kết quả không hợp lệ.');
   switch (operation) {
     case 'explain': if (typeof value.summary === 'string' && strings(value.details) && strings(value.uncertainties)) return { operation, summary: value.summary, details: value.details, uncertainties: value.uncertainties }; break;
-    case 'audit': if (Array.isArray(value.findings) && value.findings.every((f: any) => f && ['finding','evidence','impact','uncertainty'].every(k => typeof f[k] === 'string'))) return { operation, findings: value.findings.map(({ finding, evidence, impact, uncertainty }) => ({ finding, evidence, impact, uncertainty })) }; break;
+    case 'audit': if (Array.isArray(value.findings) && value.findings.every((f: any) => f && ['finding','evidence','impact','uncertainty'].every(k => typeof f[k] === 'string'))) return { operation, findings: value.findings.map((f: any) => auditFinding(f, source)) }; break;
     case 'improve': if (typeof value.replacement === 'string' && typeof value.rationale === 'string' && strings(value.preservedConstraints)) return { operation, replacement: value.replacement, rationale: value.rationale, preservedConstraints: value.preservedConstraints }; break;
     case 'predict': if (['observedChanges','semanticEffects','predictedEffects','uncertainties'].every(k => strings(value[k]))) return { operation, observedChanges: value.observedChanges, semanticEffects: value.semanticEffects, predictedEffects: value.predictedEffects, uncertainties: value.uncertainties }; break;
   }
@@ -103,6 +128,6 @@ export async function runOperation(store: WorkspaceStore, request: OperationRequ
   if (response.truncated) return { ...resolved, operation: request.operation, execution: { ...execution, success: false, error: TRUNCATED_ERROR } };
   // Files may change during a provider call. Never return a newly applicable stale proposal.
   resolveOperation(store, request);
-  try { return { ...resolved, operation: request.operation, execution, result: parseResult(request.operation, response.text) }; }
+  try { return { ...resolved, operation: request.operation, execution, result: parseResult(request.operation, response.text, resolved) }; }
   catch (error) { return { ...resolved, operation: request.operation, execution: { ...execution, success: false, error: (error as Error).message } }; }
 }

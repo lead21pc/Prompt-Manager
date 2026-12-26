@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import { PLATFORMS, PLATFORMS_CHECKED_AT, countChars, countLines, detectPlatform, inspectInstruction, splitFrontmatter } from '../instruction-platforms';
+import { copyText } from './clipboard';
 
 const levels = { ok: ['✓', 'text-green-800'], info: ['i', 'text-gray-600'], warn: ['!', 'text-amber-800'], error: ['✕', 'text-red-800'] } as const;
 const levelNames = { ok: 'Đạt', info: 'Thông tin', warn: 'Cảnh báo', error: 'Lỗi' };
@@ -10,12 +11,6 @@ function remembered(id: string, path: string) {
   let saved: string | null = null;
   try { saved = localStorage.getItem(storageKey(id)); } catch { /* The choice is a convenience; fall back to detection. */ }
   return PLATFORMS.some(p => p.id === saved) ? saved! : detectPlatform(path) || 'chatgpt';
-}
-async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); return; } catch { /* Clipboard permission can be denied; use the selection path. */ }
-  const area = document.createElement('textarea'); area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
-  document.body.append(area); area.select();
-  try { if (!document.execCommand('copy')) throw new Error('Không sao chép được; hãy chọn và chép thủ công.'); } finally { area.remove(); }
 }
 
 /** Shows the unsaved draft as each platform would receive it. It never changes the document. */

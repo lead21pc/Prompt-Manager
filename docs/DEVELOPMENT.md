@@ -76,7 +76,7 @@ npm run test:desktop
 | Command | Scope and prerequisites |
 | --- | --- |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
-| `npm test` | Backend M0-M3, foundation, and preview tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
+| `npm test` | Backend M0-M3, foundation, preview, and verification tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
@@ -110,6 +110,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | --- | --- |
 | `src/components/DocumentWorkspace.tsx` | Document editor, revision views, comparison controls, and workspace integration. |
 | `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
+| `src/verification.ts` | Wording for measured structure, behavioral evidence, and changelog export. |
 | `src/components/InstructionPreview.tsx` | Read-only platform preview of the current draft. |
 | `src/components/OperationPanel.tsx` | Selection-based AI operation review and draft application. |
 | `src/components/ChangelogPanel.tsx` | Recorded Changes, Entry review, and evidence display. |

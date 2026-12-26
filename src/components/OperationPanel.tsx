@@ -1,13 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { OpenDocument, WorkspaceDocument } from '../workspace-types';
 import type { AIIntegrationState } from '../types';
-import type { TextSelection, OperationRequest, OperationResponse, LlmOperation } from '../operation-types';
+import type { TextSelection, OperationRequest, OperationResponse, LlmOperation, AuditClass, AuditFinding } from '../operation-types';
 
 export async function operationApi<T>(route: string, body: unknown): Promise<T> {
   const response = await fetch(`/api/local/llm-operation${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   return data;
+}
+const classLabels: Record<AuditClass, string> = { 'rule-conflict': 'Xung đột quy tắc', 'wording-regression': 'Mất bảo đảm trong câu chữ', 'regression-risk': 'Rủi ro hồi quy',
+  tradeoff: 'Đánh đổi có chủ đích', compression: 'Nén giữ nghĩa', ambiguity: 'Mơ hồ', 'format-only': 'Chỉ định dạng', unclassified: 'Chưa phân loại' };
+function AuditFindings({ findings }: { findings: AuditFinding[] }) {
+  return <div data-testid="operation-output" className="space-y-2">
+    <strong>Audit trên câu chữ, chưa kiểm chứng hành vi của model.</strong>
+    {!findings.length && <p>Model không nêu phát hiện nào. Điều này không chứng minh instruction không có lỗi.</p>}
+    {findings.map((f, i) => <article key={i} data-testid="audit-finding" className="border p-2">
+      <p><strong>{classLabels[f.classification]}</strong> · {f.finding}</p>
+      <blockquote className="border-l-4 pl-2 my-1 whitespace-pre-wrap">{f.evidence}{f.secondQuote && <><br />⟷ {f.secondQuote}</>}</blockquote>
+      {!f.quoteVerified && <p role="status" className="text-amber-800">Trích dẫn không khớp nguyên văn nguồn đã gửi; hãy tự đối chiếu trước khi tin phát hiện này.</p>}
+      <dl className="text-sm">{([['Hệ quả', f.impact], ['Quy tắc đang phụ trách', f.owner], ['Sửa nhỏ nhất', f.smallestFix], ['Phép thử', f.regressionTest], ['Chưa chắc', f.uncertainty]] as const)
+        .filter(([, value]) => value).map(([name, value]) => <div key={name}><dt className="inline font-bold">{name}: </dt><dd className="inline whitespace-pre-wrap">{value}</dd></div>)}</dl>
+    </article>)}
+  </div>;
 }
 export default function OperationPanel({ workspaceId, pending, diff, documents, opened, draft, apply }: {
   workspaceId: string; pending: TextSelection | null; diff: OperationRequest['diff']; documents: WorkspaceDocument[];
@@ -96,7 +111,7 @@ export default function OperationPanel({ workspaceId, pending, diff, documents, 
       <p>{response.operation} · {response.execution.success ? 'Thành công' : 'Thất bại'} · yêu cầu {response.execution.requestedProvider}/{response.execution.requestedModel} · thực tế {response.execution.actualProvider}/{response.execution.actualModel || 'API không trả model'} · {response.execution.latencyMs} ms · token {response.execution.tokensUsed ?? 'không rõ'}</p>
       {response.execution.error && <p role="alert">{response.execution.error}</p>}
       {response.result?.operation === 'predict' && <strong>Dự đoán, chưa kiểm chứng hành vi.</strong>}
-      {response.result && <pre className="whitespace-pre-wrap" data-testid="operation-output">{JSON.stringify(response.result, null, 2)}</pre>}
+      {response.result?.operation === 'audit' ? <AuditFindings findings={response.result.findings} /> : response.result && <pre className="whitespace-pre-wrap" data-testid="operation-output">{JSON.stringify(response.result, null, 2)}</pre>}
       <details><summary>Nguồn và ngữ cảnh đã gửi</summary><pre className="text-xs whitespace-pre-wrap">{JSON.stringify({ selections: response.selections, context: response.context, diff: response.diff }, null, 2)}</pre></details>
       {replacement !== undefined && <>
         <button onClick={() => setPreview(!preview)}>Xem trước thay thế</button>

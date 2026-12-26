@@ -48,7 +48,7 @@ export async function m2Flow(page: Page, base: string, root: string, baseUrl: st
   await highlight('Xin'); await panel.getByRole('button', { name: 'Thay A', exact: true }).click(); assert.match(await panel.getByTestId('selection-0').innerText(), /Xin/);
   await highlight('😀'); await panel.getByRole('button', { name: 'Thay B', exact: true }).click(); assert.match(await panel.getByTestId('selection-1').innerText(), /😀/);
   await run('explain'); assert.match(await panel.getByTestId('operation-output').innerText(), /Giải thích fixture/);
-  await run('audit'); assert.match(await panel.getByTestId('operation-output').innerText(), /Fixture finding/);
+  await run('audit'); assert.match(await panel.getByTestId('operation-output').innerText(), /chưa kiểm chứng hành vi[\s\S]*Chưa phân loại · Fixture finding/);
   await panel.getByRole('button', { name: 'Xóa B', exact: true }).click();
   await run('improve'); await panel.getByRole('button', { name: 'Xem trước thay thế', exact: true }).click();
   assert.equal(fs.readFileSync(file, 'utf8'), original);
