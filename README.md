@@ -4,7 +4,7 @@ A local workspace for creating, editing, auditing, comparing, and previewing cus
 
 Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` files. Editing, platform preview, search, revision history, deterministic comparisons, and manual changelog entries work without an AI provider. Optional AI operations help explain, audit, improve, or predict the effects of selected changes; suggestions require user review.
 
-**Status:** actively developed through M3 (Changelog + Evidence). Windows desktop is the tested platform. The interface is available in Vietnamese and English and switches instantly; this documentation is in English.
+**Status:** actively developed through M3 (Changelog + Evidence). Windows only: other operating systems are not supported. The interface is available in Vietnamese and English and switches instantly; this documentation is in English.
 
 [Getting started](#getting-started) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Report an issue](https://github.com/lead21pc/Prompt-Manager/issues) · [MIT license](LICENSE)
 
@@ -31,7 +31,7 @@ The project treats an instruction set as an engineered artifact: each version is
 
 - Node.js **22.13.0 or later**, with `node:sqlite` available.
 - npm and Git.
-- Windows for the tested Electron desktop workflow.
+- Windows x64. macOS and Linux are not supported.
 
 Internet access is needed to install dependencies, including the Electron runtime. Ordinary document operations work offline after installation.
 
@@ -89,11 +89,11 @@ Workspace metadata, snapshots, changelog records, and drafts are stored locally.
 - Creating a new document from the app and platform-specific AI audits are not implemented yet. Audit checks rule conflicts, ownership, triggers, and lost guarantees, but it does not map findings to your own rule or failure-mode catalogue.
 - Preview reproduces content and length, not each platform's interface. Limits are dated data in `src/instruction-platforms.ts`; figures without a vendor source are labelled as unofficial.
 - The older prompt library is not translated, and technical details from the operating system or the YAML parser are shown as received.
-- Windows is the tested desktop target; macOS and Linux packaging have not been qualified.
+- Only Windows x64 is built and supported.
 - Code signing, an installer, and automatic updates are not configured. The Windows package is a portable ZIP.
 - External file changes are observed on scan, search, open, or comparison; there is no filesystem watcher. Hash checks reduce overwrite risk but are not a cross-application filesystem lock.
 - AI predictions and changelog suggestions require review. Automated provider tests use local HTTP fixtures, not live model quality evaluations.
-- The current M3 packaged executable has not been exercised; M3 has been tested in Electron production mode from the source checkout.
+- The packaged 0.1.0 executable passes the seven core desktop tests on Windows 10. The AI operation and changelog desktop tests run Electron from the source checkout.
 - M4/M5 work, version lineage and deployment profiles, rationale reconstruction, document A/B execution, automatic Git changelogs, and semantic search are not implemented in the document workspace.
 
 ## Development and verification
