@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import OperationPanel from './OperationPanel';
 import ChangelogPanel from './ChangelogPanel';
+import InstructionPreview from './InstructionPreview';
 import type { RecordedChange } from '../changelog-types';
 import type { TextSelection, OperationRequest } from '../operation-types';
 import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow, Revision, ComparisonSource, DocumentComparison } from '../workspace-types';
@@ -363,7 +364,7 @@ export default function DocumentWorkspace() {
             onClick={() => void openDocument(hit.document.id, hit.line)}>{hit.document.relativePath}:{hit.line}<small className="block">{hit.preview}</small></button>)}
         </div> : <fieldset disabled={busy}><FileTree documents={documents.filter(d => d.relativePath.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))}
           selected={opened?.document.id} open={id => void openDocument(id)} candidates={comparison.candidates} toggle={toggleCandidate} /></fieldset>}
-        {!active && <p>Chọn thư mục chứa file .txt, .md, .yaml hoặc .yml. Không cần API key.</p>}
+        {!active && <p>Chọn thư mục chứa file .txt, .md, .mdc, .yaml hoặc .yml. Không cần API key.</p>}
       </aside>
       <main className="flex-1 min-w-0 overflow-auto p-4">
         <ComparisonPanel workspaceId={active} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={documents} onLoaded={result => {
@@ -392,8 +393,11 @@ export default function DocumentWorkspace() {
           {external && <p className="bg-yellow-50 p-2">File trên đĩa khác bản đang mở; lưu sẽ kiểm tra xung đột.</p>}
           {opened.lineEnding === 'mixed' && <p className="bg-yellow-50 p-2">Line ending hỗn hợp: có thể đọc, từ chối lưu thay đổi để tránh chuyển đổi âm thầm.</p>}
           {opened.parsed.error && <p role="alert" className="bg-yellow-50 p-2 whitespace-pre-wrap">YAML không hợp lệ; vẫn sửa raw text và so sánh được. {opened.parsed.error}</p>}
+          <div className="grid gap-3 xl:grid-cols-2 items-start">
           <textarea ref={editor} aria-label="Nội dung tài liệu" spellCheck={false} disabled={busy}
             className="w-full min-h-72 h-[40vh] border rounded p-3 font-mono text-sm leading-[21px] whitespace-pre" value={draft.content} onSelect={e => { if (!dirty && !external) capture(e.currentTarget, { kind: 'current', documentId: opened.document.id }, opened.hash); else setPendingSelection(null); }} onChange={e => changeContent(e.target.value)} />
+          <InstructionPreview documentId={opened.document.id} path={opened.document.relativePath} text={draft.content} />
+          </div>
           {!!opened.parsed.entries.length && <details className="my-2"><summary>Cấu trúc bản đã lưu</summary>{opened.parsed.entries.filter(e => e.title).map((entry, i) =>
             <button key={i} className="m-1 text-xs" onClick={() => goLine(entry.line, draft.content)}>{entry.title} · {entry.line}–{entry.endLine}</button>)}</details>}
           <section aria-label="Lịch sử revision" className="mt-4">

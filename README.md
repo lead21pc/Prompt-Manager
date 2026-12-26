@@ -1,8 +1,8 @@
 # Prompt Manager
 
-A local document workspace for editing prompts, comparing revisions, and maintaining changelogs backed by source evidence.
+A local workspace for creating, editing, auditing, comparing, and previewing custom instructions across AI platforms, with a changelog backed by source evidence.
 
-Prompt Manager works with existing `.txt`, `.md`, `.yaml`, and `.yml` files. Editing, search, revision history, deterministic comparisons, and manual changelog entries work without an AI provider. Optional AI operations help explain, audit, improve, or predict the effects of selected changes; suggestions require user review.
+Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` files. Editing, platform preview, search, revision history, deterministic comparisons, and manual changelog entries work without an AI provider. Optional AI operations help explain, audit, improve, or predict the effects of selected changes; suggestions require user review.
 
 **Status:** actively developed through M3 (Changelog + Evidence). Windows desktop is the tested platform. The application UI currently includes Vietnamese labels; this documentation is in English.
 
@@ -14,6 +14,7 @@ Prompt Manager works with existing `.txt`, `.md`, `.yaml`, and `.yml` files. Edi
 | --- | --- |
 | Documents | Edit UTF-8 files in their original folders; preserve BOM and LF/CRLF; keep unsaved drafts locally. |
 | Navigation | Browse folders, filter paths, search content, and inspect Markdown/YAML structure. |
+| Preview | Show the unsaved draft as ChatGPT, Claude Projects, Gemini Gems, Claude Code, Agent Skills, Copilot, Cursor, or AGENTS.md would receive it, with length limits and required fields checked. |
 | History | Store immutable snapshots and inspect earlier revisions. |
 | Comparison | Compare CURRENT files or revisions across documents, with split/inline views and change navigation. |
 | AI assistance | Run Explain, Audit, Improve, or Predict on selected text or diff facts. Applying an improvement updates the draft; saving remains a separate action. |
@@ -83,6 +84,8 @@ Workspace metadata, snapshots, changelog records, and drafts are stored locally.
 
 ## Current limitations
 
+- Creating a new document from the app and platform-specific AI audits are not implemented yet; the Audit operation uses general criteria.
+- Preview reproduces content and length, not each platform's interface. Limits are dated data in `src/instruction-platforms.ts`; figures without a vendor source are labelled as unofficial.
 - Windows is the tested desktop target; macOS and Linux packaging have not been qualified.
 - Code signing, an installer, and automatic updates are not configured. The Windows package is a portable ZIP.
 - External file changes are observed on scan, search, open, or comparison; there is no filesystem watcher. Hash checks reduce overwrite risk but are not a cross-application filesystem lock.

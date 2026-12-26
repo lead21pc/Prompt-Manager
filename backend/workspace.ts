@@ -8,7 +8,7 @@ import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit, C
 
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const types: Record<string, WorkspaceDocument['type']> = { '.txt': 'text', '.md': 'markdown', '.yaml': 'yaml', '.yml': 'yaml' };
+const types: Record<string, WorkspaceDocument['type']> = { '.txt': 'text', '.md': 'markdown', '.mdc': 'markdown', '.yaml': 'yaml', '.yml': 'yaml' };
 function decode(bytes: Buffer) {
   try {
     const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);

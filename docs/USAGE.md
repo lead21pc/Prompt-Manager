@@ -8,7 +8,7 @@ This guide covers the document workspace in the repository root. The UI currentl
 
 1. Start the application using the [README instructions](../README.md#getting-started).
 2. Register an existing folder by entering its absolute path. The desktop app also provides a native folder picker.
-3. Open a `.txt`, `.md`, `.yaml`, or `.yml` file from the folder tree.
+3. Open a `.txt`, `.md`, `.mdc`, `.yaml`, or `.yml` file from the folder tree.
 4. Edit its raw text and explicitly save when ready.
 
 Files stay in their original folder. The app does not copy the working documents into its data directory. Symlinks and junctions are not followed; `.git`, `node_modules`, and the workspace metadata directory are skipped during scanning.
@@ -17,13 +17,24 @@ UTF-8 with or without a BOM is supported. Saving preserves LF or CRLF. Files wit
 
 Use the path filter to narrow the tree. Content search returns line numbers and excerpts, including matches from parsed Markdown/YAML structure. Rescan or search to observe files added, renamed, or deleted outside the app.
 
+## Preview for a platform
+
+The preview beside the editor follows the current draft, including unsaved edits, and never changes the file.
+
+1. Choose a platform. Known filenames such as `CLAUDE.md`, `SKILL.md`, and `*.mdc` are detected; your choice is remembered per document.
+2. Read the checks: characters or lines used, required frontmatter, and text that would be pasted unintentionally. For platforms with a hard character limit, the text past the limit is highlighted for the selected plan.
+3. Switch between the raw text and basic Markdown formatting. Tables are not formatted, HTML/XML tags stay visible as text, and images are not loaded.
+4. Copy puts the whole draft on the clipboard, even when it exceeds the limit.
+
+Characters are counted as UTF-16 units; a platform may count some emoji differently. Platform limits change, so the panel shows when they were last checked.
+
 ## Drafts and save conflicts
 
 Drafts are kept in localStorage for the same application origin and browser profile. Editing a draft does not change the file on disk. Local draft storage can fail, for example when its quota is exhausted; the UI reports the failure.
 
 If the file changes externally, saving is blocked and the draft is retained. Reopening the file can restore that draft with its original hash. Copy or compare unsaved text before explicitly discarding the draft and reloading disk content.
 
-Revision snapshots are immutable. If snapshot storage is unavailable, saving is blocked before the file is written. If the file is written but metadata cannot be confirmed, the app reports that discrepancy and retains the draft; scan or reopen after storage is restored to recover the observed state.
+Revision snapshots are immutable. If a snapshot is found damaged while its exact original bytes are being read again, it is rewritten from those bytes; otherwise it is reported as unavailable. If snapshot storage is unavailable, saving is blocked before the file is written. If the file is written but metadata cannot be confirmed, the app reports that discrepancy and retains the draft; scan or reopen after storage is restored to recover the observed state.
 
 ## Revision history and comparison
 
