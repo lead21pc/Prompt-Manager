@@ -39,6 +39,7 @@ export class ChangelogStore {
   record(request: RecordChangeRequest): RecordedChange {
     this.workspace(request?.workspaceId);
     required(request.leftHash, 'Hash A', 64); required(request.rightHash, 'Hash B', 64);
+    if ([request.left, request.right].some(s => s?.kind === 'text')) throw new WorkspaceError('Chỉ ghi được thay đổi giữa hai file hoặc bản đã lưu, không ghi được văn bản dán.');
     const comparison = this.store.compare(request.left, request.right);
     if ([comparison.left, comparison.right].some(s => this.store.document(s.documentId).workspaceId !== request.workspaceId)) throw new WorkspaceError('Nguồn không thuộc workspace.');
     if (comparison.left.contentHash !== request.leftHash || comparison.right.contentHash !== request.rightHash) throw new WorkspaceError('So sánh đã cũ; hãy so sánh lại trước khi ghi.', 409);

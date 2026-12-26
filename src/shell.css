@@ -175,7 +175,7 @@ body { overflow: hidden; }
   .only-old :is([data-side=new], [role=separator]), .only-new :is([data-side=old], [role=separator]) { display: none; }
   .only-old :is(.heads, .panes), .only-new :is(.heads, .panes) { grid-template-columns: minmax(0, 1fr); }
   .only-new .heads > div { border-left: 0; margin-left: 0; }
-  .heads b { flex: none; display: grid; place-content: center; width: 1.7em; height: 1.7em; border-radius: 6px; background: var(--tint); }
+  :is(.heads, .name) b { flex: none; display: grid; place-content: center; width: 1.7em; height: 1.7em; border-radius: 6px; background: var(--tint); }
 
   /* The Compare tab fills the window: one picker block split in half on top, the diff below in all remaining space. */
   main.fill { display: flex; flex-direction: column; padding-block: 26px 24px; }
@@ -205,7 +205,13 @@ body { overflow: hidden; }
   .side select { flex: 1 1 0; }
   .sides .row { align-items: center; }
   .result { grid-column: 1 / -1; contain: size; overflow: auto; display: flex; flex-direction: column; }
-  .result.none { display: grid; place-content: center; color: var(--soft); background: none; box-shadow: none; border: 2px dashed var(--line); }
+  .inputs { flex-direction: row; }
+  .inputs > div { flex: 1 1 0; display: flex; flex-direction: column; }
+  .inputs > div + div { border-left: 4px solid var(--line); margin-left: -2px; }
+  .inputs .name { display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .inputs textarea { flex: 1; height: 0; resize: none; border: 0; border-radius: 0; }
+  .inputs textarea:focus-visible { outline-offset: -3px; box-shadow: none; }
+  .inputs p { flex: 1; display: grid; place-content: center; text-align: center; padding: 16px; max-width: none; color: var(--soft); }
   .result .bar { padding: 10px 16px; }
   .result > section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .result .diff { flex: 1 0 200px; min-height: 0; height: 200px; }
@@ -214,6 +220,17 @@ body { overflow: hidden; }
 
   .picks { display: grid; gap: 4px; }
   .picks label { display: flex; gap: 12px; align-items: center; min-height: 40px; font-weight: 500; }
+
+  /* Check by hand */
+  .ways { align-items: center; }
+  .stay .finding blockquote { max-height: calc(46vh / var(--zoom)); overflow: auto; }
+  .questions li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 20px; align-items: center; padding: calc(var(--pad) * .5) var(--pad); }
+  .questions li + li { border-top: 1px solid var(--line); }
+  .questions small { display: block; }
+  .questions input { grid-column: 1 / -1; }
+  .group { padding: calc(var(--pad) * .7) var(--pad) 12px; border-top: 1px solid var(--line); background: var(--desk); }
+  .group h3 { font-weight: 700; }
+  .group small { display: block; }
 
   /* Settings */
   .set { padding: var(--pad); display: grid; gap: calc(var(--pad) * 1.1); }
@@ -228,7 +245,7 @@ body { overflow: hidden; }
   .fields { display: grid; gap: 16px; max-width: 640px; }
   summary small { margin-left: 10px; font-weight: 400; }
 }
-@container (min-width: 1000px) { #pm .two { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); } #pm .two.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@container (min-width: 1000px) { #pm .two { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); } #pm .two.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #pm .stay { position: sticky; top: 0; } }
 /* Short windows, down to the 640px minimum of the desktop app. */
 @media (max-height: 760px) { #pm #rail { padding-block: 20px 14px; } #pm #logo { padding-bottom: 16px; } #pm #rail nav { gap: 2px; } #pm #rail button { min-height: 44px; } #pm #switches { padding-top: 8px; } }
 @media (max-width: 1200px) { #pm { grid-template-columns: 216px minmax(0, 1fr); } #pm #rail { padding-inline: 12px; } #pm .work { grid-template-columns: 232px minmax(0, 1fr); --gap: 20px; } }

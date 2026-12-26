@@ -33,13 +33,13 @@ function stale(): never { throw new WorkspaceError('Nguồn hoặc vùng chọn 
 export function resolveOperation(store: WorkspaceStore, request: OperationRequest): ResolvedOperation {
   if (!request || request.contractVersion !== 'm2-v1' || typeof request.operation !== 'string' || !Object.hasOwn(policies, request.operation)) invalid('Thao tác hoặc phiên bản hợp đồng không hợp lệ.');
   if (!Array.isArray(request.selections) || request.selections.length > 2 || (!request.selections.length && !request.diff)) invalid('Cần một hoặc hai vùng chọn, hoặc vùng thay đổi.');
-  if (typeof request.workspaceId !== 'string' || !request.workspaceId || typeof request.provider !== 'string' || !request.provider || typeof request.model !== 'string' || !request.model) invalid('Thiếu workspace, provider hoặc model.');
+  const pastedOnly = [...request.selections.map(s => s?.source), request.diff?.left, request.diff?.right].every(s => !s || s.kind === 'text');
+  if (typeof request.workspaceId !== 'string' || (!request.workspaceId && !pastedOnly) || typeof request.provider !== 'string' || !request.provider || typeof request.model !== 'string' || !request.model) invalid('Thiếu workspace, provider hoặc model.');
   if (request.userRequest !== undefined && (typeof request.userRequest !== 'string' || request.userRequest.length > 4000)) invalid('Yêu cầu bổ sung vượt giới hạn 4000 ký tự hoặc không hợp lệ.');
   if (request.fullDocument !== undefined && typeof request.fullDocument !== 'boolean') invalid('Tùy chọn toàn tài liệu không hợp lệ.');
   function resolve(source: TextSelection['source']) {
     const resolved = store.comparisonSource(source);
-    const document = store.document(resolved.provenance.documentId);
-    if (document.workspaceId !== request.workspaceId) invalid('Nguồn không thuộc workspace đã chọn.');
+    if (source.kind !== 'text' && store.document(resolved.provenance.documentId).workspaceId !== request.workspaceId) invalid('Nguồn không thuộc workspace đã chọn.');
     return { ...resolved, content: normalize(resolved.content) };
   }
   if (request.operation === 'parity' && request.selections.length !== 2) invalid('Parity cần vùng A (bản đầy đủ) và vùng B (bản cần đối chiếu).');
@@ -50,7 +50,8 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
     const { start, end } = s.range || {};
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || end > content.length) invalid('Phạm vi vùng chọn không hợp lệ (UTF-16).');
     if (content.slice(start, end) !== s.selectedText) stale();
-    const selected: TextSelection = { documentId: s.documentId, source: s.source, contentHash: s.contentHash, range: { start, end }, selectedText: content.slice(start, end) };
+    // Pasted text is already in selectedText and context; repeating it in source would send it twice.
+    const selected: TextSelection = { documentId: s.documentId, source: s.source.kind === 'text' ? { kind: 'text', text: '' } : s.source, contentHash: s.contentHash, range: { start, end }, selectedText: content.slice(start, end) };
     if (request.operation === 'parity') return selected; // Both texts are compared as selected; surrounding text would blur the sides.
     const line = content.slice(0, start).split('\n').length;
     const lastLine = content.slice(0, end - 1).split('\n').length;

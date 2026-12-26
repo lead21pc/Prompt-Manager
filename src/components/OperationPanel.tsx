@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, request } from '../api';
+import ManualCheck from './ManualCheck';
+import { isUsable } from './PromptAIIntegration';
 import { UiError, toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
 import type { OpenDocument, WorkspaceDocument } from '../workspace-types';
@@ -32,6 +34,8 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
   const [selections, setSelections] = useState<TextSelection[]>([]);
   const [providers, setProviders] = useState<AIIntegrationState>({ providers: {} });
   const [provider, setProvider] = useState(''), [model, setModel] = useState('');
+  const [pasted, setPasted] = useState(''), [chosen, setChosen] = useState<'hand' | 'ai' | ''>('');
+  const mode = chosen || (Object.values(providers.providers).some(isUsable) ? 'ai' : 'hand');
   const [operation, setOperation] = useState<LlmOperation>('explain');
   const [userRequest, setUserRequest] = useState(''), [fullDocument, setFullDocument] = useState(false);
   const [useDiff, setUseDiff] = useState(false), [busy, setBusy] = useState(false), [preview, setPreview] = useState(false);
@@ -42,15 +46,16 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
   async function loadProviders() {
     try {
       const state = await request<AIIntegrationState>('/api/ai/state'); setProviders(state);
-      if (!provider) { const first = Object.entries(state.providers).find(([, p]) => p.enabled); if (first) { setProvider(first[0]); setModel(first[1].defaultModel); } }
+      if (!provider) { const first = Object.entries(state.providers).find(([, p]) => isUsable(p)); if (first) { setProvider(first[0]); setModel(first[1].defaultModel); } }
     } catch (e) { setError(toMessage(e)); }
   }
   // Keys are edited in Settings, so read them again each time this tab opens.
   useEffect(() => { if (visible) void loadProviders(); }, [visible]);
-  useEffect(() => { reset(); setSelections([]); setUseDiff(false); }, [workspaceId]);
+  useEffect(() => { reset(); setSelections(previous => previous.filter(s => s.source.kind === 'text')); setUseDiff(false); }, [workspaceId]);
   useEffect(() => { reset(); }, [selections, documents, draft, diff, operation, provider, model, userRequest, fullDocument, useDiff]);
   useEffect(() => () => { generation.current++; }, []);
   function stale(s: TextSelection) {
+    if (s.source.kind === 'text') return false;
     const doc = documents.find(d => d.id === s.documentId);
     if (!doc) return true;
     if (s.source.kind === 'revision') return false;
@@ -61,6 +66,13 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
     reset();
     setSelections(previous => index === undefined ? previous.length < 2 ? [...previous, pending] : previous : previous.map((s, i) => i === index ? pending : s));
   }
+  async function keepPasted() {
+    const text = pasted.replace(/\r\n/g, '\n'), digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const contentHash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    reset(); setPasted('');
+    setSelections(previous => previous.length < 2 ? [...previous, { documentId: '', source: { kind: 'text', text }, contentHash, range: { start: 0, end: text.length }, selectedText: text }] : previous);
+  }
+  const title = (s: TextSelection) => s.source.kind === 'text' ? L('Văn bản dán', 'Pasted text') : documents.find(d => d.id === s.documentId)?.relativePath || '';
   async function run() {
     const token = ++generation.current;
     const request: OperationRequest = { contractVersion: 'm2-v1', workspaceId, operation, selections,
@@ -86,26 +98,35 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
   }
   const name = (i: number) => i === 0 ? 'A' : 'B', stored = response?.execution;
   return <section aria-label={L('Thao tác LLM', 'Model check')} className="stack">
-    <div className="box pad">
+    <div className="row ways"><div className="seg" role="group" aria-label={L('Cách kiểm tra', 'How to check')}>
+      <button aria-pressed={mode === 'hand'} onClick={() => setChosen('hand')}>{L('Tự kiểm tra', 'Check by hand')}</button><button aria-pressed={mode === 'ai'} onClick={() => setChosen('ai')}>{L('Nhờ AI kiểm tra', 'Ask an AI')}</button></div>
+      {!Object.values(providers.providers).some(isUsable) && <small>{L('Chưa kết nối AI nào. Bạn có thể tự kiểm tra, hoặc kết nối trong Cài đặt.', 'No AI is connected. Check by hand, or connect one in Settings.')}</small>}</div>
+    <div className="two even">
+    <div className="box pad stay">
       <h2>{L('Đoạn cần kiểm tra', 'Passage to check')}</h2>
       {pending ? <blockquote data-testid="pending-selection">{pending.selectedText.slice(0, 300)}{pending.selectedText.length > 300 ? '…' : ''}</blockquote>
-        : !selections.length && <p>{L('Vào tab Soạn, bôi đen một đoạn trong file đã lưu, rồi quay lại đây.', 'In the Write tab, select a passage of a saved file, then come back here.')}</p>}
-      <div className="row"><button className={selections.length ? '' : 'go'} disabled={!pending || selections.length >= 2} onClick={() => keep()}>{L('Giữ vùng chọn', 'Keep selection')}</button></div>
+        : !selections.length && <p>{L('Dán prompt vào ô dưới đây, hoặc bôi đen một đoạn trong tab Soạn rồi quay lại.', 'Paste a prompt below, or select a passage in the Write tab and come back.')}</p>}
+      {selections.length < 2 && <textarea className="short" aria-label={L('Dán prompt cần kiểm tra', 'Paste a prompt to check')} placeholder={selections.length ? L('Dán thêm bản B để đối chiếu', 'Paste a second version, B, to compare') : L('Dán prompt ở bất cứ đâu vào đây', 'Paste a prompt from anywhere')} value={pasted} onChange={e => setPasted(e.target.value)} />}
+      <div className="row"><button className={pasted.trim() && !selections.length ? 'go' : ''} disabled={!pasted.trim() || selections.length >= 2} onClick={() => void keepPasted()}>{L('Dùng văn bản dán', 'Use the pasted text')}</button>
+        <button className={selections.length || !pending ? '' : 'go'} disabled={!pending || selections.length >= 2} onClick={() => keep()}>{L('Giữ vùng chọn', 'Keep selection')}</button></div>
       {selections.map((s, i) => <div key={i} data-testid={`selection-${i}`} className="finding">
-        <strong>{L('Vùng chọn', 'Selection')} {name(i)}</strong> · {documents.find(d => d.id === s.documentId)?.relativePath}{adv && <> · {s.source.kind === 'current' ? 'CURRENT' : `revision ${s.source.revisionId}`} · {s.range.start}–{s.range.end}
-        <p className="tech">SHA-256 {s.contentHash}</p></>}
+        <p><strong>{L('Vùng chọn', 'Selection')} {name(i)}</strong> · {title(s)}</p>{adv && <><p className="tech">{s.source.kind === 'current' ? 'CURRENT · ' : s.source.kind === 'revision' ? `revision ${s.source.revisionId} · ` : ''} {s.range.start}–{s.range.end}</p><p className="tech">SHA-256 {s.contentHash}</p></>}
         {stale(s) && <p role="status" className="note">{L('Vùng chọn đã cũ; hãy chọn lại.', 'This selection is out of date; select it again.')}</p>}
-        <blockquote>{s.selectedText.slice(0, 300)}{s.selectedText.length > 300 ? '…' : ''}</blockquote>
+        <blockquote tabIndex={0} aria-label={`${L('Nội dung', 'Text')} ${name(i)}`}>{s.selectedText}</blockquote>
         <div className="row"><button onClick={() => { reset(); setSelections(previous => previous.filter((_, j) => i !== j)); }}>{L('Xóa', 'Remove')} {name(i)}</button>
           <button disabled={!pending} onClick={() => keep(i)}>{L('Thay', 'Replace')} {name(i)}</button></div>
       </div>)}
-      {!!selections.length && <p><small>{L('Đề xuất viết lại sẽ thay đoạn A và dùng đoạn B làm tham chiếu. Tối đa hai đoạn.', 'A rewrite replaces passage A and uses passage B as reference. Two passages at most.')}</small></p>}
-      {(adv || useDiff || fullDocument) && <div className="row">
+      {mode === 'ai' && !!selections.length && <p><small>{L('Đề xuất viết lại sẽ thay đoạn A và dùng đoạn B làm tham chiếu. Tối đa hai đoạn.', 'A rewrite replaces passage A and uses passage B as reference. Two passages at most.')}</small></p>}
+      {mode === 'ai' && (adv || useDiff || fullDocument) && <div className="row">
         <button aria-pressed={useDiff} disabled={!diff} onClick={() => setUseDiff(!useDiff)}>{L('Dùng vùng thay đổi đang chọn', 'Include the chosen change')}{diff ? ` (${diff.factIds.join(', ')})` : ''}</button>
         <button aria-pressed={fullDocument} onClick={() => setFullDocument(!fullDocument)}>{L('Gửi cả tài liệu', 'Send the whole document')}</button>
       </div>}
     </div>
-    <div className="box pad">
+    <div className="stack">
+    {mode === 'hand' && !selections[0] && <p className="box pad">{L('Danh sách câu hỏi hiện ở đây khi đã có prompt.', 'The questions appear here once there is a prompt.')}</p>}
+    {mode === 'hand' && selections[0] && <ManualCheck key={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} id={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`}
+      name={title(selections[0])} text={selections[0].selectedText} other={selections[1]?.selectedText} />}
+    {mode === 'ai' && <div className="box pad">
       <div className="row">
         <label>{L('Việc cần làm', 'Task')}<select aria-label={L('Thao tác LLM', 'Model task')} value={operation} onChange={e => setOperation(e.target.value as LlmOperation)}>{Object.entries(operationLabels).map(([id, label]) => <option key={id} value={id}>{say(label!)}</option>)}</select></label>
         <label>Provider<select aria-label={L('Provider thao tác', 'Task provider')} value={provider} onChange={e => { setProvider(e.target.value); setModel(providers.providers[e.target.value]?.defaultModel || ''); }}><option value="">{L('Chọn provider', 'Choose a provider')}</option>{Object.entries(providers.providers).map(([id, p]) => <option key={id} value={id}>{p.name || id}{!p.enabled ? L(' (đã tắt)', ' (off)') : ''}</option>)}</select></label>
@@ -116,8 +137,9 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
         <button disabled={!response && !error} onClick={() => { reset(); }}>{L('Xóa kết quả', 'Clear result')}</button></div>
       <p><small>{L('Đoạn đã giữ được gửi tới provider bạn chọn. Key và model đặt trong Cài đặt.', 'The kept passages are sent to the provider you choose. Set keys and models in Settings.')}</small></p>
       {error && <p role="alert" className="note bad">{say(error)}</p>}
-    </div>
-    {response && stored && <div data-testid="operation-result" className="box pad">
+    </div>}
+    {mode === 'hand' && error && <p role="alert" className="note bad">{say(error)}</p>}
+    {mode === 'ai' && response && stored && <div data-testid="operation-result" className="box pad">
       <p><small>{say(operationLabels[response.operation] || response.operation)} · {stored.success ? L('Thành công', 'Succeeded') : L('Thất bại', 'Failed')} · {L('thực tế', 'answered by')} {stored.actualProvider}/{stored.actualModel || L('API không trả model', 'model not reported')}{adv && <> · {L('yêu cầu', 'requested')} {stored.requestedProvider}/{stored.requestedModel} · {n(stored.latencyMs)} ms · token {stored.tokensUsed ?? L('không rõ', 'unknown')}</>}</small></p>
       {stored.error && <p role="alert" className="note bad">{say(stored.error)}</p>}
       {response.result?.operation === 'predict' && <strong>{L('Dự đoán, chưa kiểm chứng hành vi.', 'A prediction; behaviour has not been tested.')}</strong>}
@@ -129,5 +151,7 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
           <div className="row"><button className="go" disabled={!canApply} onClick={() => void applyReplacement()}>{L('Áp dụng vào draft', 'Apply to the draft')}</button></div><p><small>{L('Áp dụng chỉ sửa draft; file chỉ đổi khi bạn bấm Lưu file. Đề xuất cho revision cũ chỉ để xem.', 'Applying changes only the draft; the file changes when you press Save file. A suggestion for an old revision is read-only.')}</small></p></div>}
       </>}
     </div>}
+    </div>
+    </div>
   </section>;
 }

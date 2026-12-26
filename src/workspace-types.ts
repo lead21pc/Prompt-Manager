@@ -21,9 +21,11 @@ export interface OpenDocument {
 export interface SearchHit { document: WorkspaceDocument; line: number; preview: string }
 export type ComparisonSource =
   | { kind: 'current'; documentId: string }
-  | { kind: 'revision'; revisionId: string };
+  | { kind: 'revision'; revisionId: string }
+  /** Text pasted by the person. It is compared and checked, never stored, so it cannot be changelog evidence. */
+  | { kind: 'text'; text: string };
 export interface ComparisonProvenance {
-  kind: 'current' | 'revision'; documentId: string; revisionId?: string;
+  kind: 'current' | 'revision' | 'text'; documentId: string; revisionId?: string;
   contentHash: string; relativePath: string; type: WorkspaceDocument['type'];
 }
 export interface DocumentComparison extends DocumentDiff {

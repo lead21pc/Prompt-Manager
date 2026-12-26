@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { callCli, findCli, isCli } from "./cli-provider";
 import type { AIIntegrationState, PromptVersion } from "../src/types";
 
 export interface ProviderResult {
@@ -18,7 +19,7 @@ export const TRUNCATED_ERROR = 'Model dừng vì hết giới hạn token đầu
 export function publicAIState(state: AIIntegrationState): AIIntegrationState {
   return { providers: Object.fromEntries(Object.entries(state.providers).map(([id, config]) => {
     const { apiKey, ...settings } = config;
-    return [id, { ...settings, hasApiKey: Boolean(apiKey && apiKey !== "not-needed") ||
+    return [id, { ...settings, ...(isCli(id) ? { installed: !!findCli(id) } : {}), hasApiKey: Boolean(apiKey && apiKey !== "not-needed") ||
       (id === "gemini" && Boolean(process.env.GEMINI_API_KEY)) }];
   })) };
 }
@@ -33,6 +34,11 @@ export async function callProvider(
   const settings = state?.providers[provider];
   const fail = (error: string): ProviderResult => ({ text: "", success: false, error });
   if (settings?.enabled === false) return fail(`Provider ${provider} is disabled.`);
+  if (isCli(provider)) {
+    const result = await callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content);
+    if (result.success) onChunk?.(result.text);
+    return result;
+  }
   const key = settings?.apiKey || (provider === "gemini" ? process.env.GEMINI_API_KEY : "");
   if (!["lmstudio", "ollama"].includes(provider) && (!key || key === "not-needed")) {
     return fail(`API key for ${provider} is not configured.`);

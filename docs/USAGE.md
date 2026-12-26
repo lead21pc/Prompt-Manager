@@ -62,11 +62,17 @@ To compare documents:
 2. Choose document A and document B. Each side can use CURRENT or one of that document's revisions.
 3. Compare A/B. Use the split or inline view and change navigation to inspect the deterministic line/word diff.
 
+To compare a prompt from outside the app, leave a side without a file and paste the text into its box; no folder is needed. Pasted text is kept only while the app is open, and a comparison that uses it cannot be recorded as a Change, because there is no saved source to serve as evidence.
+
 CURRENT means the file read from disk at comparison time. It does not mean an unsaved editor draft or an automatic fallback to the latest snapshot. Each side displays its source identity and SHA-256 hash. A missing CURRENT file is an error; a historical revision remains usable if its snapshot is intact.
 
 The path filter does not clear hidden comparison candidates. Changing workspace or reloading clears comparison selections. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change. The buttons above each side copy that version's text or expand it to fill the tab; the button in the toolbar expands both sides.
 
 CRLF and LF are equivalent for comparison, while a final newline remains significant. This physical comparison does not infer author intent or prove behavioral effects.
+
+## Check by hand
+
+The Audit tab works without AI. Paste a prompt or keep a selection, choose **Check by hand**, and answer each question with fine or problem, adding a note where needed. The app lists what it can measure: length, places that look unfilled, repeated lines, and lines with "always" or "never". Paste a second version to add a question about lost guarantees. Answers are stored on this computer for that exact text, and can be copied as Markdown. The result covers the wording only.
 
 ## Optional AI operations
 
@@ -86,6 +92,8 @@ The panel shows the source/context sent with the operation. Context is derived f
 Audit reads wording, so it never confirms a behavioral failure. The application checks every quote against the material it sent and flags those that do not match. A lost guarantee can only be reported when two versions or a diff were supplied; otherwise the finding is shown as a regression risk.
 
 For Improve, preview the replacement before applying it. Applying changes only the current editor draft; save the file separately. Historical selections can receive suggestions but cannot be applied directly to CURRENT. Stale responses do not become applicable replacements. M2 operation results are session-only, unlike the persistent changelog records below.
+
+Command-line tools use the account already signed in to that tool. The app starts only `claude`, `codex`, or `gemini` from PATH, sends the text through standard input, runs it in an empty temporary folder, and requests no tools (Claude Code), a read-only sandbox (Codex), or default approvals, which refuse changes when nobody can confirm (Gemini). Leave the model as `default` to use the tool's own model. The text still goes to that tool's provider. Claude Code is started in safe mode, so your own `CLAUDE.md`, plugins and hooks do not influence the answer; Codex and Gemini may still apply the global instructions you set up in them.
 
 Provider settings saved in the app take precedence for keys; Gemini can also use `GEMINI_API_KEY` from the process environment. Cloud providers require credentials. LM Studio and Ollama adapters can use a reachable local endpoint without a cloud API key. There is no automatic provider fallback for these workspace operations.
 
