@@ -222,6 +222,8 @@ export interface AIProviderConfig {
   enabled: boolean;
   apiKey?: string;
   hasApiKey?: boolean;
+  /** Command-line tools only: the program was found on this computer. */
+  installed?: boolean;
   baseUrl: string;
   defaultModel: string;
 }

@@ -244,6 +244,11 @@ export class WorkspaceStore {
   }
   comparisonSource(source: ComparisonSource) {
     if (!source || typeof source !== 'object') throw new WorkspaceError('Nguồn so sánh không hợp lệ.');
+    if (source.kind === 'text') {
+      if (typeof source.text !== 'string' || !source.text.trim()) throw new WorkspaceError('Văn bản dán vào đang trống.');
+      const provenance: ComparisonProvenance = { kind: 'text', documentId: '', contentHash: hash(Buffer.from(source.text)), relativePath: '', type: 'markdown' };
+      return { content: source.text, provenance };
+    }
     let content: string, document: WorkspaceDocument, contentHash: string, revisionId: string | undefined;
     if (source.kind === 'current' && typeof source.documentId === 'string' && source.documentId) {
       const opened = this.open(source.documentId);
@@ -261,9 +266,8 @@ export class WorkspaceStore {
   compare(left: ComparisonSource, right: ComparisonSource): DocumentComparison {
     const old = this.comparisonSource(left);
     // Resolve identical sources once so CURRENT vs itself always compares the same read.
-    const same = left.kind === right?.kind && (left.kind === 'current'
-      ? left.documentId === (right as { documentId: string }).documentId
-      : left.revisionId === (right as { revisionId: string }).revisionId);
+    const same = left.kind === 'current' && right?.kind === 'current' ? left.documentId === right.documentId
+      : left.kind === 'revision' && right?.kind === 'revision' && left.revisionId === right.revisionId;
     const next = same ? old : this.comparisonSource(right);
     return { ...documentDiff(old.content, next.content, old.provenance.revisionId, next.provenance.revisionId),
       left: old.provenance, right: next.provenance,

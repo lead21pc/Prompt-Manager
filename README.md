@@ -17,6 +17,7 @@ Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` fi
 | Preview | Show the unsaved draft as ChatGPT, Claude Projects, Gemini Gems, Claude Code, Agent Skills, Copilot, Cursor, or AGENTS.md would receive it, with length limits and required fields checked. |
 | History | Store immutable snapshots and inspect earlier revisions. |
 | Comparison | Compare CURRENT files or revisions across documents, with split/inline views and change navigation. |
+| Checking | Check any prompt by hand with a guided list and simple measurements, or ask an AI. Prompts copied from elsewhere can be pasted into Compare and Audit without saving a file. |
 | AI assistance | Run Explain, Audit, Improve, or Predict on selected text or diff facts. Applying an improvement updates the draft; saving remains a separate action. |
 | Changelog | Record a Change, attach one or more Changes to an Entry, review its evidence, then accept or reject it. |
 | Interface | Seven tabs (Write, Compare, Audit, Changelog, Versions, Library, Settings), Simple and Advanced modes, light and dark themes, adjustable diff colours, text size and scale. Designed for desktop windows from 960 px wide to 4K. |
@@ -74,7 +75,7 @@ See the [user guide](docs/USAGE.md) for draft recovery, AI configuration, eviden
 
 Provider settings are in **Settings › AI connection**. Save a key and model there, then choose the provider in the Audit or Changelog tab; both read the saved settings when opened, so no restart is needed.
 
-Provider adapters exist for Gemini, OpenAI, Anthropic, OpenRouter, LM Studio, Ollama, and a custom endpoint. Availability depends on the configured endpoint, model, and credentials; this list is not a claim that every live provider has been tested.
+AI is optional and can come from a local model (LM Studio, Ollama), an installed command-line tool (Claude Code, Codex CLI, Gemini CLI, using its own sign-in), or an API (Gemini, OpenAI, Anthropic, OpenRouter, a custom endpoint). Availability depends on the configured endpoint, model, and credentials; this list is not a claim that every live provider has been tested.
 
 - Selection operations send selected text, derived nearby context, any selected diff facts, and the optional instruction. Sending the full selected document is an explicit option.
 - Changelog generation sends the selected Changes' provenance and changed lines, plus the optional instruction. It does not send the full workspace.

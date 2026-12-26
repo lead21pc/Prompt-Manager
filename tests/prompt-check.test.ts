@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { callCli, findCli } from '../backend/cli-provider';
+import { ChangelogStore } from '../backend/changelog';
+import { callProvider, publicAIState } from '../backend/execution';
+import { resolveOperation, runOperation } from '../backend/llm-operation';
+import { WorkspaceStore } from '../backend/workspace';
+import { measurePrompt } from '../src/prompt-check';
+import { fakeCli } from './fake-cli';
+
+const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pm-prompt-check-'));
+const provider = (id: string) => ({ providers: { [id]: { id, name: id, enabled: true, baseUrl: '', defaultModel: 'default' } } });
+
+test('command-line tools: prompt through stdin, fixed safe arguments, empty folder, errors without the tool’s own output', async () => {
+  const dir = folder(), bin = path.join(dir, 'bin with space'), before = process.env.PATH;
+  try {
+    process.env.PATH = path.join(dir, 'nothing');
+    assert.equal(findCli('claude-cli'), undefined); assert.equal(publicAIState(provider('claude-cli')).providers['claude-cli'].installed, false);
+    assert.match((await callCli('claude-cli', 'default', 'x')).error!, /claude was not found/);
+    process.env.PATH = `${bin}${path.delimiter}${before}`;
+    fakeCli(bin, 'claude', `console.log(JSON.stringify({ result: JSON.stringify({ args, input, files }), is_error: false, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { 'some-model': {} } }));`);
+    fakeCli(bin, 'codex', `console.error('progress'); console.log(JSON.stringify({ args, input, files }));`);
+    fakeCli(bin, 'gemini', `console.log('notice'); console.log(JSON.stringify({ response: JSON.stringify({ args, input, files }) }));`);
+    const text = 'Việt "quoted" & %PATH% $(x)\n'.repeat(3000);
+    const expected: Record<string, string[]> = {
+      'claude-cli': ['-p', '--safe-mode', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', 'm-1'],
+      'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--model', 'm-1', '-'],
+      'gemini-cli': ['--output-format', 'json', '--model', 'm-1'] };
+    for (const [id, args] of Object.entries(expected)) {
+      const result = await callProvider({ modelConfig: { provider: id, modelName: 'm-1', temperature: 0 }, systemInstruction: 'POLICY' }, text, provider(id));
+      assert.equal(result.success, true, id); assert.deepEqual(JSON.parse(result.text), { args, input: `POLICY\n\n${text}`, files: [] });
+      if (id === 'claude-cli') { assert.equal(result.tokensUsed, 12); assert.equal(result.actualModel, 'some-model'); }
+      assert.equal(JSON.parse((await callCli(id, 'default', 'x')).text).args.includes('--model'), false);
+      for (const bad of ['a & calc', '--help', 'x"y', '%PATH%', 'a|b', 'a\nb']) assert.match((await callCli(id, bad, 'x')).error!, /not allowed/);
+    }
+    assert.match((await callProvider({ modelConfig: { provider: 'codex-cli', modelName: '', temperature: 0 }, systemInstruction: '' }, 'x', { providers: { 'codex-cli': { ...provider('codex-cli').providers['codex-cli'], enabled: false } } })).error!, /disabled/);
+    for (const body of [`console.error('token sk-secret'); console.log('sk-secret'); process.exit(3);`, `console.log('not json sk-secret');`, `console.log(JSON.stringify({ is_error: true, result: 'sk-secret' }));`]) {
+      fakeCli(bin, 'claude', body); const result = await callCli('claude-cli', 'default', 'x');
+      assert.equal(result.success, false); assert.match(result.error!, /signed in/); assert.doesNotMatch(JSON.stringify(result), /sk-secret/);
+    }
+    fakeCli(bin, 'claude', 'setInterval(() => {}, 1000);');
+    const started = Date.now(); assert.match((await callCli('claude-cli', 'default', 'x', 700)).error!, /too long/); assert.ok(Date.now() - started < 8000);
+  } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+});
+
+test('pasted text: compared and audited without a folder, stale hashes refused, never recorded as evidence', async () => {
+  const dir = folder(), root = path.join(dir, 'root'), bin = path.join(dir, 'bin'), before = process.env.PATH; fs.mkdirSync(root);
+  const store = new WorkspaceStore(path.join(dir, 'data'));
+  try {
+    const left = { kind: 'text' as const, text: 'Luôn trả lời ngắn.\r\nKhông bịa.' }, right = { kind: 'text' as const, text: 'Luôn trả lời đủ.\nKhông bịa.' };
+    const compared = store.compare(left, right);
+    assert.equal(compared.facts.length, 1); assert.equal(compared.left.kind, 'text'); assert.equal(compared.left.documentId, ''); assert.notEqual(compared.left.contentHash, compared.right.contentHash);
+    assert.equal(store.compare(left, { ...left }).facts.length, 0);
+    for (const text of ['', '  \n', 7, undefined]) assert.throws(() => store.compare(left, { kind: 'text', text } as any), /đang trống/);
+
+    fs.writeFileSync(path.join(root, 'a.md'), 'Luôn trả lời ngắn.\nKhông bịa.\n'); const workspace = store.register(root), document = store.scan(workspace.id).documents[0];
+    const mixed = store.compare({ kind: 'current', documentId: document.id }, right); assert.equal(mixed.facts.length, 2);
+    assert.throws(() => new ChangelogStore(store).record({ workspaceId: workspace.id, left: { kind: 'current', documentId: document.id }, right, leftHash: mixed.left.contentHash, rightHash: mixed.right.contentHash }), /văn bản dán/);
+    assert.equal(new ChangelogStore(store).changes(workspace.id).length, 0);
+
+    process.env.PATH = `${bin}${path.delimiter}${before}`;
+    fakeCli(bin, 'claude', `const sent = JSON.parse(input.slice(input.indexOf('\\n\\n{') + 2)); console.log(JSON.stringify({ result: JSON.stringify({ findings: [{ finding: 'f', classification: 'ambiguity', evidence: sent.source.selections[0].selectedText.slice(0, 18), impact: 'i', uncertainty: 'u' }] }) }));`);
+    const selection = { documentId: '', source: right, contentHash: compared.right.contentHash, range: { start: 0, end: right.text.length }, selectedText: right.text };
+    const request = { contractVersion: 'm2-v1' as const, workspaceId: '', operation: 'audit' as const, selections: [selection], provider: 'claude-cli', model: 'default' };
+    const response = await runOperation(store, request, provider('claude-cli'));
+    assert.equal(response.execution.success, true, response.execution.error); assert.equal(response.result!.operation === 'audit' && response.result.findings[0].quoteVerified, true);
+    assert.deepEqual(response.selections[0].source, { kind: 'text', text: '' });
+    assert.throws(() => resolveOperation(store, { ...request, selections: [{ ...selection, contentHash: compared.left.contentHash }] }), /đã cũ/);
+    assert.throws(() => resolveOperation(store, { ...request, selections: [{ ...selection, documentId: document.id, source: { kind: 'current', documentId: document.id } }] }), /Thiếu workspace/);
+    const diff = resolveOperation(store, { ...request, selections: [], diff: { left, right, leftHash: compared.left.contentHash, rightHash: compared.right.contentHash, factIds: ['change-1'] } });
+    assert.equal(diff.diff!.facts[0].newText, 'Luôn trả lời đủ.');
+  } finally { process.env.PATH = before; store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+});
+
+test('measurements for checking by hand', () => {
+  const text = '# Vai trò\nLuôn trả lời bằng tiếng Việt nhé.\n- Luôn trả lời bằng tiếng Việt nhé.\nChào {{tên}}, xem [ĐIỀN VÀO] và <TÊN FILE>, không phải [link](x) hay [1].\nVăn luônđây\nNever guess.';
+  const facts = measurePrompt(text);
+  assert.deepEqual(facts.blanks, ['{{tên}}', '[ĐIỀN VÀO]', '<TÊN FILE>']); assert.deepEqual(facts.repeated.map(r => r.lines), [[2, 3]]); assert.deepEqual(facts.absolutes, [2, 3, 6]);
+  assert.equal(facts.chars, text.length); assert.equal(facts.lines, 6);
+});

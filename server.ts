@@ -234,7 +234,9 @@ const SEED_AI_STATE: AIIntegrationState = {
       apiKey: "",
       baseUrl: "",
       defaultModel: "custom-model"
-    }
+    },
+    ...Object.fromEntries([["claude-cli", "Claude Code"], ["codex-cli", "Codex CLI"], ["gemini-cli", "Gemini CLI"]].map(([id, name]) =>
+      [id, { id, name, enabled: false, apiKey: "not-needed", baseUrl: "", defaultModel: "default" }]))
   }
 };
 
@@ -472,6 +474,8 @@ function readDb(): DatabaseSchema {
   db.benchmarkResults ??= [];
   db.gitState ??= structuredClone(SEED_GIT_STATE);
   db.aiState ??= structuredClone(SEED_AI_STATE);
+  // Providers added in a later version of the app.
+  for (const [id, provider] of Object.entries(SEED_AI_STATE.providers)) db.aiState.providers[id] ??= structuredClone(provider);
   db.plugins ??= [];
   return db;
 }
