@@ -71,10 +71,10 @@ test('M3 validation: no changes, forged/stale sources, foreign workspace, zero/b
 test('M3 migration: populated v1 upgrade, repeat reopen, additive data preservation, transactional failure/newer/corrupt refusal', () => {
   const f = fixture(); try {
     const c = f.change('keep.md'), revision = f.store.revisions(c.left.documentId)[0];
-    f.store.db.exec('DROP TABLE changelog_evidence; DROP TABLE changelog_entries; DROP TABLE changes; PRAGMA user_version=1');
-    f.restart(); assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 2); assert.equal(f.store.revision(revision.id).content, 'same\nold rule\n');
+    f.store.db.exec('DROP TABLE instruction_versions; DROP TABLE changelog_evidence; DROP TABLE changelog_entries; DROP TABLE changes; PRAGMA user_version=1');
+    f.restart(); assert.equal((f.store.db.prepare('PRAGMA user_version').get() as any).user_version, 3); assert.equal(f.store.revision(revision.id).content, 'same\nold rule\n');
     f.restart(); assert.equal(f.store.documents(f.workspace.id).length, 1);
-    f.store.db.exec('DROP TABLE changelog_evidence; DROP TABLE changes; PRAGMA user_version=1');
+    f.store.db.exec('DROP TABLE instruction_versions; DROP TABLE changelog_evidence; DROP TABLE changes; PRAGMA user_version=1');
     assert.throws(() => f.restart(), /already exists/);
     // Failed upgrade must roll back creation of changes and leave the version unchanged.
     const db = new DatabaseSync(path.join(f.data, 'workspace.sqlite'));

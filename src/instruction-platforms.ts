@@ -1,6 +1,7 @@
 import { isMap, parseDocument } from 'yaml';
 
-export type PlatformLimit = { label: string; max: number; unit: 'chars' | 'lines'; kind: 'hard' | 'advice'; official: boolean };
+/** id names a plan in stored version records; keep it stable when the label changes. */
+export type PlatformLimit = { id?: string; label: string; max: number; unit: 'chars' | 'lines'; kind: 'hard' | 'advice'; official: boolean };
 export type InstructionPlatform = {
   id: string; name: string;
   /** field: text pasted into an app's box. file: a file the tool reads from disk. */
@@ -13,8 +14,8 @@ export type InstructionCheck = { level: 'ok' | 'info' | 'warn' | 'error'; text: 
 export const PLATFORMS_CHECKED_AT = '2026-12-26';
 export const PLATFORMS: InstructionPlatform[] = [
   { id: 'chatgpt', name: 'ChatGPT · Custom instructions', surface: 'field', target: 'Settings › Personalization › ChatGPT instructions',
-    limits: [{ label: 'Free / Go', max: 1500, unit: 'chars', kind: 'hard', official: true },
-      { label: 'Plus / Pro / Business / Enterprise / Edu', max: 5000, unit: 'chars', kind: 'hard', official: true }],
+    limits: [{ id: 'free', label: 'Free / Go', max: 1500, unit: 'chars', kind: 'hard', official: true },
+      { id: 'paid', label: 'Plus / Pro / Business / Enterprise / Edu', max: 5000, unit: 'chars', kind: 'hard', official: true }],
     source: 'https://help.openai.com/en/articles/8096356-custom-instructions-in-chatgpt' },
   { id: 'chatgpt-project', name: 'ChatGPT · Project instructions', surface: 'field', target: 'Project › Project instructions',
     limits: [{ label: 'Project', max: 8000, unit: 'chars', kind: 'advice', official: false }] },
@@ -34,6 +35,13 @@ export const PLATFORMS: InstructionPlatform[] = [
     limits: [{ label: 'Rule', max: 500, unit: 'lines', kind: 'advice', official: false }] },
   { id: 'agents-md', name: 'AGENTS.md', surface: 'file', target: 'AGENTS.md', limits: [] },
 ];
+
+export type DeploymentTarget = { id: string; name: string; limit?: PlatformLimit };
+/** One target per budget: plans with their own hard limit need their own text. */
+export const deploymentTargets: DeploymentTarget[] = PLATFORMS.flatMap((p): DeploymentTarget[] => {
+  const plans = p.limits.filter(l => l.id);
+  return plans.length ? plans.map(limit => ({ id: `${p.id}:${limit.id}`, name: `${p.name} · ${limit.label}`, limit })) : [{ id: p.id, name: p.name, limit: p.limits[0] }];
+});
 
 export function detectPlatform(relativePath: string): string | undefined {
   const file = relativePath.replace(/\\/g, '/').toLowerCase(), name = file.split('/').at(-1)!;

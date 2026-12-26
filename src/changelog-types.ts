@@ -3,7 +3,7 @@ export interface FrozenSource extends ComparisonProvenance { snapshotRevisionId:
 export interface RecordedChange {
   id: string; workspaceId: string; observedAt: string; left: FrozenSource; right: FrozenSource;
 }
-export interface ChangeEvidence { change: RecordedChange; available: boolean; comparison?: DocumentComparison; stats?: { left: FileStats; right: FileStats }; error?: string }
+export interface ChangeEvidence { change: RecordedChange; available: boolean; comparison?: DocumentComparison; stats?: { left: FileStats; right: FileStats }; labels?: { left?: string; right?: string }; error?: string }
 /** Behavioural evidence for the exact recorded version, kept apart from what the text or the file shows. */
 export interface RuntimeVerification { status: 'not-run' | 'user-reported' | 'controlled'; note: string }
 export interface HistoricalDateProposal { value: string; basis: string; uncertainty: string; source: 'llm' | 'user'; status: 'proposed' }

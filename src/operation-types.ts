@@ -7,7 +7,12 @@ export interface TextSelection {
   range: TextRange; selectedText: string;
 }
 export interface ContextSlice extends TextSelection { reason: string; truncated?: boolean }
-export type LlmOperation = 'explain' | 'audit' | 'improve' | 'predict';
+export type LlmOperation = 'explain' | 'audit' | 'improve' | 'predict' | 'parity';
+export type ParityStatus = 'kept' | 'weakened' | 'missing' | 'unclear';
+/** One guarantee of selection A looked up in selection B. Wording parity only; behavior needs the same tests on both. */
+export interface ParityItem {
+  guarantee: string; sourceQuote: string; status: ParityStatus; targetQuote: string; difference: string; regressionTest: string; quoteVerified: boolean;
+}
 export interface OperationRequest {
   contractVersion: 'm2-v1'; workspaceId: string; operation: LlmOperation;
   selections: TextSelection[];
@@ -25,6 +30,7 @@ export interface AuditFinding {
 export type OperationResult =
   | { operation: 'explain'; summary: string; details: string[]; uncertainties: string[] }
   | { operation: 'audit'; findings: AuditFinding[] }
+  | { operation: 'parity'; guarantees: ParityItem[]; additions: string[] }
   | { operation: 'improve'; replacement: string; rationale: string; preservedConstraints: string[] }
   | { operation: 'predict'; observedChanges: string[]; semanticEffects: string[]; predictedEffects: string[]; uncertainties: string[] };
 export interface ResolvedOperation {

@@ -36,7 +36,7 @@ export class WorkspaceStore {
     try {
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
       const version = (this.db.prepare('PRAGMA user_version').get() as any).user_version;
-      if (version > 2) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
+      if (version > 3) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
       if (version === 0) this.transaction(() => this.db.exec(`
         CREATE TABLE workspaces (id TEXT PRIMARY KEY, rootPath TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL, lastOpenedAt TEXT NOT NULL);
         CREATE TABLE documents (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), relativePath TEXT NOT NULL, type TEXT NOT NULL, currentHash TEXT NOT NULL, missing INTEGER NOT NULL DEFAULT 0, fileKey TEXT NOT NULL DEFAULT '', UNIQUE(workspaceId, relativePath));
@@ -54,6 +54,11 @@ export class WorkspaceStore {
         CREATE TABLE changelog_entries (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), status TEXT NOT NULL CHECK(status IN ('proposed','accepted','rejected')), origin TEXT NOT NULL CHECK(origin IN ('manual','llm')), text TEXT NOT NULL, entryCreatedAt TEXT NOT NULL, acceptedAt TEXT, metadata TEXT NOT NULL);
         CREATE TABLE changelog_evidence (entryId TEXT NOT NULL REFERENCES changelog_entries(id), changeId TEXT NOT NULL REFERENCES changes(id), PRIMARY KEY(entryId, changeId));
         PRAGMA user_version = 2;
+      `));
+      if (version < 3) this.transaction(() => this.db.exec(`
+        CREATE TABLE instruction_versions (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), documentId TEXT NOT NULL REFERENCES documents(id), revisionId TEXT NOT NULL REFERENCES revisions(id), label TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('major','patch')), target TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('experiment','active','archived','rejected')), parentId TEXT REFERENCES instruction_versions(id), relation TEXT NOT NULL CHECK(relation IN ('succeeds','distilled')), parentBasis TEXT NOT NULL CHECK(parentBasis IN ('suggested','confirmed')), note TEXT NOT NULL, createdAt TEXT NOT NULL, deployedAt TEXT, UNIQUE(workspaceId, target, label));
+        CREATE UNIQUE INDEX one_active_version ON instruction_versions(workspaceId, target) WHERE status='active';
+        PRAGMA user_version = 3;
       `));
       this.db.prepare('SELECT id FROM revisions LIMIT 1').get();
       fs.mkdirSync(this.snapshots, { recursive: true });
