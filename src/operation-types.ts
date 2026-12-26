@@ -14,9 +14,17 @@ export interface OperationRequest {
   diff?: { left: ComparisonSource; right: ComparisonSource; leftHash: string; rightHash: string; factIds: string[] };
   userRequest?: string; fullDocument?: boolean; provider: string; model: string;
 }
+/** Text can establish these. It cannot establish that a model misbehaved, so no class claims an observed failure. */
+export type AuditClass = 'rule-conflict' | 'wording-regression' | 'regression-risk' | 'tradeoff' | 'compression' | 'ambiguity' | 'format-only' | 'unclassified';
+export interface AuditFinding {
+  finding: string; evidence: string; impact: string; uncertainty: string; classification: AuditClass;
+  secondQuote: string; owner: string; smallestFix: string; regressionTest: string;
+  /** Set by the application: every quote appears in the material that was sent. */
+  quoteVerified: boolean;
+}
 export type OperationResult =
   | { operation: 'explain'; summary: string; details: string[]; uncertainties: string[] }
-  | { operation: 'audit'; findings: { finding: string; evidence: string; impact: string; uncertainty: string }[] }
+  | { operation: 'audit'; findings: AuditFinding[] }
   | { operation: 'improve'; replacement: string; rationale: string; preservedConstraints: string[] }
   | { operation: 'predict'; observedChanges: string[]; semanticEffects: string[]; predictedEffects: string[]; uncertainties: string[] };
 export interface ResolvedOperation {

@@ -32,6 +32,7 @@ test('Preview browser: live draft, overflow by plan, formatted view, detection, 
     assert.equal(await content.getByRole('heading', { name: 'Vai trò' }).count(), 1);
     assert.match(await content.innerText(), /<rules>giữ thẻ<\/rules>[\s\S]*\[Ảnh: theo dõi\]/); assert.equal(await content.locator('img').count(), 0);
 
+    assert.match(await page.getByTestId('structure-check').innerText(), /dấu xuống dòng LF, có xuống dòng cuối tệp.*SHA-256: `[0-9A-F]{64}`/);
     await preview.getByRole('button', { name: 'Văn bản thô' }).click();
     const draft = 'ă'.repeat(1500) + 'PHẦN VƯỢT'; await editor.fill(draft);
     assert.equal(await preview.getByTestId('preview-overflow').textContent(), 'PHẦN VƯỢT');

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import OperationPanel from './OperationPanel';
 import ChangelogPanel from './ChangelogPanel';
 import InstructionPreview from './InstructionPreview';
+import { structureSummary } from '../verification';
 import type { RecordedChange } from '../changelog-types';
 import type { TextSelection, OperationRequest } from '../operation-types';
 import type { Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DiffRow, Revision, ComparisonSource, DocumentComparison } from '../workspace-types';
@@ -398,6 +399,7 @@ export default function DocumentWorkspace() {
             className="w-full min-h-72 h-[40vh] border rounded p-3 font-mono text-sm leading-[21px] whitespace-pre" value={draft.content} onSelect={e => { if (!dirty && !external) capture(e.currentTarget, { kind: 'current', documentId: opened.document.id }, opened.hash); else setPendingSelection(null); }} onChange={e => changeContent(e.target.value)} />
           <InstructionPreview documentId={opened.document.id} path={opened.document.relativePath} text={draft.content} />
           </div>
+          <p data-testid="structure-check" className="text-xs my-2 break-words">Kiểm tra cấu trúc bản đã lưu: {structureSummary(opened.stats)}</p>
           {!!opened.parsed.entries.length && <details className="my-2"><summary>Cấu trúc bản đã lưu</summary>{opened.parsed.entries.filter(e => e.title).map((entry, i) =>
             <button key={i} className="m-1 text-xs" onClick={() => goLine(entry.line, draft.content)}>{entry.title} · {entry.line}–{entry.endLine}</button>)}</details>}
           <section aria-label="Lịch sử revision" className="mt-4">
