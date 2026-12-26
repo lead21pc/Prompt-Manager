@@ -50,7 +50,7 @@ export default function App() {
           </div>
         </div>
       </aside>
-      <main ref={main} tabIndex={-1}>
+      <main ref={main} tabIndex={-1} className={tab === 'diff' ? 'fill' : ''}>
         <header><h1>{say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p></header>
         <DocumentWorkspace tab={tab} />
         {tab === 'lib' && <Library />}

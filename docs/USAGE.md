@@ -64,7 +64,7 @@ To compare documents:
 
 CURRENT means the file read from disk at comparison time. It does not mean an unsaved editor draft or an automatic fallback to the latest snapshot. Each side displays its source identity and SHA-256 hash. A missing CURRENT file is an error; a historical revision remains usable if its snapshot is intact.
 
-The path filter does not clear hidden comparison candidates. Changing workspace or reloading clears comparison selections. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change.
+The path filter does not clear hidden comparison candidates. Changing workspace or reloading clears comparison selections. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change. The buttons above each side copy that version's text or expand it to fill the tab; the button in the toolbar expands both sides.
 
 CRLF and LF are equivalent for comparison, while a final newline remains significant. This physical comparison does not infer author intent or prove behavioral effects.
 
