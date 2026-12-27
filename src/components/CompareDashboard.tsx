@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { DIFFERENCE_KINDS, differences, PAIRING, questionText, unitKey } from '../differences';
+import { DIFFERENCE_KINDS, differences, PAIRING, questionText, shapeName, unitKey, unseenLines } from '../differences';
 import type { Difference, DifferenceKind, Meaning, MeaningItem } from '../differences';
 import { bySection, count, headline, MEANING_ORDER, opinions, patchText, reviewFirst, rewordingKey, rewordings, sectionOf } from '../compare-summary';
 import type { Rewording } from '../compare-summary';
@@ -91,6 +91,11 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
   const [pairing, setPairing] = useState(readPairing), [pattern, setPattern] = useState(''), [section, setSection] = useState<string | null>(null);
   const pairKey = `${result.left.contentHash}:${result.right.contentHash}`, [decided, setDecided] = useState(() => readDecisions(pairKey)), [maybeOnly, setMaybeOnly] = useState(false);
   const list = useMemo(() => differences(a, b, pairing, decided.join), [a, b, pairing, decided.join]);
+  // Lines the line diff saw change that the sentences leave out: shown so the list is never taken for the whole story.
+  const unseen = useMemo(() => unseenLines(a, b, list), [a, b, list]), quiet = unseen.old.length + unseen.new.length;
+  const quietNote = () => quiet > 0 && <div className="note unseen" role="note"><p>{L(`Phép so theo dòng thấy ${n(quiet)} dòng đổi mà danh sách theo câu không tính (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Thường là dấu đầu mục, khoảng trắng hay cách xuống dòng, nhưng cũng có thể là thứ phép tách câu bỏ qua. Xem “Cả bài” trước khi coi danh sách này là đủ.`,
+    `The line diff found ${n(quiet)} changed ${quiet === 1 ? 'line' : 'lines'} that the list of sentences leaves out (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Usually bullets, spacing or line breaks, but it may be something the sentence split misses. Read “Whole text” before you take this list as complete.`)}</p>
+    <button onClick={() => setView('full')}>{L('Xem Cả bài', 'Open Whole text')}</button></div>;
   const [view, setViewState] = useState<View>(() => { const v = stored<View>(VIEW, 'over'); return VIEWS.some(([id]) => id === v) ? v : 'over'; });
   // A behaviour test runs an agent on a rule file it reads from a folder, and needs two saved versions to stand as evidence.
   const behaves = area === 'agents' && result.left.kind !== 'text' && result.right.kind !== 'text' && !!workspaceId;
@@ -174,6 +179,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     const limit = targetLimit(target, limits), unit = limit?.unit || 'chars', sizes = [a, b].map(t => measure(t, unit)), units: Pair = unit === 'chars' ? ['ký tự', 'characters'] : ['dòng', 'lines'];
     const delta = sizes[1] - sizes[0];
     return <div className="over" data-testid="overview">
+      {quietNote()}
       <section className="sections">
         <h2>{say(headline(matched, n))}</h2>
         <p><small>{L('Số chỗ khác nhau theo từng phần. Bấm một phần để xem các chỗ đó; bấm một màu ở ô Phân bố để lọc.', 'Differences by section. Press a section to see them; press a colour under Distribution to filter.')}</small></p>
@@ -201,10 +207,10 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
           {told.asked ? <>
             <div className="opinions">{MEANING_ORDER.filter(m => told.by[m]).map(m => <div key={m} className="r"><span>{say(MEANINGS[m])}</span><span className="st"><i style={{ width: `${told.by[m] / top * 100}%` }} /></span><b>{n(told.by[m])}</b></div>)}</div>
             <p><small>{L(`Đã hỏi ${n(told.asked)} / ${n(list.length)} chỗ.`, `Asked about ${n(told.asked)} of ${n(list.length)}.`)}{told.kept ? ` ${L(`${n(told.kept)} câu “mất” được agent tìm thấy ở B, kèm câu trích app đã kiểm.`, `For ${n(told.kept)} “lost” sentences the agent found the rule in B, with a quote the app checked.`)}` : ''} {L('Đây là ý kiến về câu chữ, chưa kiểm chứng hành vi của model.', 'This is an opinion of the wording; how a model behaves has not been tested.')}</small></p>
-          </> : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để biết câu nào thật sự mất nghĩa, câu nào chỉ được viết lại.', 'Not asked yet. Use the Agent box to learn which sentences really lost their meaning and which were only reworded.')}</small></p>}
+          </> : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để nghe ý kiến của agent về từng chỗ: câu nào có thể đã mất nghĩa, câu nào có vẻ chỉ được viết lại.', 'Not asked yet. Use the Agent box for an agent’s opinion on each place: which sentences may have lost their meaning, and which seem only reworded.')}</small></p>}
           <h2>{L('Có thể chỉ là viết lại', 'Perhaps only reworded')}</h2>
           {maybe.length ? <>
-            <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng; phần còn lại mới là mất thật.`, `${n(maybe.length)} ${maybe.length === 1 ? 'pair' : 'pairs'} of a lost and an added sentence may be one rule reworded. Join the ones that are; what is left is really lost.`)}</small></p>
+            <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng. Các câu còn lại chưa tìm được đối ứng; cần đọc lại trước khi kết luận yêu cầu đã mất.`, `${n(maybe.length)} ${maybe.length === 1 ? 'pair' : 'pairs'} of a lost and an added sentence may be one rule reworded. Join the ones that are. The sentences left have no counterpart found yet; read them again before you conclude that a demand was lost.`)}</small></p>
             <ul className="maybe-list">{maybe.slice(0, 3).map(r => <li key={rewordingKey(r)} data-by={r.by}><small>{say(why(r))}</small>
               <button className="quote" data-kind="lost" onClick={() => goTo(r.lost)}><b>A</b>{r.lost.oldText}</button><button className="quote" data-kind="added" onClick={() => goTo(r.added)}><b>B</b>{r.added.newText}</button>{choices(r)}</li>)}</ul>
             {maybe.length > 3 && <button onClick={() => { setOnly(''); setSection(null); setMaybeOnly(true); setView('list'); }}>{L(`Duyệt cả ${n(maybe.length)} cặp`, `Review all ${n(maybe.length)} pairs`)}</button>}
@@ -221,6 +227,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
       {section !== null && <button onClick={() => setSection(null)} aria-label={`${L('Bỏ lọc phần', 'Clear the section filter')} ${sectionName(section)}`}>{L('Phần', 'Section')}: {sectionName(section)} ×</button>}
       {regex && <button onClick={() => setPattern('')} aria-label={L('Bỏ lọc regex', 'Clear the regex filter')}>regex /{pattern}/ ×</button>}
       <small>{L(`${n(shown.length)} / ${n(list.length)} chỗ`, `${n(shown.length)} of ${n(list.length)}`)}</small></div>}
+    {!!list.length && quietNote()}
     <div className="heads"><span />{heads.map((head, i) => <div key={i}><b>{i ? 'B' : 'A'}</b><div>{head}</div></div>)}</div>
     <div className="differences" data-testid="differences" tabIndex={0} role="group" aria-label={L('Các chỗ khác nhau', 'Differences')}>
       {!list.length && <p className="pad">{L('Câu chữ hai bản giống nhau. Khác biệt về ký hiệu gạch đầu dòng, khoảng trắng hay cách xuống dòng chỉ hiện ở “Cả bài”.', 'The wording is the same. Differences in bullets, spacing or line breaks show only under “Whole text”.')}</p>}
@@ -228,6 +235,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
       {shown.map(d => { const answer = byId[d.id], r = maybeOf.get(d.id); return <article key={d.id} data-id={d.id} data-kind={d.kind} data-current={focus === d.id || undefined}>
         <strong>{say(KINDS[d.kind])}{d.joined && <small>{L('bạn ghép', 'joined by you')}</small>}</strong>
         <div>{place(d.oldLine, d.oldSection)}{text(d, 'old')}</div><div>{place(d.newLine, d.newSection)}{text(d, 'new')}</div>
+        {d.oldShape && d.newShape && <p className="shape"><small>{L('Vị trí trong dàn ý đổi', 'Its place in the outline changed')}: {shapeName(d.oldShape, lang)} → {shapeName(d.newShape, lang)}. {L('Một luật rời khỏi điều kiện phía trên có thể đổi phạm vi dù câu chữ giữ nguyên.', 'A rule that leaves the condition above it can change its reach even with the same words.')}</small></p>}
         {answer && <p data-meaning={answer.meaning}><b>{say(MEANINGS[answer.meaning])}.</b> {answer.explanation}
           {answer.quote && answer.quoteVerified && <q>{answer.quote}</q>}
           {!answer.quoteVerified && <small>{L('AI chưa dẫn được nguyên văn câu giữ luật này; hãy tự tìm trước khi tin.', 'The AI did not quote a real sentence that keeps this rule; look for it yourself before you trust this.')}</small>}</p>}

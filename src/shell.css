@@ -359,6 +359,10 @@ body { overflow: hidden; }
   .legend button[aria-pressed=true] { background: var(--ink); color: light-dark(#fff, #15161a); border-color: transparent; }
   .over, .technical { overflow: auto; overscroll-behavior: contain; padding: 18px 20px 24px; display: grid; gap: 26px; align-content: start; }
   .over p, .technical p { max-width: none; margin: 4px 0 0; }
+  .dash .unseen { display: flex; gap: 14px; align-items: center; justify-content: space-between; white-space: normal; }
+  .dash .unseen p { margin: 0; }
+  .dash .unseen button { flex: none; }
+  .differences article > .shape { grid-column: 2 / -1; margin: 0; color: var(--soft); }
   .sections { display: grid; gap: 4px; }
   .sections > p { margin-bottom: 8px; }
   .r { display: grid; grid-template-columns: minmax(90px, 22%) minmax(0, 1fr) 3.2em; gap: 12px; align-items: center; min-height: 34px; text-align: start; }

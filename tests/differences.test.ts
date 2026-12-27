@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { differences, questionText } from '../src/differences';
+import { differences, questionText, shapeName, unseenLines } from '../src/differences';
 import { WorkspaceStore } from '../backend/workspace';
 import { ChangelogStore } from '../backend/changelog';
 import { parseResult, resolveOperation } from '../backend/llm-operation';
@@ -40,6 +40,27 @@ test('differences: marks that are content count; numbering, headings, fences and
   assert.deepEqual(brief('```\nconst p = "*foo*";\n# note\n```', '```\nconst p = "foo";\nnote\n```').map(d => d[0]), ['changed', 'changed']);
   const many = (text: string) => Array(200).fill(text).join('\n'); assert.deepEqual([...new Set(differences(many('Always ask before editing files.'), many('Always ask before editing any files.')).map(d => d.kind))], ['changed']);
   const pushed = differences(many('Always ask before editing files.'), Array.from({ length: 1000 }, (_, i) => `Always number ${i} stays apart from everything.`).join('\n') + '\n' + many('Always ask before editing any files.')); assert.equal(pushed.filter(d => d.kind === 'changed').length, 200);
+});
+test('differences: an item that leaves the one above it, a heading of another level and marks alone in code all count', () => {
+  // The rule leaves the condition it stood under: the same words, another place in the outline.
+  const [moved] = differences('- Nếu tệp đang mở:\n  - Hỏi trước khi sửa.\n- Giữ phạm vi.', '- Nếu tệp đang mở:\n- Hỏi trước khi sửa.\n- Giữ phạm vi.');
+  assert.deepEqual([moved.kind, moved.oldText, moved.newText, moved.oldShape, moved.newShape, moved.oldLine, moved.newLine], ['changed', 'Hỏi trước khi sửa.', 'Hỏi trước khi sửa.', { level: 1 }, {}, 2, 2]);
+  assert.equal(shapeName(moved.oldShape!, 'en'), 'list item nested 1 level deep');
+  assert.match(questionText([moved], 'a', 'b', 'vi'), /Vị trí trong dàn ý: mục con, lùi 1 cấp → câu hoặc mục ở ngoài cùng/);
+  const [heading] = differences('## Tests\nRun them.', '### Tests\nRun them.');
+  assert.deepEqual([heading.kind, heading.oldShape, heading.newShape], ['changed', { heading: 2 }, { heading: 3 }]);
+  // An object that became an array.
+  assert.deepEqual(brief('```json\n{\n  "a": 1\n}\n```', '```json\n[\n  "a": 1\n]\n```'), [['lost', '{', undefined], ['added', undefined, '['], ['lost', '}', undefined], ['added', undefined, ']']]);
+  // A list indented with four spaces instead of two keeps its levels; bullets and wrapping still do not count.
+  assert.deepEqual(brief('- One rule.\n    - Two rule.\n    - Three rule.', '- One rule.\n  - Two rule.\n  - Three rule.'), []);
+  assert.deepEqual(brief('Para.\n- Top item.\n  - Under it.', 'Para.\n- Top item.\n  - Under it.'), []);
+});
+test('lines the line diff finds changed and no sentence covers are named, so the list is not taken as complete', () => {
+  const bullets = ['- Ask first.\n- Keep it short.', '* Ask first.\n* Keep it short.'];
+  assert.deepEqual(unseenLines(bullets[0], bullets[1], differences(bullets[0], bullets[1])), { old: [1, 2], new: [1, 2] });
+  const wrapped = ['Read the whole file and every caller of the function that will change\nbefore proceeding.', 'Read the whole file and every caller of the function that will change\nbefore going on.'];
+  assert.deepEqual(unseenLines(wrapped[0], wrapped[1], differences(wrapped[0], wrapped[1])), { old: [], new: [] }, 'the second line belongs to the changed sentence');
+  assert.deepEqual(unseenLines('a\n\nb', 'a\nb', []), { old: [], new: [] }, 'blank lines do not count');
 });
 test('questions to paste elsewhere name every difference and carry both texts, in both languages', () => {
   const list = differences('Old rule text here.', 'Something else entirely now.');

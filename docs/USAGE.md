@@ -132,6 +132,10 @@ The **Distribution** ring beside every view counts changed, lost, added and move
 
 The differences are found by comparing words, without AI. Two texts are split into sentences and list items; a sentence found in both, elsewhere, is Moved, and two sentences that share at least half their words are one Changed sentence. Differences in bullets, spacing or line breaks appear only in the whole text.
 
+The place of a sentence in the outline counts too. A list item that moves out from under the item above it, or a heading that changes level, is Changed even with the same words, and the difference says where it stood and where it stands now: a rule taken out of its condition can reach further. In a code block every line counts, including lines of marks alone such as `{` or `]`.
+
+When the line diff finds changed lines that no difference covers, Overview and Differences name them and point to **Whole text**. They are usually bullets, spacing or line breaks, but read them before you take the list as complete. A sentence that is Lost has no counterpart found by its words; it may have been split, merged into another sentence or said in other words, so read it again before you conclude that a demand was dropped.
+
 ### Rules that were only reworded
 
 A rule rewritten in other words shares too few words to count as Changed, so it appears as one Lost and one Added. Under **Perhaps only reworded**, the app suggests such pairs: a lost and an added sentence that share at least a quarter of their words, or an added sentence the agent quoted as keeping the lost rule. Each pair shows both sentences and why it was suggested.

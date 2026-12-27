@@ -7,7 +7,7 @@
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
-Prompt Manager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit lost, which ones it only reworded, and which version is in use. AI can help, but nothing needs it.
+Prompt Manager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit may have lost, which ones it may only have reworded, and which version is in use. AI can help, but nothing needs it.
 
 ![A demo of Compare: two rule files from two folders, an overview of the differences by section, a lost and an added rule joined as one rewording, an agent's opinion under each difference, the Technical view, and a set of the user's own checks.](docs/images/demo.webp)
 
@@ -30,7 +30,7 @@ Prompt Manager treats instructions as something you engineer:
 | | |
 | --- | --- |
 | **Compare dashboard** | Compare any two files from any folders, or pasted text. An overview gives a one-line summary, the differences per section, the length of both versions against a platform limit, and the rules to read first. A ring of kinds filters by changed, lost, added and moved. |
-| **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down; what is left is really lost. |
+| **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down. What is left has no counterpart found yet, and needs reading before you call it lost. |
 | **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
 | **Technical view** | In Advanced mode: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
 | **Your own checks** | A file named `name.checks.md` holds your own questions, with words that must or must not appear. Use it to check by hand or send it with an AI audit. It holds text only, so it can be shared safely. |
@@ -130,7 +130,7 @@ Know this before you connect one:
 
 **Does it need an API key?** No. Writing, comparing, versioning, the changelog and checking by hand all work offline. AI is an option, and a signed-in command-line tool works without a key.
 
-**How is it different from `git diff`?** A text diff compares lines. Prompt Manager compares sentences and list items, ignores bullets and line breaks, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
+**How is it different from `git diff`?** A text diff compares lines. Prompt Manager compares sentences and list items, ignores bullets and line breaks but not how items are nested, points to changed lines its sentences leave out, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
 
 **Can I use it for `AGENTS.md` or `CLAUDE.md`?** Yes. Agent rule files are one of the three areas, with a preview of how each tool reads them.
 
