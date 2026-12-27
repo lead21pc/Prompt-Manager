@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -9,11 +9,14 @@ import type { Page } from 'playwright';
 import { addFolder, goTab } from './ui-helpers';
 
 process.env.PROMPT_MANAGER_NO_LISTEN = '1'; process.env.NODE_ENV = 'production'; delete process.env.GEMINI_API_KEY;
+// The server module reads this path once, so all tests in this file share one settings file.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v02-home-')); process.env.PROMPT_MANAGER_DB_PATH = path.join(home, 'db.json');
+after(() => fs.rmSync(home, { recursive: true, force: true }));
 async function open(files: Record<string, string>, db?: unknown) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v02-')), root = path.join(directory, 'root');
   for (const [name, text] of Object.entries(files)) { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
-  if (db) fs.writeFileSync(path.join(directory, 'db.json'), JSON.stringify(db));
-  process.env.PROMPT_MANAGER_DB_PATH = path.join(directory, 'db.json'); process.env.PROMPT_MANAGER_WORKSPACE_DATA = path.join(directory, 'data');
+  if (db) fs.writeFileSync(path.join(home, 'db.json'), JSON.stringify(db));
+  process.env.PROMPT_MANAGER_WORKSPACE_DATA = path.join(directory, 'data');
   const { startServer } = await import('../server'), server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`;
   assert.equal((server.address() as any).address, '127.0.0.1');
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
