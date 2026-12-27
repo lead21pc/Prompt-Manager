@@ -40,8 +40,8 @@ export default function InstructionPreview({ documentId, path, text }: { documen
       <select aria-label={L('Nền tảng xem trước', 'Preview platform')} value={platformId} onChange={e => choose(e.target.value)}>
         {PLATFORMS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
+      <button className="icon" aria-label={L('Sao chép', 'Copy')} title={L('Sao chép', 'Copy')} disabled={!text} onClick={() => { const value = text; void copyText(value).then(() => { if (latest.current === value) setCopied(['Đã sao chép toàn bộ bản nháp.', 'The whole draft was copied.']); }, e => setCopied(toMessage(e))); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM15 9V4H4v11h5" /></svg></button>
       <div className="seg">{pick('raw', L('Văn bản thô', 'Plain text'))}{pick('formatted', L('Đã định dạng', 'Formatted'))}</div>
-      <button disabled={!text} onClick={() => { const value = text; void copyText(value).then(() => { if (latest.current === value) setCopied(['Đã sao chép toàn bộ bản nháp.', 'The whole draft was copied.']); }, e => setCopied(toMessage(e))); }}>{L('Sao chép', 'Copy')}</button>
       {copied && <small role="status">{say(copied)}</small>}
     </div>
     <div className="pad tight">

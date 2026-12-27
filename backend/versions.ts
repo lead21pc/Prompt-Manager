@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, WorkspaceStore } from './workspace';
-import { deploymentTargets } from '../src/instruction-platforms';
+import { deploymentTargets, joinTarget, PROMPT_TARGET, splitTarget } from '../src/instruction-platforms';
 import { suggestParent } from '../src/version-lineage';
 import type { RuntimeVerification } from '../src/changelog-types';
-import type { InstructionVersion, RegisterVersionsRequest } from '../src/version-types';
+import type { CoreReport, InstructionVersion, RegisterVersionsRequest, VersionName } from '../src/version-types';
 
 type Row = Omit<InstructionVersion, 'relativePath' | 'contentHash' | 'file' | 'stats' | 'runtime'>;
 const statuses = ['experiment', 'active', 'archived', 'rejected'], kinds = ['major', 'patch'], relations = ['succeeds', 'distilled'];
@@ -12,7 +12,15 @@ function label(value: unknown) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > 100 || /[\r\n]/.test(value)) throw new WorkspaceError('Tên phiên bản cần 1–100 ký tự trên một dòng.');
   return value.trim();
 }
-const target = (value: unknown) => choice(value, deploymentTargets.map(t => t.id), 'Hồ sơ triển khai');
+function target(value: unknown) {
+  const { id, line } = splitTarget(typeof value === 'string' ? value : '');
+  choice(id, [...deploymentTargets.map(t => t.id), PROMPT_TARGET], 'Hồ sơ triển khai');
+  if (line.length > 60 || /[#\r\n]/.test(line)) throw new WorkspaceError('Tên dòng phiên bản cần tối đa 60 ký tự, không có dấu #.');
+  if (id === PROMPT_TARGET && !line.trim()) throw new WorkspaceError('Prompt cần một tên để các phiên bản của nó đi cùng nhau.');
+  return joinTarget(id, line);
+}
+/** Rules as sentences, since many instructions pack a whole section into one line. Bullets, numbering, heading marks, emphasis and spacing do not count, and very short ones say too little to compare. */
+const sentences = (text: string) => [...new Set(text.split(/\r?\n|(?<=[.;!?])\s+/).map(line => line.normalize('NFC').replace(/^\s*(?:[-*+>#]+|\d+[.)])\s*/, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()).filter(line => line.length >= 12))];
 
 /** A version is a name on an immutable snapshot. New content needs a new version. */
 export class VersionStore {
@@ -25,6 +33,36 @@ export class VersionStore {
     const row = this.rows(workspaceId).find(v => v.id === id);
     if (!row) throw new WorkspaceError('Phiên bản không tồn tại trong workspace.', 404);
     return row;
+  }
+  private any(id: unknown) {
+    const row = typeof id === 'string' ? this.store.db.prepare('SELECT * FROM instruction_versions WHERE id=?').get(id) as unknown as Row : undefined;
+    if (!row) throw new WorkspaceError('Phiên bản không tồn tại trong workspace.', 404);
+    return row;
+  }
+  private name(row: Row): VersionName {
+    const { id, label, target, revisionId, workspaceId } = row;
+    return { id, label, target, revisionId, workspaceId, relativePath: this.store.document(row.documentId).relativePath };
+  }
+  /** Every version in every registered folder: a core usually lives outside the project that borrowed it. */
+  names(): VersionName[] { return (this.store.db.prepare('SELECT * FROM instruction_versions ORDER BY rowid').all() as unknown as Row[]).map(row => this.name(row)); }
+  core(workspaceId: string, id: string): CoreReport {
+    const row = this.row(workspaceId, id);
+    if (!row.coreId) throw new WorkspaceError('Phiên bản này chưa ghi core lấy từ đâu.');
+    const core = this.any(row.coreId), text = (v: Row) => sentences(this.store.revision(v.revisionId).content);
+    const line = this.rows(core.workspaceId).filter(v => v.target === core.target);
+    // The version in use decides. Without one, follow the main line to its end; experiments that were rejected do not count.
+    let latest = line.find(v => v.status === 'active');
+    if (!latest) {
+      latest = core;
+      for (const seen = new Set<string>(); latest && !seen.has(latest.id);) {
+        seen.add(latest.id);
+        const next = line.filter(v => v.parentId === latest!.id && v.relation === 'succeeds' && v.status !== 'rejected' && v.status !== 'experiment').at(-1);
+        if (next) latest = next;
+      }
+    }
+    const own = new Set(text(row)), borrowed = text(core), known = new Set(borrowed), missing = borrowed.filter(l => !own.has(l));
+    return { core: this.name(core), ...(latest.id !== core.id ? { latest: this.name(latest) } : {}), total: borrowed.length, kept: borrowed.length - missing.length, missing,
+      pending: latest.id === core.id ? [] : text(latest).filter(l => !known.has(l) && !own.has(l)) };
   }
   list(workspaceId: string): InstructionVersion[] {
     // Behavior evidence belongs to accepted changelog entries; it is read from there, not copied.
@@ -59,7 +97,7 @@ export class VersionStore {
       if (opened.document.workspaceId !== request.workspaceId) throw new WorkspaceError('Tài liệu không thuộc workspace.');
       if (opened.hash !== item.expectedHash) throw new WorkspaceError(`${opened.document.relativePath} đã thay đổi; hãy quét lại rồi ghi phiên bản.`, 409);
       return { id: randomUUID(), workspaceId: request.workspaceId, documentId: item.documentId, revisionId: opened.revisions.filter(r => r.contentHash === opened.hash).at(-1)!.id,
-        label: name, kind, target: targetId, status, parentId: null as string | null, relation: 'succeeds', parentBasis: 'confirmed', note: '', createdAt: new Date().toISOString(), deployedAt: null } as Row;
+        label: name, kind, target: targetId, status, parentId: null as string | null, coreId: null, relation: 'succeeds', parentBasis: 'confirmed', note: '', createdAt: new Date().toISOString(), deployedAt: null } as Row;
     });
     added.forEach((v, i) => this.unique([...existing, ...added.slice(0, i)], v.label, targetId));
     if (request.suggestParents) for (const v of added) {
@@ -76,7 +114,7 @@ export class VersionStore {
     return this.list(request.workspaceId);
   }
   patch(workspaceId: string, id: string, body: any) {
-    if (!body || typeof body !== 'object' || Object.keys(body).some(k => !['workspaceId', 'label', 'kind', 'target', 'status', 'parentId', 'relation', 'note'].includes(k))) throw new WorkspaceError('Trường chỉnh sửa không hợp lệ.');
+    if (!body || typeof body !== 'object' || Object.keys(body).some(k => !['workspaceId', 'label', 'kind', 'target', 'status', 'parentId', 'relation', 'coreId', 'note'].includes(k))) throw new WorkspaceError('Trường chỉnh sửa không hợp lệ.');
     this.store.transaction(() => {
       const rows = this.rows(workspaceId), next = { ...this.row(workspaceId, id) };
       if (body.label !== undefined) next.label = label(body.label);
@@ -96,11 +134,18 @@ export class VersionStore {
         }
         next.parentId = body.parentId; next.parentBasis = 'confirmed';
       }
+      if (body.coreId !== undefined) {
+        if (body.coreId !== null) {
+          const core = this.any(body.coreId);
+          if (core.workspaceId === workspaceId && core.target === next.target) throw new WorkspaceError('Core phải lấy từ một dòng phiên bản khác; bản trước trong cùng dòng là bản cha.');
+        }
+        next.coreId = body.coreId;
+      }
       this.unique(rows, next.label, next.target, id);
       const current = rows.find(v => v.id === id)!;
       if (next.status === 'active' && (current.status !== 'active' || current.target !== next.target)) this.activate(workspaceId, next.target);
-      this.store.db.prepare('UPDATE instruction_versions SET label=?, kind=?, target=?, status=?, parentId=?, relation=?, parentBasis=?, note=? WHERE id=?')
-        .run(next.label, next.kind, next.target, next.status, next.parentId, next.relation, next.parentBasis, next.note, id);
+      this.store.db.prepare('UPDATE instruction_versions SET label=?, kind=?, target=?, status=?, parentId=?, relation=?, parentBasis=?, coreId=?, note=? WHERE id=?')
+        .run(next.label, next.kind, next.target, next.status, next.parentId, next.relation, next.parentBasis, next.coreId, next.note, id);
     });
     return this.list(workspaceId);
   }
@@ -114,6 +159,8 @@ export class VersionStore {
     this.row(workspaceId, id);
     const children = this.rows(workspaceId).filter(v => v.parentId === id);
     if (children.length) throw new WorkspaceError(`Còn phiên bản nhận bản này làm cha: ${children.map(v => v.label).join(', ')}. Hãy đổi bản cha trước.`, 409);
+    const borrowers = this.store.db.prepare('SELECT label FROM instruction_versions WHERE coreId=?').all(id) as { label: string }[];
+    if (borrowers.length) throw new WorkspaceError(`Còn phiên bản lấy core từ bản này: ${borrowers.map(v => v.label).join(', ')}. Hãy đổi core của chúng trước.`, 409);
     this.store.db.prepare('DELETE FROM instruction_versions WHERE id=?').run(id);
     return this.list(workspaceId);
   }

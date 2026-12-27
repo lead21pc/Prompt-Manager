@@ -45,6 +45,15 @@ export const deploymentTargets: DeploymentTarget[] = PLATFORMS.flatMap((p): Depl
   return plans.length ? plans.map(limit => ({ id: `${p.id}:${limit.id}`, name: `${p.name} · ${limit.label}`, limit })) : [{ id: p.id, name: p.name, limit: p.limits[0] }];
 });
 
+/** Prompts are sent as messages, so they have no platform box or limit. */
+export const PROMPT_TARGET = 'prompt';
+/** One target can carry several independent lines, such as three projects on the same platform: "chatgpt-project#FTH". */
+export const joinTarget = (id: string, line: string) => line.trim() ? `${id}#${line.trim()}` : id;
+export function splitTarget(target: string): { id: string; line: string; name?: string } {
+  const at = target.indexOf('#'), id = at < 0 ? target : target.slice(0, at);
+  return { id, line: at < 0 ? '' : target.slice(at + 1), name: id === PROMPT_TARGET ? 'Prompt' : deploymentTargets.find(t => t.id === id)?.name };
+}
+
 export function detectPlatform(relativePath: string): string | undefined {
   const file = relativePath.replace(/\\/g, '/').toLowerCase(), name = file.split('/').at(-1)!;
   if (name === 'skill.md') return 'agent-skill';

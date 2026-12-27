@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, request } from '../api';
 import ManualCheck from './ManualCheck';
+import SectionAudit from './SectionAudit';
 import { isUsable } from './PromptAIIntegration';
+import { splitParts } from '../sections';
 import { UiError, toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
 import type { OpenDocument, WorkspaceDocument } from '../workspace-types';
@@ -12,7 +14,7 @@ const operationApi = <T,>(route: string, body: unknown) => api<T>(`/llm-operatio
 const classLabels: Record<AuditClass, Pair> = { 'rule-conflict': ['Xung đột quy tắc', 'Rule conflict'], 'wording-regression': ['Mất bảo đảm trong câu chữ', 'Guarantee lost in the wording'], 'regression-risk': ['Rủi ro hồi quy', 'Regression risk'],
   tradeoff: ['Đánh đổi có chủ đích', 'Deliberate trade-off'], compression: ['Nén giữ nghĩa', 'Shorter, same meaning'], ambiguity: ['Mơ hồ', 'Ambiguity'], 'format-only': ['Chỉ định dạng', 'Format only'], unclassified: ['Chưa phân loại', 'Not classified'] };
 const operationLabels: Partial<Record<LlmOperation, Pair>> = { explain: ['Giải thích đoạn này', 'Explain this passage'], audit: ['Tìm vấn đề', 'Find problems'], improve: ['Đề xuất viết lại', 'Suggest a rewrite'], predict: ['Dự đoán tác động', 'Predict the effect'] };
-function AuditFindings({ findings }: { findings: AuditFinding[] }) {
+export function AuditFindings({ findings }: { findings: AuditFinding[] }) {
   const { L, say } = useUi();
   return <div data-testid="operation-output" className="stack">
     <strong>{L('Audit trên câu chữ, chưa kiểm chứng hành vi của model.', 'This audit reads the wording; how a model behaves has not been tested.')}</strong>
@@ -72,6 +74,8 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
     reset(); setPasted('');
     setSelections(previous => previous.length < 2 ? [...previous, { documentId: '', source: { kind: 'text', text }, contentHash, range: { start: 0, end: text.length }, selectedText: text }] : previous);
   }
+  /** The saved file as one passage. A long one is then checked part by part. */
+  const whole: TextSelection | null = opened && opened.content ? { documentId: opened.document.id, source: { kind: 'current', documentId: opened.document.id }, contentHash: opened.hash, range: { start: 0, end: opened.content.replace(/\r\n/g, '\n').length }, selectedText: opened.content.replace(/\r\n/g, '\n') } : null;
   const title = (s: TextSelection) => s.source.kind === 'text' ? L('Văn bản dán', 'Pasted text') : documents.find(d => d.id === s.documentId)?.relativePath || '';
   async function run() {
     const token = ++generation.current;
@@ -108,11 +112,12 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
         : !selections.length && <p>{L('Dán prompt vào ô dưới đây, hoặc bôi đen một đoạn trong tab Soạn rồi quay lại.', 'Paste a prompt below, or select a passage in the Write tab and come back.')}</p>}
       {selections.length < 2 && <textarea className="short" aria-label={L('Dán prompt cần kiểm tra', 'Paste a prompt to check')} placeholder={selections.length ? L('Dán thêm bản B để đối chiếu', 'Paste a second version, B, to compare') : L('Dán prompt ở bất cứ đâu vào đây', 'Paste a prompt from anywhere')} value={pasted} onChange={e => setPasted(e.target.value)} />}
       <div className="row"><button className={pasted.trim() && !selections.length ? 'go' : ''} disabled={!pasted.trim() || selections.length >= 2} onClick={() => void keepPasted()}>{L('Dùng văn bản dán', 'Use the pasted text')}</button>
-        <button className={selections.length || !pending ? '' : 'go'} disabled={!pending || selections.length >= 2} onClick={() => keep()}>{L('Giữ vùng chọn', 'Keep selection')}</button></div>
+        <button className={selections.length || !pending ? '' : 'go'} disabled={!pending || selections.length >= 2} onClick={() => keep()}>{L('Giữ vùng chọn', 'Keep selection')}</button>
+        {whole && <button disabled={selections.length >= 2 || stale(whole)} title={stale(whole) ? L('Lưu file trước', 'Save the file first') : opened!.document.relativePath} onClick={() => { reset(); setSelections(previous => [...previous, whole]); }}>{L('Lấy cả file đang mở', 'Take the whole open file')}</button>}</div>
       {selections.map((s, i) => <div key={i} data-testid={`selection-${i}`} className="finding">
         <p><strong>{L('Vùng chọn', 'Selection')} {name(i)}</strong> · {title(s)}</p>{adv && <><p className="tech">{s.source.kind === 'current' ? 'CURRENT · ' : s.source.kind === 'revision' ? `revision ${s.source.revisionId} · ` : ''} {s.range.start}–{s.range.end}</p><p className="tech">SHA-256 {s.contentHash}</p></>}
         {stale(s) && <p role="status" className="note">{L('Vùng chọn đã cũ; hãy chọn lại.', 'This selection is out of date; select it again.')}</p>}
-        <blockquote tabIndex={0} aria-label={`${L('Nội dung', 'Text')} ${name(i)}`}>{s.selectedText}</blockquote>
+        <blockquote tabIndex={0} aria-label={`${L('Nội dung', 'Text')} ${name(i)}`}>{s.selectedText.slice(0, 20000)}{s.selectedText.length > 20000 && '…'}</blockquote>
         <div className="row"><button onClick={() => { reset(); setSelections(previous => previous.filter((_, j) => i !== j)); }}>{L('Xóa', 'Remove')} {name(i)}</button>
           <button disabled={!pending} onClick={() => keep(i)}>{L('Thay', 'Replace')} {name(i)}</button></div>
       </div>)}
@@ -138,6 +143,7 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
       <p><small>{L('Đoạn đã giữ được gửi tới provider bạn chọn. Key và model đặt trong Cài đặt.', 'The kept passages are sent to the provider you choose. Set keys and models in Settings.')}</small></p>
       {error && <p role="alert" className="note bad">{say(error)}</p>}
     </div>}
+    {mode === 'ai' && selections.length === 1 && !stale(selections[0]) && splitParts(selections[0].selectedText).length > 1 && <SectionAudit key={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} material={selections[0]} workspaceId={workspaceId} provider={provider} model={model} userRequest={userRequest} />}
     {mode === 'hand' && error && <p role="alert" className="note bad">{say(error)}</p>}
     {mode === 'ai' && response && stored && <div data-testid="operation-result" className="box pad">
       <p><small>{say(operationLabels[response.operation] || response.operation)} · {stored.success ? L('Thành công', 'Succeeded') : L('Thất bại', 'Failed')} · {L('thực tế', 'answered by')} {stored.actualProvider}/{stored.actualModel || L('API không trả model', 'model not reported')}{adv && <> · {L('yêu cầu', 'requested')} {stored.requestedProvider}/{stored.requestedModel} · {n(stored.latencyMs)} ms · token {stored.tokensUsed ?? L('không rõ', 'unknown')}</>}</small></p>

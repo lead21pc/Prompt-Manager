@@ -1,9 +1,16 @@
+import type { DocumentKind } from './document-kind';
+
 export interface Workspace { id: string; rootPath: string; createdAt: string; lastOpenedAt: string }
 export interface WorkspaceDocument {
   id: string; workspaceId: string; relativePath: string;
   type: 'text' | 'markdown' | 'yaml'; currentHash: string; missing: number;
+  /** null: the app could not tell. guessed: read from the name and text again on every scan. */
+  kind: DocumentKind | null; kindBasis: 'guessed' | 'set';
   structure?: ParsedDocument;
 }
+/** Unsaved text, with the hash of the file it was written on. */
+export interface Draft { documentId: string; content: string; expectedHash: string; updatedAt: string }
+export interface RecoveryCopy { id: string; documentId: string; content: string; createdAt: string }
 export interface Revision {
   id: string; documentId: string; contentHash: string; snapshotRef: string; observedAt: string;
 }

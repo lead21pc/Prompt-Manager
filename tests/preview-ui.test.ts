@@ -43,10 +43,10 @@ test('Preview browser: live draft, overflow by plan, formatted view, detection, 
     assert.equal(fs.readFileSync(path.join(root, 'ci.md'), 'utf8'), original);
 
     await select.selectOption('gemini-gem');
-    await page.getByRole('button', { name: /SKILL.md markdown/ }).click();
+    await page.locator('.files summary', { hasText: 'Khu khác' }).click(); await page.getByRole('button', { name: /SKILL.md markdown/ }).click();
     await preview.getByTestId('preview-frontmatter').waitFor();
     assert.equal(await select.inputValue(), 'agent-skill'); assert.match(await preview.getByTestId('preview-frontmatter').innerText(), /audit-ci/);
-    await page.reload(); await page.getByRole('button', { name: /ci.md markdown/ }).click();
+    await page.reload(); await page.locator('.files summary', { hasText: 'Khu khác' }).click(); await page.getByRole('button', { name: /ci.md markdown/ }).click();
     await preview.waitFor(); assert.equal(await select.inputValue(), 'gemini-gem');
     assert.deepEqual(errors, []); assert.deepEqual(outside, []);
     if (process.env.PREVIEW_SCREENSHOT) { await select.selectOption('chatgpt'); await page.screenshot({ path: process.env.PREVIEW_SCREENSHOT }); }

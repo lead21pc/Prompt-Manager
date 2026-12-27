@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { callCli, findCli, isCli } from "./cli-provider";
-import type { AIIntegrationState, PromptVersion } from "../src/types";
+import type { AIIntegrationState, ModelConfig } from "../src/types";
 
 export interface ProviderResult {
   text: string;
@@ -26,19 +26,14 @@ export function publicAIState(state: AIIntegrationState): AIIntegrationState {
 
 // Do not forward provider bodies/errors: they can echo credentials or request headers.
 export async function callProvider(
-  version: Pick<PromptVersion, 'modelConfig' | 'systemInstruction'>, content: string, state?: AIIntegrationState,
-  onChunk?: (text: string) => void,
+  version: { modelConfig: ModelConfig; systemInstruction?: string }, content: string, state?: AIIntegrationState,
 ): Promise<ProviderResult> {
   const config = version.modelConfig;
   const provider = config.provider || "gemini";
   const settings = state?.providers[provider];
   const fail = (error: string): ProviderResult => ({ text: "", success: false, error });
   if (settings?.enabled === false) return fail(`Provider ${provider} is disabled.`);
-  if (isCli(provider)) {
-    const result = await callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content);
-    if (result.success) onChunk?.(result.text);
-    return result;
-  }
+  if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content);
   const key = settings?.apiKey || (provider === "gemini" ? process.env.GEMINI_API_KEY : "");
   if (!["lmstudio", "ollama"].includes(provider) && (!key || key === "not-needed")) {
     return fail(`API key for ${provider} is not configured.`);
@@ -52,18 +47,6 @@ export async function callProvider(
         systemInstruction: version.systemInstruction || undefined,
         temperature: config.temperature, maxOutputTokens: config.maxOutputTokens, topP: config.topP,
       } };
-      if (onChunk) {
-        const stream = await ai.models.generateContentStream(request);
-        let text = "";
-        let tokensUsed: number | undefined;
-        for await (const chunk of stream) {
-          const part = chunk.text || "";
-          text += part;
-          if (chunk.usageMetadata?.totalTokenCount !== undefined) tokensUsed = chunk.usageMetadata.totalTokenCount;
-          if (part) onChunk(part);
-        }
-        return { text, success: true, tokensUsed };
-      }
       const result = await ai.models.generateContent(request);
       if (typeof result.text !== "string") return fail("Provider returned no text response.");
       return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount, actualModel: result.modelVersion,
@@ -104,8 +87,6 @@ export async function callProvider(
     if (typeof text !== "string") return fail("Provider returned no text response.");
     const tokensUsed = anthropic && typeof data.usage?.input_tokens === "number" && typeof data.usage?.output_tokens === "number"
       ? data.usage.input_tokens + data.usage.output_tokens : data.usage?.total_tokens;
-    // Providers without native streaming deliver one real, buffered chunk; no simulated typing.
-    if (onChunk && text) onChunk(text);
     return { text, success: true, tokensUsed, actualModel: typeof data.model === 'string' ? data.model : undefined,
       truncated: anthropic ? data.stop_reason === "max_tokens" : data.choices?.[0]?.finish_reason === "length" };
   } catch {
@@ -113,21 +94,8 @@ export async function callProvider(
   }
 }
 
-export async function executeVersion(version: PromptVersion, variables: Record<string, string>, state?: AIIntegrationState,
-  onChunk?: (text: string) => void) {
-  const start = performance.now();
-  const content = version.template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, name: string) =>
-    variables[name.trim()] ?? `[Missing Variable: ${name.trim()}]`);
-  let emitted = false;
-  const emit = onChunk ? (text: string) => { emitted = true; onChunk(text); } : undefined;
-  let result = await callProvider(version, content, state, emit);
-  const config = version.modelConfig;
-  // Never mix a partially streamed primary answer with a fallback answer.
-  if (!result.success && !emitted && config.enableFallback && config.fallbackProvider) {
-    const primaryError = result.error;
-    result = await callProvider({ ...version, modelConfig: { ...config, provider: config.fallbackProvider,
-      modelName: config.fallbackModelName || "" } }, content, state, emit);
-    if (!result.success) result.error = `Primary: ${primaryError} Fallback: ${result.error}`;
-  }
+/** Sends one text as a user message and measures the wait. */
+export async function runText({ provider, model, text, temperature, maxOutputTokens }: { provider: string; model: string; text: string; temperature?: number; maxOutputTokens?: number }, state: AIIntegrationState) {
+  const start = performance.now(), result = await callProvider({ modelConfig: { provider, modelName: model, temperature, maxOutputTokens } }, text, state);
   return { ...result, latencyMs: Math.round(performance.now() - start) };
 }
