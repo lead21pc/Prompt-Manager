@@ -29,6 +29,16 @@ test('differences: format, line endings and hard wraps do not count; pairs are o
   const lines = (word: string) => Array.from({ length: 1500 }, (_, i) => `Rule ${i} says that item ${i * 7} must ${word} before step ${i * 3}.`).join('\n'), before = process.cpuUsage().user;
   assert.equal(differences(lines('run'), lines('finish')).every(d => d.kind === 'changed'), true); assert.ok((process.cpuUsage().user - before) / 1e6 < 6);
 });
+test('differences: marks that are content count; numbering, headings, fences and wrapped lines keep their place', () => {
+  for (const [a, b] of [['Read src/* first.', 'Read src/** first.'], ['Skip *.md and *.txt files.', 'Skip .md and .txt files.'], ['Use user_id here.', 'Use userid here.'], ['Edit __init__.py now.', 'Edit init.py now.'], ['Open C:\\safe_dir only.', 'Open C:\\safedir only.'], ['Match `*.md` only.', 'Match `.md` only.']])
+    assert.deepEqual(brief(a, b).map(d => d[0]), ['changed'], a);
+  assert.deepEqual(brief('**Ask first. Keep it short.**\nUse `user_id`, _not_ the ***name***.', 'Ask first. Keep it short.\nUse user_id, not the name.'), []);
+  assert.deepEqual(brief('## 1. Tone\nBe brief.\n## 2. Work\nAsk.', '## 1. Role\nAct.\n## 2. Tone\nBe brief.\n## 3. Work\nAsk.'), [['added', undefined, '1. Role'], ['added', undefined, 'Act.']]);
+  const wrapped = 'Read the whole file and every caller of the function that will change\nbefore proceeding. Keep every secret private at all times.', [d] = differences(wrapped, wrapped.replace('at all times', 'and local'));
+  assert.deepEqual([d.oldLine, d.newLine], [2, 2]);
+  const [after] = differences('# Setup\n```\n# install deps\n```\nRun it once.', '# Setup\n```\n# install deps\n```\nRun it twice.'); assert.deepEqual([after.oldSection, after.oldLine], ['Setup', 5]);
+  const many = (text: string) => Array(200).fill(text).join('\n'); assert.deepEqual([...new Set(differences(many('Always ask before editing files.'), many('Always ask before editing any files.')).map(d => d.kind))], ['changed']);
+});
 test('questions to paste elsewhere name every difference and carry both texts, in both languages', () => {
   const list = differences('Old rule text here.', 'Something else entirely now.');
   for (const lang of ['vi', 'en'] as const) { const text = questionText(list, 'AAA', 'BBB', lang); for (const part of ['[d1]', '[d2]', 'Old rule text here.', 'AAA', 'BBB']) assert.ok(text.includes(part)); }
@@ -47,6 +57,9 @@ test('two folders: meaning request, checked answers, recorded change; other fold
     const items = answer([{ id: 'd1', meaning: 'weaker', explanation: 'x' }, { id: 'd2', meaning: 'same', explanation: 'y', quote: 'Say which claims were not checked, always.' }, { id: 'd3', meaning: 'lost', explanation: 'z' }]);
     assert.deepEqual(items.map(i => [i.meaning, i.quoteVerified]), [['weaker', true], ['same', true], ['unclear', true]]);
     assert.deepEqual(answer([{ id: 'd2', meaning: 'same', explanation: '', quote: 'Not in the text.' }]).map(i => [i.meaning, i.quoteVerified]), [['unclear', true], ['same', false], ['unclear', true]]);
+    // Too long to send whole: a quote is still checked, but "nothing in the other text" cannot be known.
+    const { texts, ...listOnly } = resolved, parsed = parseResult('meaning', JSON.stringify({ items: [{ id: 'd1', meaning: 'weaker' }, { id: 'd2', meaning: 'same', quote: 'Say which claims were not checked, always.' }, { id: 'd3', meaning: 'new' }] }), listOnly, texts);
+    assert.deepEqual(parsed.operation === 'meaning' && parsed.items.map(i => [i.meaning, i.quoteVerified]), [['weaker', true], ['same', true], ['unclear', true]]);
     assert.throws(() => resolveOperation(store, { ...request, diff: { ...diff, leftHash: '0'.repeat(64) } }), /đã cũ/); assert.throws(() => resolveOperation(store, { ...request, diff: { ...diff, factIds: ['d99'] } }), /không tồn tại/);
     const log = new ChangelogStore(store), change = log.record({ ...diff, workspaceId: two.id });
     assert.equal(log.resolve(change).available, true); assert.equal(log.changes(two.id).length, 1); assert.equal(log.changes(one.id).length, 0);

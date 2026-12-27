@@ -38,7 +38,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
   /** Every folder read in this session. Write, Versions and Changelog work in the active one; Compare can use them all. */
   const [loaded, setLoaded] = useState<Record<string, WorkspaceDocument[]>>({}), [shown, setShown] = useState<string[]>([]), [big, setBig] = useState(false);
   const documents = loaded[active] || NONE, everything = useMemo(() => Object.values(loaded).flat(), [loaded]);
-  const list = usePopout<HTMLElement>(big && tab === 'diff', () => setBig(false));
+  const list = usePopout<HTMLElement>(big, () => setBig(false));
   const [filter, setFilter] = useState('');
   const [comparison, setComparison] = useState(emptyComparison);
   const [opened, setOpened] = useState<OpenDocument | null>(null);
@@ -62,17 +62,21 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
   }
   const [unsaved, setUnsaved] = useState<Set<string>>(new Set()), [recovery, setRecovery] = useState(false), [history, setHistory] = useState(false), [fileName, setFileName] = useState('');
   /** The browser store takes every keystroke at once; the data folder on disk follows a moment later, in order. */
-  const waiting = useRef<{ id: string; draft: Draft; timer: number } | null>(null), disk = useRef<Promise<unknown>>(Promise.resolve());
+  const waiting = useRef<{ id: string; draft: Draft; timer: number } | null>(null), disk = useRef<Promise<boolean>>(Promise.resolve(true));
   const mark = (id: string, on: boolean) => setUnsaved(previous => { const next = new Set(previous); if (on) next.add(id); else next.delete(id); return next; });
   function flush() {
     const next = waiting.current; if (!next) return disk.current;
     window.clearTimeout(next.timer); waiting.current = null;
-    return disk.current = disk.current.then(() => api(`/documents/${next.id}/draft`, next.draft, 'PUT')).catch(() => setNotice(['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.']));
+    return disk.current = disk.current.then(() => api(`/documents/${next.id}/draft`, next.draft, 'PUT')).then(() => true, () => { setNotice(['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.']); return false; });
+  }
+  /** Before another file takes the editor: the draft must be stored in the browser or on disk. */
+  async function settle() {
+    if (!await flush() && opened && dirty && localStorage.getItem(draftKey(opened.document.id)) === null) throw new UiError(['Chưa cất được bản nháp ở đâu cả nên app chưa rời file này. Hãy lưu file hoặc sao chép nội dung trước.', 'The draft could not be stored anywhere, so the app has not left this file. Save the file or copy its text first.']);
   }
   function forget(id: string) {
     if (waiting.current?.id === id) { window.clearTimeout(waiting.current.timer); waiting.current = null; }
     localStorage.removeItem(draftKey(id)); mark(id, false);
-    return disk.current = disk.current.then(() => api(`/documents/${id}/draft`, {}, 'DELETE')).catch(() => {});
+    return disk.current = disk.current.then(() => api(`/documents/${id}/draft`, {}, 'DELETE')).then(() => true, () => true);
   }
   const editor = useRef<HTMLTextAreaElement>(null);
   const dirty = !!opened && !!draft && draft.content !== normalized(opened.content);
@@ -88,11 +92,11 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     setLoaded(previous => ({ ...previous, [id]: data.documents }));
     return data;
   }
-  async function scan(id: string) { const data = await read(id, true); setWarnings(data.errors); return data.documents; }
+  async function scan(id: string, report = setWarnings as (errors: string[]) => void) { const data = await read(id, true); setWarnings(data.errors); report(data.errors); return data.documents; }
   /** Reads folders for Compare without touching the one being written in. One that cannot be read does not stop the others. */
-  async function readAll(ids: string[]) {
+  async function readAll(ids: string[], known = workspaces, earlier: string[] = []) {
     const results = await Promise.allSettled(ids.map(id => read(id, false)));
-    setWarnings(results.flatMap((r, i) => r.status === 'fulfilled' ? r.value.errors : [`${workspaces.find(w => w.id === ids[i])?.rootPath || ids[i]}: ${(r.reason as Error).message}`]));
+    setWarnings([...earlier, ...results.flatMap((r, i) => r.status === 'fulfilled' ? r.value.errors : [`${known.find(w => w.id === ids[i])?.rootPath || ids[i]}: ${(r.reason as Error).message}`])]);
     return results.flatMap(r => r.status === 'fulfilled' ? r.value.documents : []);
   }
   const patchDocument = (doc: WorkspaceDocument) => setLoaded(previous => ({ ...previous, [doc.workspaceId]: (previous[doc.workspaceId] || []).map(d => d.id === doc.id ? doc : d) }));
@@ -100,8 +104,8 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
   const hide = (id: string) => setShown(previous => { const next = previous.filter(other => other !== id); keep(FOLDERS, next); return next; });
   const folder = (id: string) => { const root = workspaces.find(w => w.id === id)?.rootPath || ''; return root.split(/[\\/]/).filter(Boolean).at(-1) || root; };
   /** A folder just opened: list its drafts, and return to the file that was open last if it lives here. */
-  async function enter(id: string) {
-    const list = await scan(id), drafts = await api<StoredDraft[]>(`/workspaces/${id}/drafts`);
+  async function enter(id: string, report?: (errors: string[]) => void) {
+    const list = await scan(id, report), drafts = await api<StoredDraft[]>(`/workspaces/${id}/drafts`);
     setUnsaved(new Set([...drafts.map(d => d.documentId), ...list.map(d => d.id).filter(doc => localStorage.getItem(draftKey(doc)) !== null)]));
     return resumable(list)[0];
   }
@@ -110,13 +114,15 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     void perform(async () => {
       const data = await api<{ workspaces: Workspace[]; activeWorkspaceId?: string }>('/workspaces');
       setWorkspaces(data.workspaces);
-      if (data.activeWorkspaceId) {
-        setActive(data.activeWorkspaceId); const last = await enter(data.activeWorkspaceId), caret = stored<{ id?: string; at?: number }>(CARET, {});
-        if (last && last.id === recent()[0]) await load(last.id, undefined, caret.id === last.id && Number.isInteger(caret.at) ? caret.at : undefined);
-      }
       const saved = stored<unknown>(FOLDERS, null), open = (Array.isArray(saved) ? saved : [data.activeWorkspaceId]).filter(id => data.workspaces.some(w => w.id === id)) as string[];
-      setShown(open); const others = open.filter(id => id !== data.activeWorkspaceId);
-      if (others.length) await readAll(others);
+      // First of all, so a folder that is away right now does not cost the list of the others.
+      setShown(open); let earlier: string[] = [];
+      if (data.activeWorkspaceId) try {
+        setActive(data.activeWorkspaceId); const last = await enter(data.activeWorkspaceId, errors => { earlier = errors; }), caret = stored<{ id?: string; at?: number }>(CARET, {});
+        if (last && last.id === recent()[0]) await load(last.id, undefined, caret.id === last.id && Number.isInteger(caret.at) ? caret.at : undefined);
+      } catch (e) { setError(toMessage(e)); }
+      const others = open.filter(id => id !== data.activeWorkspaceId);
+      if (others.length) await readAll(others, data.workspaces, earlier);
     });
   }, []);
   useEffect(() => {
@@ -143,7 +149,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     await perform(() => load(id, line));
   }
   async function load(id: string, line?: number, caret?: number) {
-    await flush();
+    await settle();
     const data = await api<OpenDocument>(`/documents/${id}`), saved = localStorage.getItem(draftKey(id));
     // The browser copy is the newer one. The copy on disk covers a store that was cleared, full or damaged.
     let restored: Draft | null = null, damaged = false;
@@ -183,7 +189,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     setSettings({ area: next, tab: 'edit' });
     if (opened && (!opened.document.kind || opened.document.kind === next)) return;
     const last = resumable(documents).find(d => d.kind === next);
-    if (last) void openDocument(last.id); else close();
+    if (last) void openDocument(last.id); else void perform(async () => { await settle(); close(); });
   }
   async function createFile() {
     const name = fileName.trim(), relativePath = /\.[a-z]+$/i.test(name) ? name : `${name}.md`;
@@ -192,12 +198,13 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
   }
   async function selectWorkspace(id: string) {
     await perform(async () => {
-      close(); await enter(id); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
+      await settle(); close(); await enter(id); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
     });
   }
   /** From Compare, a further folder is only listed there; anywhere else it becomes the folder you work in. */
   async function registerWorkspace(rootPath: string) {
-    const activate = tab !== 'diff' || !active, w = await api<Workspace>('/workspaces', { rootPath, activate });
+    const activate = tab !== 'diff' || !active; if (activate) await settle();
+    const w = await api<Workspace>('/workspaces', { rootPath, activate });
     setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setRoot(''); show(w.id);
     if (!activate) { await read(w.id, false).then(data => setWarnings(data.errors)); return; }
     setActive(w.id); close(); setHits([]); setSearched(false); setFilter(''); await enter(w.id);
@@ -287,7 +294,10 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
               {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select>
             {(adv || dirty || external) && <button disabled={busy} onClick={() => void openDocument(opened.document.id)}>{L('Mở lại file', 'Reopen file')}</button>}
             {dirty && <button disabled={busy} onClick={() => { if (window.confirm(L('Bỏ draft và nạp nội dung hiện tại trên đĩa? Bản nháp này vẫn nằm trong Bản khôi phục thêm 7 ngày.', 'Discard your draft and load the text on disk? The draft stays among the recovery copies for 7 days.'))) {
-              const { id } = opened.document; void flush().then(() => forget(id)).then(() => openDocument(id));
+              const { id } = opened.document; void perform(async () => {
+                if (!await flush()) throw new UiError(['Chưa ghi được bản khôi phục nên chưa bỏ bản nháp.', 'The recovery copy could not be written, so the draft was not discarded.']);
+                await forget(id); await load(id);
+              });
             } }}>{L('Bỏ draft / nạp lại', 'Discard draft')}</button>}
             <button aria-pressed={recovery} onClick={() => { void flush().then(() => setRecovery(!recovery)); }}>{L('Bản khôi phục', 'Recovery copies')}</button>
             <button className="go" disabled={busy} onClick={() => void perform(async () => {

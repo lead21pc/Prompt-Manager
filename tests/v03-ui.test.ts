@@ -69,12 +69,31 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await page.getByRole('button', { name: 'Đóng thư mục project' }).click(); await page.reload(); await row('Global v8.9').waitFor(); assert.equal(await row('FTH v3.4').count(), 0);
     await page.locator('.recent button').first().click(); await page.getByTestId('physical-diff').waitFor(); await row('FTH v3.4').waitFor();
 
+    // Leaving the tab from inside a lifted panel closes it, so the next page takes clicks.
+    await page.getByRole('button', { name: 'Automatic Diff', exact: true }).click(); await page.getByRole('button', { name: 'Phóng to khung khác biệt' }).click(); await page.getByRole('button', { name: 'Ghi Change' }).click(); await page.getByRole('button', { name: 'Mở Nhật ký' }).click();
+    assert.equal(await page.locator(':popover-open').count(), 0); await goTab(page, 'diff'); assert.equal(await page.locator(':popover-open').count(), 0);
+
+    // A provider without a saved model: its name can be typed in Simple mode, and no other provider's model is taken over.
+    const anthropic = (enabled: boolean) => page.request.post(base + '/api/ai/state', { data: { providers: { anthropic: { enabled, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}`, defaultModel: '' } } } }); await anthropic(true);
+    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByLabel('AI trả lời').selectOption('anthropic'); await auto.getByLabel('Model trả lời').pressSequentially('abc'); assert.equal(await auto.getByLabel('Model trả lời').inputValue(), 'abc');
+    await auto.getByLabel('Model trả lời').fill(''); await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await page.waitForTimeout(200); assert.equal(await auto.getByLabel('Model trả lời').inputValue(), ''); await anthropic(false);
+
+    // A slow folder does not replace what was picked meanwhile.
+    await row('Global v8.9').dragTo(side('B')); await page.getByTestId('differences').waitFor(); assert.equal(await page.getByLabel('Cặp gần đây').locator('option').count(), 3);
+    await page.getByRole('button', { name: 'Đóng thư mục global' }).click(); await page.reload(); await page.locator('.files fieldset:enabled').waitFor(); await row('FTH v3.4').waitFor(); assert.equal(await row('Global v8.9').count(), 0);
+    await page.route('**/scan', async route => { await new Promise(r => setTimeout(r, 700)); await route.continue(); });
+    const forward = page.getByLabel('Cặp gần đây').locator('option', { hasText: /Global.*→.*FTH/ }); await page.getByLabel('Cặp gần đây').selectOption((await forward.getAttribute('value'))!);
+    await page.getByLabel('Văn bản dán B').fill('Pasted meanwhile.'); await row('Global v8.9').waitFor(); await page.waitForTimeout(400); assert.deepEqual([await a.inputValue(), await b.inputValue()], ['', '']); assert.equal(await page.getByLabel('Văn bản dán B').inputValue(), 'Pasted meanwhile.'); await page.unroute('**/scan');
+
     // A corrected limit is used by the preview at once and can be taken back.
     await goTab(page, 'set'); const limits = page.getByRole('region', { name: 'Giới hạn nền tảng' }), claude = limits.locator('li', { hasText: 'Claude · Project' }); assert.equal(await claude.getByRole('spinbutton').inputValue(), '32768'); assert.match(await claude.innerText(), /hãng không công bố/);
     await claude.getByRole('spinbutton').fill('5'); await claude.getByRole('spinbutton').blur(); await claude.getByText('số của bạn, app ghi 32.768').waitFor();
     await claude.getByRole('spinbutton').fill('-3'); await claude.getByRole('spinbutton').blur(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '5');
     await goTab(page, 'edit'); await page.getByRole('button', { name: /FTH v3\.4\.md markdown/ }).click(); await page.getByLabel('Nền tảng xem trước').selectOption('claude-project'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/5 ký tự, vượt giới hạn .*\(số của bạn\)/); await page.getByTestId('preview-overflow').waitFor();
     await goTab(page, 'set'); await claude.getByRole('button').click(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '32768'); await goTab(page, 'edit'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/32\.768 ký tự, còn/);
+    // The folder being written in is gone at the next start: the other folders stay listed.
+    await goTab(page, 'diff'); fs.renameSync(project, project + '-away'); fs.renameSync(mine, mine + '-away'); await page.reload(); await page.getByRole('alert').first().waitFor();
+    assert.equal(await page.getByRole('group', { name: /^(global|project)$/ }).count(), 2); fs.renameSync(mine + '-away', mine); await page.reload(); await row('Global v8.9').waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await new Promise<void>(r => server.close(() => r())); await new Promise<void>(r => provider.close(() => r())); }
 });

@@ -29,7 +29,7 @@ Return {"guarantees":[{"guarantee":string,"sourceQuote":string,"status":string,"
   meaning: `Texts a and b are two versions of a set of rules. differences lists the places where their wording differs: changed (reworded), lost (only in a), added (only in b), moved (same words, other place).
 For every listed difference say what happens to the meaning from a to b. Compare trigger, exceptions, priority and strength, not style.
 meaning is one of: same, weaker (a condition, exception, priority or strength is gone), stronger, different, lost (nothing in b demands it), new (nothing in a demands it), unclear.
-Before you answer lost or new, search the whole other text: another sentence may already demand the same. If one does, choose the meaning that fits and copy that sentence exactly into quote; otherwise quote is "". When texts is absent you see only the list, so answer unclear instead of lost or new unless the list itself settles it.
+Before you answer lost or new, search the whole other text: another sentence may already demand the same. If one does, choose the meaning that fits and copy that sentence exactly into quote; otherwise quote is "". When texts is absent you see only the list, so never answer lost or new; use unclear.
 A shared keyword does not prove the same meaning. Do not judge whether a change is good, and do not claim anything about observed behavior.
 explanation is one or two plain sentences. Answer every id exactly once.
 Return {"items":[{"id":string,"meaning":string,"explanation":string,"quote":string}]}.`,
@@ -126,12 +126,12 @@ function parityItem(g: any, source?: ResolvedOperation): ParityItem {
 }
 const allowed: Record<Difference['kind'], Meaning[]> = { changed: ['same', 'weaker', 'stronger', 'different'], moved: ['same', 'weaker', 'stronger', 'different'],
   lost: ['lost', 'same', 'weaker', 'stronger', 'different'], added: ['new', 'same', 'weaker', 'stronger', 'different'] };
-/** One answer per difference that was asked about. A missing answer, or one that cannot apply to it, stays unclear. */
-function meaningItems(items: any[], source?: ResolvedOperation): MeaningItem[] {
+/** One answer per difference that was asked about. A missing answer, or one that cannot apply to it, stays unclear. whole: both texts, also when they were too long to send. */
+function meaningItems(items: any[], source?: ResolvedOperation, whole = source?.texts): MeaningItem[] {
   return (source?.differences || []).map(d => {
-    const found = items.find(item => item.id === d.id), meaning: Meaning = allowed[d.kind].includes(found?.meaning) ? found.meaning : 'unclear', quote = typeof found?.quote === 'string' ? found.quote.trim() : '';
+    const found = items.find(item => item.id === d.id), unread = !source?.texts && ['lost', 'new'].includes(found?.meaning), meaning: Meaning = !unread && allowed[d.kind].includes(found?.meaning) ? found.meaning : 'unclear', quote = typeof found?.quote === 'string' ? found.quote.trim() : '';
     // A rule that is gone from its place but called kept needs the sentence that keeps it.
-    const other = d.kind === 'added' ? source?.texts?.a : source?.texts?.b, needed = ['lost', 'added'].includes(d.kind) && !['lost', 'new', 'unclear'].includes(meaning);
+    const other = d.kind === 'added' ? whole?.a : whole?.b, needed = ['lost', 'added'].includes(d.kind) && !['lost', 'new', 'unclear'].includes(meaning);
     return { id: d.id, meaning, explanation: typeof found?.explanation === 'string' ? found.explanation : '', quote, quoteVerified: quote ? contains(other, quote) : !needed };
   });
 }
@@ -149,7 +149,7 @@ function auditFinding(f: any, source?: ResolvedOperation): AuditFinding {
     regressionTest: optional('regressionTest'), uncertainty: f.uncertainty, quoteVerified: quoted(f.evidence) && (!secondQuote.trim() || quoted(secondQuote)) };
 }
 
-export function parseResult(operation: OperationRequest['operation'], text: string, source?: ResolvedOperation): OperationResult {
+export function parseResult(operation: OperationRequest['operation'], text: string, source?: ResolvedOperation, whole?: ResolvedOperation['texts']): OperationResult {
   if (text.length > 64000) invalid('Kết quả vượt giới hạn 64000 ký tự.');
   let value: any;
   try { value = JSON.parse(text.replace(/^```(?:json)?\s*\n?/, '').replace(/\n?```\s*$/, '')); }
@@ -161,7 +161,7 @@ export function parseResult(operation: OperationRequest['operation'], text: stri
     case 'audit': if (Array.isArray(value.findings) && value.findings.every((f: any) => f && ['finding','evidence','impact','uncertainty'].every(k => typeof f[k] === 'string'))) return { operation, findings: value.findings.map((f: any) => auditFinding(f, source)) }; break;
     case 'parity': if (Array.isArray(value.guarantees) && value.guarantees.every((g: any) => g && ['guarantee', 'sourceQuote', 'status'].every(k => typeof g[k] === 'string')) && (value.additions === undefined || strings(value.additions)))
       return { operation, guarantees: value.guarantees.map((g: any) => parityItem(g, source)), additions: value.additions || [] }; break;
-    case 'meaning': if (Array.isArray(value.items) && value.items.every((item: any) => item && typeof item === 'object')) return { operation, items: meaningItems(value.items, source) }; break;
+    case 'meaning': if (Array.isArray(value.items) && value.items.every((item: any) => item && typeof item === 'object')) return { operation, items: meaningItems(value.items, source, whole) }; break;
     case 'improve': if (typeof value.replacement === 'string' && typeof value.rationale === 'string' && strings(value.preservedConstraints)) return { operation, replacement: value.replacement, rationale: value.rationale, preservedConstraints: value.preservedConstraints }; break;
     case 'predict': if (['observedChanges','semanticEffects','predictedEffects','uncertainties'].every(k => strings(value[k]))) return { operation, observedChanges: value.observedChanges, semanticEffects: value.semanticEffects, predictedEffects: value.predictedEffects, uncertainties: value.uncertainties }; break;
   }
@@ -180,6 +180,7 @@ export async function runOperation(store: WorkspaceStore, request: OperationRequ
   if (response.truncated) return { ...resolved, operation: request.operation, execution: { ...execution, success: false, error: TRUNCATED_ERROR } };
   // Files may change during a provider call. Never return a newly applicable stale proposal.
   resolveOperation(store, request);
-  try { return { ...resolved, operation: request.operation, execution, result: parseResult(request.operation, response.text, resolved) }; }
+  const text = (source: TextSelection['source']) => normalize(store.comparisonSource(source).content), whole = request.operation === 'meaning' ? { a: text(request.diff!.left), b: text(request.diff!.right) } : undefined;
+  try { return { ...resolved, operation: request.operation, execution, result: parseResult(request.operation, response.text, resolved, whole) }; }
   catch (error) { return { ...resolved, operation: request.operation, execution: { ...execution, success: false, error: (error as Error).message } }; }
 }

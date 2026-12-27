@@ -271,7 +271,7 @@ body { overflow: hidden; }
   .pair .files { grid-area: 1 / 1; contain: size; padding: 10px 12px; gap: 8px; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; align-items: center; }
   .pair .files > :is(.line-up, fieldset, details[open]) { grid-column: 1 / -1; }
   .pair .files > details[open] { margin: 0; }
-  .pair .files:has(> details[open]) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+  .pair .files:has(> select):has(> details[open]) { grid-template-rows: auto auto auto minmax(0, 1fr); }
   .pair .files details[open] > button { width: 100%; }
   .pair .files > fieldset { align-self: stretch; overflow: auto; display: block; min-height: 0; }
   .pair .files :is(input:not([type=checkbox]), select, .icon) { min-height: 38px; }

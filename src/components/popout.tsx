@@ -6,7 +6,9 @@ import { useUi } from '../settings';
  * selections and answers stay. The browser closes it on a click outside or on Esc and then calls close.
  */
 export function usePopout<T extends HTMLElement>(open: boolean, close: () => void) {
-  const ref = useRef<T>(null), latest = useRef(close); latest.current = close;
+  const { tab } = useUi(), ref = useRef<T>(null), latest = useRef(close); latest.current = close;
+  // Leaving the tab hides the element without closing it, which would leave the page behind it dead.
+  useLayoutEffect(() => { latest.current(); }, [tab]);
   useLayoutEffect(() => {
     const element = ref.current; if (!open || !element) return;
     const before = (e: Event) => { if ((e as ToggleEvent).newState === 'closed') latest.current(); };

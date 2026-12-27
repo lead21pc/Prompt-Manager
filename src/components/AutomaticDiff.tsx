@@ -28,7 +28,7 @@ export default function AutomaticDiff({ result, diff, workspaceId, heads, action
   result: DocumentComparison; diff: Omit<NonNullable<OperationRequest['diff']>, 'factIds'>; workspaceId: string;
   heads: [React.ReactNode, React.ReactNode]; actions: React.ReactNode; asking: boolean;
 }) {
-  const { L, say, n, adv, lang } = useUi();
+  const { L, say, n, adv, lang, tab } = useUi();
   const [a, b] = useMemo(() => (['oldText', 'newText'] as const).map(side => result.rows.map(row => row[side]).filter(line => line !== undefined).join('\n')), [result]);
   const list = useMemo(() => differences(a, b), [a, b]);
   const [only, setOnly] = useState<DifferenceKind | ''>(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
@@ -38,12 +38,16 @@ export default function AutomaticDiff({ result, diff, workspaceId, heads, action
   const shown = only ? list.filter(d => d.kind === only) : list, open = shown.filter(d => !answers[d.id]), todo = open.length ? open : shown, calls = batches(todo).length;
   const usable = Object.entries(providers.providers).filter(([, p]) => isUsable(p));
   useEffect(() => {
-    if (!asking) return;
+    // Also when coming back from Settings, where a provider may just have been connected.
+    if (!asking || tab !== 'diff') return;
+    let cancelled = false;
     request<AIIntegrationState>('/api/ai/state').then(state => {
-      setProviders(state); const first = Object.entries(state.providers).find(([, p]) => isUsable(p));
-      if (first) { setProvider(previous => previous || first[0]); setModel(previous => previous || first[1].defaultModel); }
-    }, e => setError(toMessage(e)));
-  }, [asking]);
+      if (cancelled) return;
+      setProviders(state); const current = state.providers[provider], first = Object.entries(state.providers).find(([, p]) => isUsable(p));
+      if (current && isUsable(current)) setModel(previous => previous || current.defaultModel); else { setProvider(first?.[0] || ''); setModel(first?.[1].defaultModel || ''); }
+    }, e => { if (!cancelled) setError(toMessage(e)); });
+    return () => { cancelled = true; };
+  }, [asking, tab]);
   useEffect(() => () => { generation.current++; }, []);
   function pick(id: string) { stop(); setAnswers({}); setProvider(id); setModel(providers.providers[id]?.defaultModel || ''); }
   function stop() { generation.current++; setBusy(false); }
@@ -74,7 +78,7 @@ export default function AutomaticDiff({ result, diff, workspaceId, heads, action
       {!usable.length ? <><p>{L('Chưa kết nối AI nào. Sao chép câu hỏi để dán vào bất kỳ chat nào, hoặc kết nối trong Cài đặt.', 'No AI is connected. Copy the question into any chat, or connect one in Settings.')}</p>
         <button onClick={() => setSettings({ tab: 'set' })}>{L('Mở Cài đặt', 'Open Settings')}</button></> : <>
         <select aria-label={L('AI trả lời', 'AI to ask')} value={provider} onChange={e => pick(e.target.value)}>{usable.map(([id, p]) => <option key={id} value={id}>{p.name || id}</option>)}</select>
-        {(adv || !model) && <input aria-label={L('Model trả lời', 'Model to ask')} placeholder="Model" value={model} onChange={e => { stop(); setAnswers({}); setModel(e.target.value); }} />}
+        {(adv || !providers.providers[provider]?.defaultModel) && <input aria-label={L('Model trả lời', 'Model to ask')} placeholder="Model" value={model} onChange={e => { stop(); setAnswers({}); setModel(e.target.value); }} />}
         {busy ? <button onClick={stop}>{L('Dừng', 'Stop')}</button> : <button className="go" disabled={!provider || !model || !shown.length} onClick={() => void ask()}>{L(`Hỏi về ${n(todo.length)} chỗ`, `Ask about ${n(todo.length)}`)}</button>}
         <p>{busy ? L('Đang hỏi…', 'Asking…') : L(`Gửi các chỗ đang hiện kèm hai bản tới AI đã chọn, ${n(calls)} lần gọi.`, `Sends what is listed, with both versions, to the chosen AI in ${n(calls)} ${calls === 1 ? 'call' : 'calls'}.`)}</p></>}
       <button disabled={!shown.length} onClick={() => void copyText(questionText(shown, a, b, lang)).then(() => setNote(['Đã sao chép câu hỏi.', 'Question copied.']), e => setNote(toMessage(e)))}>{L('Sao chép câu hỏi', 'Copy the question')}</button>

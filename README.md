@@ -6,7 +6,7 @@
 
 Prompt Manager is a desktop app for writing, checking, comparing and versioning custom instructions, prompts and `AGENTS.md` files. It works on the text files you already have, on your own computer. AI is optional.
 
-![Two rule files from two folders compared. The list shows what changed, was lost, was added and moved, with an answer about the meaning under each.](docs/images/automatic-diff.webp)
+![Two rule files from two folders compared. Buttons count what changed, was lost, added and moved; an answer about the meaning stands under each difference.](docs/images/automatic-diff.webp)
 
 *Sample files and sample answers.*
 
@@ -71,8 +71,8 @@ There is no `.exe`: the `.bat` file runs the source you have, so you can read it
 
 ## Usage
 
-1. On **Home**, choose an area, then add a folder or create a file.
-2. In **Write**, edit the file and save it. Nothing is written to your file until you save.
+1. The app starts in Vietnamese; press **EN** at the bottom left for English. On **Home**, add a folder, then choose an area. This opens **Write**, where you open or create a file.
+2. Edit the file and press **Save file**. Nothing is written to your file until you save.
 3. In **Compare**, choose two files. Press **Automatic Diff** to see only the differences.
 4. Press **Record change** when a difference is worth documenting, then describe it in **Changelog**.
 5. In **Versions**, name the text you put to use and mark it as in use.
@@ -91,6 +91,7 @@ Know this before you connect one:
 
 - The text you ask about is sent to the provider you chose. **Ask Agents** sends the listed differences and, when they fit, both whole texts.
 - API keys are stored **unencrypted** in `db.json` in the data folder. Do not share that file.
+- The data folder also holds full copies of the files in the folders you add. Treat it as private.
 - Automated tests use a simulated provider. The quality of real AI answers has not been measured.
 
 ## Limitations
@@ -119,7 +120,7 @@ The app uses React, TypeScript, Express, SQLite and Electron. See the [developme
 
 Bug reports, ideas and pull requests are welcome.
 
-- **Bugs:** open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with the version, your Windows and Node.js versions, the steps, and what you expected. Remove API keys and private text first.
+- **Bugs:** open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with the version from `package.json`, your Windows and Node.js versions, the steps, and what you expected. Remove API keys and private text first.
 - **Larger changes:** open an issue before you write the code.
 - **Pull requests:** keep each one to a single topic and run the [checks](docs/DEVELOPMENT.md#verification). Write commits as `type: summary` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`), followed by a short paragraph on what changed.
 

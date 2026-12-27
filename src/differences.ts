@@ -21,26 +21,40 @@ export function similarity(a: string[], b: string[]) {
 }
 
 type Unit = { text: string; key: string; line: number; section?: string };
+/** Text without emphasis marks. A mark inside code, a path, a pattern or a name is content: src/* is not src/**. */
+const EMPHASIS = /(?<![\p{L}\p{N}*_/\\.])(\*{1,3}|_{1,3})([\p{L}\p{N}("'“‘[{](?:.*?[^\s*_/\\])?)\1(?![\p{L}\p{N}*_/\\]|\.\p{L})/gu;
+const plain = (text: string) => text.split(/(`[^`]+`)/).map((part, i) => i % 2 ? part.slice(1, -1) : part.replace(EMPHASIS, '$2').replace(EMPHASIS, '$2')).join('')
+  // Bold around several sentences leaves its opening mark on the first and its closing mark on the last.
+  .replace(/^\*{2,3}(?=[\p{L}\p{N}])/u, '').replace(/(?<=[\p{L}.;:!?])\*{2,3}$/u, '');
 const STARTS = /^\s*(?:[-*+>#|]|\d+[.)]\s|```|~~~)/;
 /** Sentences and list items. Bullets, numbering, emphasis, spacing and hard-wrapped lines do not make two of them differ. */
 function units(text: string): Unit[] {
-  const blocks: { text: string; line: number; section?: string }[] = [];
-  let section: string | undefined, open = false, last = '';
+  // from: where each source line begins inside a block that was broken by an editor.
+  const blocks: { text: string; from: [number, number][]; section?: string }[] = [];
+  let section: string | undefined, open = false, last = '', fence = '';
   text.replace(/\r\n/g, '\n').split('\n').forEach((raw, i) => {
     if (!raw.trim()) { open = false; return; }
+    const mark = /^\s*(```|~~~)/.exec(raw)?.[1] || '';
+    if (fence || mark) { fence = fence ? mark === fence ? '' : fence : mark; blocks.push({ text: raw, from: [[0, i + 1]], section }); open = false; return; }
     const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
-    if (heading) { section = heading[1].replace(/[*_`]/g, '').trim(); blocks.push({ text: raw, line: i + 1, section }); open = false; return; }
+    if (heading) { section = plain(heading[1]).trim(); blocks.push({ text: raw, from: [[0, i + 1]], section }); open = false; return; }
     // A long line followed by one that starts in lower case is one sentence broken by an editor.
-    if (open && last.length >= 60 && !/[.;:!?]$/.test(last) && !STARTS.test(raw) && /^\s*\p{Ll}/u.test(raw)) blocks.at(-1)!.text += ` ${raw.trim()}`;
-    else blocks.push({ text: raw, line: i + 1, section });
+    if (open && last.length >= 60 && !/[.;:!?]$/.test(last) && !STARTS.test(raw) && /^\s*\p{Ll}/u.test(raw)) { const block = blocks.at(-1)!; block.from.push([block.text.length + 1, i + 1]); block.text += ` ${raw.trim()}`; }
+    else blocks.push({ text: raw, from: [[0, i + 1]], section });
     open = true; last = raw.trimEnd();
   });
-  return blocks.flatMap(block => block.text.replace(/^\s*(?:[-*+>#]+|\d+[.)])\s+/, '').split(/(?<=[.;!?])\s+/).map(part => {
-    const shown = part.trim();
-    return { text: shown, key: shown.normalize('NFC').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim(), line: block.line, section: block.section };
-  })).filter(unit => /[\p{L}\p{N}]/u.test(unit.key));
+  return blocks.flatMap(block => {
+    let at = /^\s*(?:[-*+>#]+|\d+[.)])\s+/.exec(block.text)?.[0].length || 0;
+    // The number of a heading or an item ("2. Tone") stays with its text.
+    return block.text.slice(at).split(/(?<=[.;!?])(?<!^\W*\d+\.)(\s+)/).map(part => {
+      const start = at + part.length - part.trimStart().length, line = block.from.filter(([offset]) => offset <= start).at(-1)![1], shown = part.trim(); at += part.length;
+      return { text: shown, key: plain(shown.normalize('NFC')).replace(/^\d+[.)]\s+/, '').replace(/\s+/g, ' ').trim(), line, section: block.section };
+    });
+  }).filter(unit => /[\p{L}\p{N}]/u.test(unit.key));
 }
 
+/** How many sentences one sentence is compared with at most per word, so long texts stay fast. */
+const NEAR = 150;
 /** Everything that differs between two texts, in reading order. It compares wording only: two sentences with one meaning still count as different. */
 export function differences(oldText: string, newText: string): Difference[] {
   const old = units(oldText), next = units(newText), partner: (number | undefined)[] = [], gone: number[] = [], fresh: number[] = [];
@@ -58,8 +72,11 @@ export function differences(oldText: string, newText: string): Difference[] {
   for (const b of fresh) if (!usedNew.has(b)) { const list = tokens(next[b].key); words.set(b, list); for (const word of new Set(list)) posting.set(word, [...(posting.get(word) || []), b]); }
   const scored: [number, number, number][] = [];
   for (const a of gone) if (!usedOld.has(a)) {
-    const list = tokens(old[a].key), near = new Set([...new Set(list)].flatMap(word => { const found = posting.get(word) || []; return found.length > 150 ? [] : found; }));
-    for (const b of near) { const score = similarity(list, words.get(b)!); if (score >= .5) scored.push([score, a, b]); }
+    const list = tokens(old[a].key), found = [...new Set(list)].map(word => posting.get(word) || []).filter(places => places.length);
+    const score = (places: number[]) => { for (const b of new Set(places)) { const value = similarity(list, words.get(b)!); if (value >= .5) scored.push([value, a, b]); } }, before = scored.length;
+    score(found.filter(places => places.length <= NEAR).flat());
+    // Only words found nearly everywhere: look at the nearest sentences that share the rarest of them.
+    if (scored.length === before && found.length) { const places = found.reduce((x, y) => y.length < x.length ? y : x), next = places.findIndex(b => b >= a), middle = next < 0 ? places.length : next; score(places.slice(Math.max(0, middle - NEAR / 2), middle + NEAR / 2)); }
   }
   scored.sort((x, y) => y[0] - x[0] || Math.abs(x[1] - x[2]) - Math.abs(y[1] - y[2]));
   for (const [, a, b] of scored) if (!usedOld.has(a) && !usedNew.has(b)) { pair('changed', a, b); partner[a] = b; }

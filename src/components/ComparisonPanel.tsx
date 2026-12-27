@@ -53,6 +53,7 @@ function Splitter() {
   }
   const at = (e: React.PointerEvent) => drag.current!.height + (e.clientY - drag.current!.y) / drag.current!.zoom;
   return <div ref={bar} className="splitter" role="separator" tabIndex={0} aria-orientation="horizontal" aria-valuemin={150} aria-valuenow={split || undefined} title={L('Kéo để đổi chiều cao, bấm đúp để về mặc định', 'Drag to change the height, double-click to reset')} aria-label={L('Chiều cao khung chọn file', 'Height of the file picker')}
+    onFocus={e => { e.currentTarget.setAttribute('aria-valuenow', String(top().offsetHeight)); e.currentTarget.setAttribute('aria-valuemax', String(Math.max(150, (e.currentTarget.closest('.pair') as HTMLElement).clientHeight - 260))); }}
     onPointerDown={e => { const box = top(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, height: box.offsetHeight, zoom: box.getBoundingClientRect().height / box.offsetHeight }; }}
     onPointerMove={e => { if (drag.current) size(at(e), false); }} onPointerUp={e => { if (drag.current) { const height = at(e), moved = e.clientY !== drag.current.y; drag.current = null; if (moved) size(height, true); } }}
     onPointerCancel={() => { drag.current = null; }} onDoubleClick={() => setSettings({ split: DEFAULTS.split })}
@@ -74,12 +75,12 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
   const [stale, setStale] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [auto, setAuto] = useState(false), [asking, setAsking] = useState(false), [over, setOver] = useState<SideName | ''>(''), [pairs, setPairs] = useState(recentPairs);
-  const generation = useRef(0);
+  const generation = useRef(0), opening = useRef(0);
   const file = (side: SideName) => documents.find(d => d.id === selection[side].documentId);
   // Only a change to one of the two files matters here; opening another folder must not disturb a comparison.
   const state = SIDES.map(side => { const doc = file(side); return doc ? `${doc.currentHash} ${doc.missing} ${doc.relativePath}` : ''; }).join('|');
   useEffect(() => {
-    onFact(undefined); generation.current++; setResult(null); setError(''); setStale(false); setComparing(false); setRecorded('');
+    onFact(undefined); generation.current++; opening.current++; setResult(null); setError(''); setStale(false); setComparing(false); setRecorded('');
   }, [selection.left, selection.right]);
   useEffect(() => {
     generation.current++; setComparing(false);
@@ -123,13 +124,16 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
     finally { if (token === generation.current) setComparing(false); }
   }
   async function openPair(pair: RecentPair) {
-    setError('');
+    const token = ++opening.current; setError('');
     try {
-      const known = await load([...new Set([pair.left.workspaceId, pair.right.workspaceId])]), lost = [pair.left, pair.right].find(s => !known.some(d => d.id === s.documentId));
+      const known = await load([...new Set([pair.left.workspaceId, pair.right.workspaceId])]);
+      // A folder can take a while; a choice made meanwhile wins.
+      if (token !== opening.current) return;
+      const lost = [pair.left, pair.right].find(s => !known.some(d => d.id === s.documentId));
       if (lost) { setError([`Không còn thấy ${lost.path}.`, `${lost.path} is no longer there.`]); return; }
       setSelection(previous => complete({ ...previous, candidates: [...new Set([pair.left.documentId, pair.right.documentId])],
         left: { ...previous.left, documentId: pair.left.documentId, revisionId: pair.left.revisionId }, right: { ...previous.right, documentId: pair.right.documentId, revisionId: pair.right.revisionId } }));
-    } catch (e) { setError(toMessage(e)); }
+    } catch (e) { if (token === opening.current) setError(toMessage(e)); }
   }
   const filled = (side: ComparisonSide) => !!side.documentId || !!side.text.trim(), ready = filled(selection.left) && filled(selection.right);
   const pasted = !!result && [result.left, result.right].some(s => s.kind === 'text');

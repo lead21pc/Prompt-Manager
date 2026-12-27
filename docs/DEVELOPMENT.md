@@ -14,7 +14,7 @@ npm ci
 
 Electron downloads its runtime the first time it is used. Do not use the archived package files for the current application.
 
-The current offline workflow needs no environment file. The existing `.env.example` contains older AI Studio deployment notes; it is not required setup for the document workspace. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
+The current offline workflow needs no environment file. The existing `.env.example` contains older deployment notes; it is not required setup for the document workspace. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
 
 ## Run modes
 
@@ -85,7 +85,7 @@ npm run test:desktop
 
 UI and desktop suites use temporary app data. Provider-backed tests use loopback HTTP fixtures rather than live provider keys or billed model calls. Some dependency failures and native dialog return values are simulated; these checks do not establish end-to-end native picker completion or live model quality.
 
-M3 tests cover migration/reopen, immutable CURRENT evidence, multiple documents, acceptance/rejection, explicit reopening, date proposals, provider errors, stale responses, and evidence loss. Its Electron test closes and restarts the app. Passing these tests does not establish behavior for every real document or provider.
+The changelog tests cover migration/reopen, immutable CURRENT evidence, multiple documents, acceptance/rejection, explicit reopening, date proposals, provider errors, stale responses, and evidence loss. The Electron test closes and restarts the app. Passing these tests does not establish behavior for every real document or provider.
 
 For a manual native-picker check, start the desktop app with a temporary data directory, open its workspace picker, select a fixture folder in the actual Windows dialog, edit and save a file, then close and reopen the app. Confirm the disk contents, revision history, and expected app-data location. Automated dialog fixtures do not replace this check.
 
@@ -130,7 +130,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `backend/versions.ts` | Named versions, their lines, and the core comparison. |
 | `backend/old-prompts.ts` | Writes prompts of version 0.1 out as files. |
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
-| `backend/llm-operation.ts` | Selection validation, context assembly, and structured M2 results. |
+| `backend/llm-operation.ts` | Selection validation, context assembly, and structured results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
 | `backend/execution.ts` | Shared provider calls for workspace operations and trial runs. |
 | `backend/workspace-api.ts` | Local document-workspace HTTP endpoints. |
@@ -141,7 +141,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 
 Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, Changes, and changelog Entries. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
-SQLite schema version is 4. Upgrades add tables and columns in one transaction and never rewrite revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
+SQLite schema version is 4. Each upgrade step adds tables and columns in its own transaction and never rewrites revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
 
 The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions are implemented for the desktop origin. Host/Origin checks apply to both desktop and browser modes; browser mode accepts only loopback hostnames. These controls do not turn the application into an internet-facing or multi-user service.
 
@@ -149,10 +149,10 @@ The desktop renderer has Node integration disabled, context isolation enabled, a
 
 | Setting | Applies to | Purpose |
 | --- | --- | --- |
-| `PROMPT_MANAGER_DB_PATH` | Browser/source backend | Override the provider settings JSON location. |
-| `PROMPT_MANAGER_WORKSPACE_DATA` | Browser/source backend | Override the workspace SQLite/snapshot directory. |
+| `PROMPT_MANAGER_DB_PATH` | Browser run | Override the provider settings JSON location. |
+| `PROMPT_MANAGER_WORKSPACE_DATA` | Browser run | Override the workspace SQLite/snapshot directory. |
 | `PROMPT_MANAGER_USER_DATA` | Electron | Select a separate desktop user-data directory. Use an absolute path. |
-| `GEMINI_API_KEY` | Provider transport | Optional Gemini key fallback if the saved provider configuration has no key. |
+| `GEMINI_API_KEY` | Provider transport | Optional Gemini key fallback if the saved provider configuration has no key. It is saved unencrypted if it is set when `db.json` is first created. |
 
 Desktop derives the first two paths from its selected user-data directory. For isolated manual desktop checks, set `PROMPT_MANAGER_USER_DATA` to an absolute temporary directory before launching, then remove the shell override afterwards. Preserve the original directory when investigating storage failures.
 
