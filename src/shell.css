@@ -50,6 +50,14 @@ body { overflow: hidden; }
   #rail button[aria-current=page] { background: var(--press); font-weight: 700; box-shadow: 0 2px 10px #0000001f; }
   #area { justify-self: start; margin-left: 14px; padding: 2px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; background: var(--mark); color: #15161a; }
   #switches { margin-top: auto; padding-top: 20px; display: grid; gap: 8px; }
+  #update { margin-top: auto; justify-content: center; min-height: 40px; background: var(--mark, #ffd43b); color: #1b1b1b; font-weight: 700; }
+  #update + #switches { margin-top: 0; }
+  .updates .incoming { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 4px; font: max(13px, .85em)/1.5 var(--mono); }
+  .updates .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .check-sets { display: grid; gap: 8px; margin-bottom: 12px; }
+  .check-sets select { max-width: 100%; }
+  .questions .scan { display: block; margin-top: 4px; font-weight: 600; }
+  .questions .scan[data-missing] { color: var(--del); }
   #switches div { display: grid; grid-template-columns: 1fr 1fr; background: var(--well); border-radius: 12px; padding: 4px; }
   #switches button { justify-content: center; min-height: 40px; padding: 0 6px; font-size: 14px; }
   #switches button[aria-pressed=true] { background: var(--mark); color: #15161a; font-weight: 700; }

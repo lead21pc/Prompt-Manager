@@ -51,7 +51,7 @@ function OldPrompts() {
     {note && <p role="status" className="note">{say(note)}</p>}{error && <p role="alert" className="note bad">{say(error)}</p>}</section>;
 }
 
-export default function SettingsPanel() {
+export default function SettingsPanel({ updates }: { updates?: React.ReactNode }) {
   const { L, say, brand, del, add, strength, fontSize, hide, lang } = useUi();
   const sample = React.useMemo<DocumentDiff>(() => {
     const [before, after] = lang === 'en' ? [['Always open with a ', 'summary.'], ['Open with the ', 'conclusion.']] : [['Luôn mở đầu bằng ', 'tóm tắt.'], ['Mở đầu bằng ', 'kết luận.']];
@@ -89,6 +89,7 @@ export default function SettingsPanel() {
     </div>
     <PlatformLimits />
     <PromptAIIntegration />
+    {updates}
     <OldPrompts />
   </div>;
 }

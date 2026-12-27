@@ -4,6 +4,7 @@ import path from "node:path";
 import { createJsonStore } from "./backend/persistence";
 import { publicAIState, runText } from "./backend/execution";
 import { workspaceApi } from "./backend/workspace-api";
+import { applyUpdate, checkUpdates } from "./backend/updates";
 import type { AIIntegrationState, AIProviderConfig, OldPrompt } from "./src/types";
 import { familyOf, instant, routeOf } from "./src/agents";
 
@@ -114,6 +115,14 @@ function readDb(): AppData {
   return db;
 }
 
+/** The folder this app runs from, for update checks. Unset, there is nothing to update. */
+let updateSource: string | undefined, updating = false;
+app.get("/api/update", asyncRoute(async (req, res) => { res.json(await checkUpdates(updateSource, req.query.fetch === "1")); }));
+app.post("/api/update", asyncRoute(async (_req, res) => {
+  if (updating) { res.status(409).json({ error: "Đang cập nhật; hãy đợi." }); return; }
+  updating = true;
+  try { res.json(await applyUpdate(updateSource)); } finally { updating = false; }
+}));
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", hasApiKey: Object.values(publicAIState(readDb().aiState!).providers).some(p => p.enabled && p.hasApiKey) });
 });
@@ -174,7 +183,9 @@ const apiError: ErrorRequestHandler = (error, req, res, next) => {
 app.use("/api", apiError);
 
 // Vite dev server mounting or build asset hosting
-export async function startServer(options: { port?: number; distPath?: string } = {}) {
+/** source: the folder of this app, which update checks look at. Left out, the app does not offer updates. */
+export async function startServer(options: { port?: number; distPath?: string; source?: string } = {}) {
+  updateSource = options.source;
   let vite: import('vite').ViteDevServer | undefined;
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import('vite');
@@ -201,5 +212,5 @@ export async function startServer(options: { port?: number; distPath?: string } 
 }
 
 if (process.env.PROMPT_MANAGER_NO_LISTEN !== "1") {
-  startServer().catch(() => { console.error("Server startup failed."); process.exitCode = 1; });
+  startServer({ source: process.cwd() }).catch(() => { console.error("Server startup failed."); process.exitCode = 1; });
 }

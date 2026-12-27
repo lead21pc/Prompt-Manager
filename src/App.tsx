@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import DocumentWorkspace from './components/DocumentWorkspace';
 import Library from './components/Library';
 import SettingsPanel from './components/SettingsPanel';
+import { hasUpdate, UpdatePanel, useUpdates } from './components/Updates';
 import { AREAS, TABS, setSettings, useUi } from './settings';
 import type { Pair, Tab } from './settings';
 
@@ -28,7 +29,7 @@ const ICONS: Record<Tab, React.ReactNode> = {
 
 export default function App() {
   const { lang, tab, area, adv, hide, L, say } = useUi();
-  const main = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement>(null), [update, setUpdate] = useUpdates();
   useEffect(() => { main.current?.scrollTo(0, 0); }, [tab]);
   return (
     /* The workspace stays mounted behind every tab, area and language, so an open draft is never dropped. */
@@ -40,6 +41,7 @@ export default function App() {
             <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>{say(NAMES[t])}</button>
             {t === 'home' && <p id="area">{say(AREAS[area].name)}</p>}</React.Fragment>)}
         </nav>
+        {hasUpdate(update) && <button id="update" onClick={() => setSettings({ tab: 'set' })}>{L('Có bản mới', 'A new version')}</button>}
         <div id="switches">
           <div role="group" aria-label="Ngôn ngữ / Language">
             <button lang="vi" aria-label="Tiếng Việt" aria-pressed={lang === 'vi'} onClick={() => setSettings({ lang: 'vi' })}>VI</button>
@@ -55,7 +57,7 @@ export default function App() {
         <header><h1>{say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p></header>
         <DocumentWorkspace tab={tab} />
         {tab === 'lib' && <Library />}
-        <div hidden={tab !== 'set'}><SettingsPanel /></div>
+        <div hidden={tab !== 'set'}><SettingsPanel updates={<UpdatePanel state={update} setState={setUpdate} />} /></div>
       </main>
     </div>
   );

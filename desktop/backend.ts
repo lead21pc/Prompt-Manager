@@ -14,7 +14,7 @@ process.parentPort.on('message', event => { if (event.data === 'shutdown') stop(
 process.on('SIGTERM', stop);
 async function start() {
   const { startServer } = await import('../server');
-  server = await startServer({ port: Number(process.env.PROMPT_MANAGER_PORT), distPath: process.env.PROMPT_MANAGER_ASSETS });
+  server = await startServer({ port: Number(process.env.PROMPT_MANAGER_PORT), distPath: process.env.PROMPT_MANAGER_ASSETS, source: process.env.PROMPT_MANAGER_ASSETS && (await import('node:path')).dirname(process.env.PROMPT_MANAGER_ASSETS) });
   const address = server.address() as import('node:net').AddressInfo;
   process.parentPort.postMessage({ type: 'ready', port: address.port });
 }
