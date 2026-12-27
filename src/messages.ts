@@ -118,6 +118,8 @@ const TABLE: [vi: string, en: string][] = [
   ['Yêu cầu tới provider {} thất bại hoặc quá thời gian.', 'Provider {} request failed or timed out.'],
   ['Không thấy công cụ {} trên máy này.', 'Command-line tool {} was not found on this computer.'],
   ['Tên model cho {} có ký tự không được phép.', 'Model name for {} contains characters that are not allowed.'],
+  ['Mức reasoning {} không được phép.', 'Reasoning level {} is not allowed.'],
+  ['Mức reasoning không hợp lệ.', 'The reasoning level is not valid.'],
   ['Đã dừng công cụ {} vì chạy quá lâu hoặc trả về quá nhiều.', 'Command-line tool {} was stopped because it took too long or wrote too much.'],
   ['Công cụ {} không trả về kết quả dùng được. Hãy chạy nó một lần trong terminal để xem đã cập nhật và đăng nhập chưa.', 'Command-line tool {} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.'],
   ['Văn bản dán vào đang trống.', 'The pasted text is empty.'],

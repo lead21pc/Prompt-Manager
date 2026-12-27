@@ -36,7 +36,7 @@ export async function callProvider(
   const settings = state?.providers[provider];
   const fail = (error: string): ProviderResult => ({ text: "", success: false, error });
   if (settings?.enabled === false) return fail(`Provider ${provider} is disabled.`);
-  if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content, undefined, config.effort);
+  if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", content, undefined, config.effort, version.systemInstruction);
   const key = settings?.apiKey || (provider === "gemini" ? process.env.GEMINI_API_KEY : "");
   if (!["lmstudio", "ollama"].includes(provider) && (!key || key === "not-needed")) {
     return fail(`API key for ${provider} is not configured.`);

@@ -21,24 +21,28 @@ test('command-line tools: prompt through stdin, fixed safe arguments, empty fold
     assert.equal(findCli('claude-cli'), undefined); assert.equal(publicAIState(provider('claude-cli')).providers['claude-cli'].installed, false);
     assert.match((await callCli('claude-cli', 'default', 'x')).error!, /claude was not found/);
     process.env.PATH = `${bin}${path.delimiter}${before}`;
-    fakeCli(bin, 'claude', `console.log(JSON.stringify({ result: JSON.stringify({ args, input, files }), is_error: false, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { 'some-model': {} } }));`);
+    fakeCli(bin, 'claude', `console.log(JSON.stringify({ result: JSON.stringify({ args, input, files, system: files.includes('system.md') ? fs.readFileSync('system.md', 'utf8') : undefined, memory: [process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY] }), is_error: false, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { 'some-model': {} } }));`);
     // Codex writes one event a line; the answer is the last agent message, and every turn reports its usage.
     fakeCli(bin, 'codex', `console.error('progress'); for (const event of [{ type: 'thread.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'draft' } }, { type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 4, reasoning_output_tokens: 1 } },
-      { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ args, input, files }) } }, { type: 'turn.completed', usage: { input_tokens: 2, output_tokens: 1 } }]) console.log(JSON.stringify(event)); console.log('not an event');`);
+      { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ args, input, files, system: files.includes('system.md') ? fs.readFileSync('system.md', 'utf8') : undefined }) } }, { type: 'turn.completed', usage: { input_tokens: 2, output_tokens: 1 } }]) console.log(JSON.stringify(event)); console.log('not an event');`);
     fakeCli(bin, 'gemini', `console.log('notice'); console.log(JSON.stringify({ response: JSON.stringify({ args, input, files }) }));`);
     const text = 'Việt "quoted" & %PATH% $(x)\n'.repeat(3000);
     const expected: Record<string, string[]> = {
-      'claude-cli': ['-p', '--safe-mode', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', 'm-1'],
-      'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--model', 'm-1', '-'],
+      'claude-cli': ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--model', 'm-1', '--system-prompt-file', 'system.md'],
+      'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--ignore-user-config', '--model', 'm-1', '-c', 'model_instructions_file=system.md', '-'],
       'gemini-cli': ['--output-format', 'json', '--model', 'm-1'] };
     for (const [id, args] of Object.entries(expected)) {
       const result = await callProvider({ modelConfig: { provider: id, modelName: 'm-1', temperature: 0 }, systemInstruction: 'POLICY' }, text, provider(id));
-      assert.equal(result.success, true, id); assert.deepEqual(JSON.parse(result.text), { args, input: `POLICY\n\n${text}`, files: [] });
+      // Claude and Codex get the app's instructions in place of their own, from a file in their empty folder; Claude also gets none of the person's CLAUDE.md files.
+      assert.equal(result.success, true, id); assert.deepEqual(JSON.parse(result.text), id === 'claude-cli' ? { args, input: text, files: ['system.md'], system: 'POLICY', memory: ['1', '1'] }
+        : id === 'codex-cli' ? { args, input: text, files: ['system.md'], system: 'POLICY' } : { args, input: `POLICY\n\n${text}`, files: [] });
       if (id === 'claude-cli') { assert.equal(result.tokensUsed, 12); assert.deepEqual(result.usage, { input: 5, output: 7 }); assert.equal(result.actualModel, 'some-model'); }
       if (id === 'codex-cli') { assert.equal(result.tokensUsed, 10); assert.deepEqual(result.usage, { input: 5, output: 5, reasoning: 1 }); }
       // The reasoning level reaches each tool in its own form, and nothing else typed reaches the command line.
       const effort = { 'claude-cli': ['--effort', 'low'], 'codex-cli': ['-c', 'model_reasoning_effort=low'], 'gemini-cli': [] }[id]!;
-      assert.deepEqual(JSON.parse((await callCli(id, 'm-1', 'x', undefined, 'low')).text).args, [...args.filter(a => a !== '-'), ...effort, ...(args.includes('-') ? ['-'] : [])]);
+      const system = { 'claude-cli': ['--system-prompt-file', 'system.md'], 'codex-cli': ['-c', 'model_instructions_file=system.md'], 'gemini-cli': [] }[id]!;
+      const plain = args.slice(0, args.length - system.length - (args.includes('-') ? 1 : 0));
+      assert.deepEqual(JSON.parse((await callCli(id, 'm-1', 'x', undefined, 'low')).text).args, [...plain, ...effort, ...(args.includes('-') ? ['-'] : [])]);
       for (const bad of ['low high', 'ultra', '"x"', 'low&calc']) assert.match((await callCli(id, 'm-1', 'x', undefined, bad)).error!, /not allowed/);
       assert.equal(JSON.parse((await callCli(id, 'default', 'x')).text).args.includes('--model'), false);
       for (const bad of ['a & calc', '--help', 'x"y', '%PATH%', 'a|b', 'a\nb']) assert.match((await callCli(id, bad, 'x')).error!, /not allowed/);
@@ -69,7 +73,7 @@ test('pasted text: compared and audited without a folder, stale hashes refused, 
     assert.equal(new ChangelogStore(store).changes(workspace.id).length, 0);
 
     process.env.PATH = `${bin}${path.delimiter}${before}`;
-    fakeCli(bin, 'claude', `const sent = JSON.parse(input.slice(input.indexOf('\\n\\n{') + 2)); console.log(JSON.stringify({ result: JSON.stringify({ findings: [{ finding: 'f', classification: 'ambiguity', evidence: sent.source.selections[0].selectedText.slice(0, 18), impact: 'i', uncertainty: 'u' }] }) }));`);
+    fakeCli(bin, 'claude', `const sent = JSON.parse(input.slice(input.indexOf('{'))); console.log(JSON.stringify({ result: JSON.stringify({ findings: [{ finding: 'f', classification: 'ambiguity', evidence: sent.source.selections[0].selectedText.slice(0, 18), impact: 'i', uncertainty: 'u' }] }) }));`);
     const selection = { documentId: '', source: right, contentHash: compared.right.contentHash, range: { start: 0, end: right.text.length }, selectedText: right.text };
     const request = { contractVersion: 'm2-v1' as const, workspaceId: '', operation: 'audit' as const, selections: [selection], provider: 'claude-cli', model: 'default' };
     const response = await runOperation(store, request, provider('claude-cli'));
