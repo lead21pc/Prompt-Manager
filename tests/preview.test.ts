@@ -12,7 +12,7 @@ test('Preview limits: exact boundary, each plan separately, advice is a warning 
   assert.deepEqual(levels('chatgpt', 'a'.repeat(1501)), ['error', 'ok']);
   assert.deepEqual(levels('chatgpt', 'a'.repeat(5001)), ['error', 'error']);
   assert.match(problems('chatgpt', 'a'.repeat(1501)), /1\.501\/1\.500 ký tự, vượt giới hạn 1\./);
-  assert.match(problems('gemini-gem', 'a'.repeat(4001)), /khuyến nghị.*chưa có nguồn chính thức/);
+  assert.match(problems('cursor', 'x\n'.repeat(501)), /khuyến nghị.*chưa có nguồn chính thức/);
   assert.deepEqual(levels('claude-code', 'x\n'.repeat(200)), ['ok']);
   assert.deepEqual(levels('claude-code', 'x\n'.repeat(201)), ['warn']);
   for (const [id, max] of [['chatgpt-project', 8000], ['claude-project', 32768]] as const) {

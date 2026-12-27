@@ -26,9 +26,8 @@ export const PLATFORMS: InstructionPlatform[] = [
   { id: 'claude-project', name: 'Claude · Project instructions', surface: 'field', target: 'Project › Set project instructions',
     limits: [{ label: 'Project', max: 32768, unit: 'chars', kind: 'hard', official: false, from: 'app' }],
     source: 'https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects' },
-  { id: 'gemini-gem', name: 'Gemini · Gem', surface: 'field', target: 'Gem editor › Instructions',
-    limits: [{ label: 'Gem', max: 4000, unit: 'chars', kind: 'advice', official: false }],
-    source: 'https://support.google.com/gemini/answer/15235603' },
+  // Gems left personal Google accounts on 2026-12-17. A Gemini Skill is a SKILL.md, written in the app or imported, with no stated limit.
+  { id: 'gemini-skill', name: 'Gemini · Skill', surface: 'field', target: 'Gemini › Skills › SKILL.md', limits: [] },
   { id: 'claude-code', name: 'Claude Code · CLAUDE.md', surface: 'file', target: 'CLAUDE.md',
     limits: [{ label: 'CLAUDE.md', max: 200, unit: 'lines', kind: 'advice', official: true }], source: 'https://code.claude.com/docs/en/memory' },
   { id: 'agent-skill', name: 'Agent Skill · SKILL.md', surface: 'file', target: '<tên-skill>/SKILL.md',
