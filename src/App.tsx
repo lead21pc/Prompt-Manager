@@ -4,10 +4,13 @@ import Library from './components/Library';
 import SettingsPanel from './components/SettingsPanel';
 import { hasUpdate, UpdatePanel, useUpdates } from './components/Updates';
 import { AREAS, TABS, setSettings, useUi } from './settings';
+import PluginFrame from './components/PluginFrame';
+import { setPluginContext, usePlugins } from './plugin-host';
+import { live, textOf } from './plugin-types';
 import type { Pair, Tab } from './settings';
 
 const NAMES: Record<Tab, Pair> = { home: ['Trang đầu', 'Home'], edit: ['Soạn', 'Write'], diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'],
-  ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'] };
+  ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'], plug: ['Plugin', 'Plugin'] };
 const LEDES: Record<Tab, Pair> = {
   home: ['Chọn khu bạn muốn làm. Các công cụ bên trái dùng chung cho cả ba khu', 'Choose what you are working on. The tools on the left are the same for all three'],
   edit: ['Viết ở một bên, xem kết quả gửi đi ở bên kia', 'Write on one side, see what will be sent on the other'],
@@ -17,6 +20,7 @@ const LEDES: Record<Tab, Pair> = {
   ver: ['Bản nào đang dùng, sinh ra từ bản nào, core đã lệch chưa', 'Which version is in use, where it came from, and whether its core has moved on'],
   lib: ['Changelog, rationale, audit là gì và viết thế nào', 'What changelogs, rationales and audits are, and how to write them'],
   set: ['Đổi là thấy ngay, được nhớ trên máy này', 'Applied at once and remembered on this computer'],
+  plug: ['Chạy trong khung cách ly, chỉ với những quyền bạn đã cho', 'Runs in an isolated frame, with only the permissions you gave'],
 };
 const ICONS: Record<Tab, React.ReactNode> = {
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
@@ -25,10 +29,13 @@ const ICONS: Record<Tab, React.ReactNode> = {
   ver: <><circle cx="6" cy="5" r="2.3" /><circle cx="6" cy="19" r="2.3" /><circle cx="18" cy="11" r="2.3" /><path d="M6 7.5v9M6 14c0-3 4-3 9.5-3" /></>,
   lib: <path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14" />,
   set: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+  plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
 };
 
 export default function App() {
-  const { lang, tab, area, adv, hide, L, say } = useUi();
+  const { lang, tab, area, adv, hide, L, say, plugin } = useUi();
+  const tabs = usePlugins().plugins.filter(p => live(p, 'tab')), shown = tab === 'plug' ? tabs.find(p => p.manifest.id === plugin) : undefined;
+  useEffect(() => setPluginContext({ lang }), [lang]);
   const main = useRef<HTMLElement>(null), [update, setUpdate] = useUpdates();
   useEffect(() => { main.current?.scrollTo(0, 0); }, [tab]);
   return (
@@ -40,6 +47,8 @@ export default function App() {
           {TABS.filter(t => !hide.includes(t)).map(t => <React.Fragment key={t}><button data-tab={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setSettings({ tab: t })}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>{say(NAMES[t])}</button>
             {t === 'home' && <p id="area">{say(AREAS[area].name)}</p>}</React.Fragment>)}
+          {tabs.map(p => <button key={p.manifest.id} data-tab="plug" data-plugin={p.manifest.id} aria-current={tab === 'plug' && plugin === p.manifest.id ? 'page' : undefined} onClick={() => setSettings({ tab: 'plug', plugin: p.manifest.id })}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS.plug}</svg>{textOf(p.manifest.contributes.tab!.title, lang)}</button>)}
         </nav>
         {hasUpdate(update) && <button id="update" onClick={() => setSettings({ tab: 'set' })}>{L('Có bản mới', 'A new version')}</button>}
         <div id="switches">
@@ -53,10 +62,12 @@ export default function App() {
           </div>
         </div>
       </aside>
-      <main ref={main} tabIndex={-1} className={tab === 'diff' || tab === 'edit' ? 'fill' : ''}>
-        <header><h1>{say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p></header>
+      <main ref={main} tabIndex={-1} className={tab === 'diff' || tab === 'edit' || tab === 'plug' ? 'fill' : ''}>
+        <header><h1>{shown ? textOf(shown.manifest.contributes.tab!.title, lang) : say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p></header>
         <DocumentWorkspace tab={tab} />
         {tab === 'lib' && <Library />}
+        {tab === 'plug' && (shown ? <div className="plugin-tab"><PluginFrame key={shown.manifest.id} plugin={shown} point="tab" /></div>
+          : <p className="box pad">{L('Plugin này đang tắt hoặc đã gỡ. Bật lại trong Cài đặt › Plugin.', 'This plugin is off or was removed. Turn it on again in Settings › Plugin.')}</p>)}
         <div hidden={tab !== 'set'}><SettingsPanel updates={<UpdatePanel state={update} setState={setUpdate} />} /></div>
       </main>
     </div>

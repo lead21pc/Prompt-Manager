@@ -6,6 +6,9 @@ import FileTree from './FileTree';
 import Home from './Home';
 import RecoveryPanel from './RecoveryPanel';
 import ExportPanel from './ExportPanel';
+import PluginFrame from './PluginFrame';
+import { setPluginContext, usePlugins } from '../plugin-host';
+import { live } from '../plugin-types';
 import SidePane from './PromptTools';
 import VersionPanel from './VersionPanel';
 import { PhysicalDiff } from './PhysicalDiff';
@@ -172,6 +175,10 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     const shown = restored?.content ?? normalized(data.content);
     if (line) goLine(line, shown); else if (caret) goLine(shown.slice(0, caret).split('\n').length, shown, false);
   }
+  // Plugins with file.read see the open file through the bridge; draft.write goes through the same path as typing.
+  const writer = useRef(changeContent); writer.current = changeContent;
+  useEffect(() => setPluginContext({ file: opened && draft ? { path: opened.document.relativePath, kind: opened.document.kind || area, text: draft.content, saved: !dirty, write: text => writer.current(text) } : undefined }), [opened?.document.id, draft?.content, dirty]);
+  const panels = usePlugins().plugins.filter(p => live(p, 'panel'));
   function changeContent(content: string) {
     if (!opened || !draft) return;
     const next = { ...draft, content };
@@ -328,6 +335,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
             </div>
             <SidePane key={opened.document.id} documentId={opened.document.id} path={opened.document.relativePath} value={draft.content} kind={opened.document.kind || area} goLine={line => goLine(line, draft.content)} />
           </div>
+          {panels.map(p => <PluginFrame key={p.manifest.id} plugin={p} point="panel" />)}
           {adv && <p data-testid="structure-check" className="tech">{L('Kiểm tra cấu trúc bản đã lưu:', 'Structure check of the saved file:')} {structureSummary(opened.stats, lang)}</p>}
         </div>}
       </div>

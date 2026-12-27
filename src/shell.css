@@ -424,6 +424,20 @@ body { overflow: hidden; }
   .behavior .record { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
   .agent { display: flex; flex-direction: column; gap: 12px; }
   .agent p { margin: 0; max-width: none; }
+  .plugin-frame { display: grid; gap: 6px; }
+  .plugin-frame iframe { width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); display: block; }
+  .plugin-tab, .plugin-tab .plugin-frame { height: 100%; }
+  .plugin-tab iframe { height: 100%; min-height: 70vh; }
+  .plugins article { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-top: 12px; display: grid; gap: 8px; background: var(--paper); }
+  .plugins article[data-enabled=true] { border-color: var(--link); }
+  .plugins article header { justify-content: space-between; align-items: flex-start; }
+  .plugins fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .plugins fieldset label { display: flex; gap: 8px; align-items: flex-start; }
+  .plugins fieldset small, .plugins header small { color: var(--soft); }
+  .plugins header .line { display: block; }
+  .plugins header { flex-wrap: nowrap; }
+  .plugins .switch { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .plugins .source pre { max-height: 320px; overflow: auto; background: var(--well); padding: 8px; border-radius: 8px; white-space: pre-wrap; font-size: .85em; }
   .export .formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 14px; border: 0; padding: 0; margin: 0; }
   .export .formats legend { font-weight: 600; margin-bottom: 6px; }
   .export .formats label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }

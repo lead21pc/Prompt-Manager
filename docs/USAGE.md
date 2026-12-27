@@ -70,6 +70,10 @@ Each file gets the text without its old frontmatter, plus the frontmatter that t
 
 The box lists what it will write before anything happens. It never replaces a file: one that is already there is shown as kept and left as it is, and a folder on the way that is a link is refused. Only the saved file goes out, not unsaved changes. Advanced mode shows the text of each file. Prompts have no export, since they are sent as messages.
 
+## Plugins
+
+**Settings › Plugin** adds a plugin from a folder; **Add the sample plugin** adds the one that comes with the app. A plugin can show as a tab in the side bar, a panel under the editor, a platform and checks in Preview, and a format in Export. It runs in an isolated frame with no access to files, the network or the rest of the app, and asks the app only for what you allow: reading the open file, changing the draft (never saving it), reading the comparison, calling an AI you choose, and keeping its own data. A new or changed plugin is always off with nothing allowed; read its source first. How to write one is in [PLUGINS.md](PLUGINS.md).
+
 ## Fill and try a prompt
 
 These panels appear beside the editor in the Prompt / Megaprompt area. Values and answers are stored on this computer for that file and never go into it.

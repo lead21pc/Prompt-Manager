@@ -1,5 +1,6 @@
 import React from 'react';
 import PromptAIIntegration from './PromptAIIntegration';
+import PluginSettings from './PluginSettings';
 import { PhysicalDiff } from './PhysicalDiff';
 import { api } from '../api';
 import { PLATFORMS, PLATFORMS_CHECKED_AT, limitKey } from '../instruction-platforms';
@@ -90,6 +91,7 @@ export default function SettingsPanel({ updates }: { updates?: React.ReactNode }
     <PlatformLimits />
     <PromptAIIntegration />
     {updates}
+    <PluginSettings />
     <OldPrompts />
   </div>;
 }

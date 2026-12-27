@@ -8,6 +8,7 @@ import type { Message } from '../settings';
 import { keep, stored } from '../storage';
 import type { RecordedChange } from '../changelog-types';
 import type { OperationRequest } from '../operation-types';
+import { setPluginContext } from '../plugin-host';
 import type { ComparisonSource, DocumentComparison, Revision, WorkspaceDocument } from '../workspace-types';
 
 /** Without a document, the side is the pasted text. */
@@ -73,6 +74,7 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
   const [recorded, setRecorded] = useState('');
   const [histories, setHistories] = useState<Record<string, Revision[]>>({});
   const [result, setResult] = useState<DocumentComparison | null>(null);
+  useEffect(() => setPluginContext({ comparison: result || undefined }), [result]);
   const [error, setError] = useState<Message>('');
   const [stale, setStale] = useState(false);
   const [comparing, setComparing] = useState(false);

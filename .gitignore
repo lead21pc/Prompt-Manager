@@ -10,3 +10,4 @@ desktop-dist/
 *.log
 .env*
 !.env.example
+*.tsbuildinfo

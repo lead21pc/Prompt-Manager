@@ -13,6 +13,8 @@ function stop() {
 process.parentPort.on('message', event => { if (event.data === 'shutdown') stop(); });
 process.on('SIGTERM', stop);
 async function start() {
+  // The sample plugin sits next to the app's files.
+  if (process.env.PROMPT_MANAGER_ASSETS) process.env.PROMPT_MANAGER_APP ??= (await import('node:path')).dirname(process.env.PROMPT_MANAGER_ASSETS);
   const { startServer } = await import('../server');
   server = await startServer({ port: Number(process.env.PROMPT_MANAGER_PORT), distPath: process.env.PROMPT_MANAGER_ASSETS, source: process.env.PROMPT_MANAGER_ASSETS && (await import('node:path')).dirname(process.env.PROMPT_MANAGER_ASSETS) });
   const address = server.address() as import('node:net').AddressInfo;

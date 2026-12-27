@@ -1,0 +1,99 @@
+<!--
+  Sample plugin for Prompt Manager. Everything is in this one file: the app shows it in a sandboxed frame
+  and gives it window.pm, the only way to reach the app. See docs/PLUGINS.md.
+-->
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 12px 14px; color: #1d2130; background: #fbfcff; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  ol { margin: 0; padding-left: 0; list-style: none; }
+  li { padding: 1px 0; } li small { color: #6b7080; }
+  .stats { display: flex; gap: 14px; flex-wrap: wrap; color: #444a5c; margin: 0 0 8px; }
+  .stats b { color: #1d2130; }
+  button { font: inherit; padding: 5px 10px; border-radius: 8px; border: 1px solid #c8ccda; background: #fff; cursor: pointer; }
+  .soft { color: #6b7080; } .note { color: #8a4b00; }
+  label { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  input { font: inherit; width: 90px; padding: 4px 6px; }
+  @media (prefers-color-scheme: dark) { body { background: #171a24; color: #e7e9f1; } .stats, li small, .soft { color: #a5aabb; } .stats b { color: #fff; } button, input { background: #222634; color: inherit; border-color: #3a3f52; } }
+</style>
+<div id="app"><p class="soft">…</p></div>
+<script>
+  const point = new URLSearchParams(location.search).get('point');
+  let lang = 'vi', longest = 400, said = '', kept = '';
+  const L = (vi, en) => lang === 'en' ? en : vi;
+  const escape = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  /** Headings of a Markdown text, with their line numbers. */
+  function outline(text) {
+    const found = []; let fence = false;
+    text.split('\n').forEach((line, i) => {
+      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+      const m = !fence && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (m) found.push({ level: m[1].length, title: m[2], line: i + 1 });
+    });
+    return found;
+  }
+  const words = text => (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+
+  /** The checks this plugin adds to Preview. Each one has a level, a text and, if it helps, a line. */
+  function check(text) {
+    const lines = text.split('\n'), found = [], seen = new Map();
+    lines.forEach((line, i) => {
+      if (/\b(TODO|FIXME|XXX)\b/.test(line)) found.push({ level: 'warn', line: i + 1, text: L('Còn ghi chú chưa xong (TODO/FIXME).', 'An unfinished note is left (TODO/FIXME).') });
+      if (line.length > longest) found.push({ level: 'info', line: i + 1, text: L(`Dòng dài ${line.length} ký tự, quá ${longest}.`, `The line has ${line.length} characters, over ${longest}.`) });
+    });
+    for (const h of outline(text)) {
+      const key = h.title.toLowerCase();
+      if (seen.has(key)) found.push({ level: 'warn', line: h.line, text: L(`Tiêu đề “${h.title}” trùng với dòng ${seen.get(key)}.`, `The heading “${h.title}” repeats line ${seen.get(key)}.`) });
+      else seen.set(key, h.line);
+    }
+    if (text.trim() && !outline(text).length) found.push({ level: 'info', text: L('Chưa có tiêu đề nào; tiêu đề giúp agent tìm đúng phần.', 'There is no heading yet; headings help an agent find the right part.') });
+    if (!found.length) found.push({ level: 'ok', text: L('Không thấy TODO, dòng quá dài hay tiêu đề trùng.', 'No TODO, overlong line or repeated heading.') });
+    return found;
+  }
+  /** The file this plugin's export point writes. */
+  const exported = (text, name) => `# ${L('Dàn ý', 'Outline')}: ${name}\n\n` + outline(text).map(h => `${'  '.repeat(h.level - 1)}- ${h.title} (${L('dòng', 'line')} ${h.line})`).join('\n') + '\n';
+
+  function show(file) {
+    const app = document.getElementById('app');
+    if (!file) { app.innerHTML = `<p class="soft">${L('Mở một file ở tab Soạn để xem dàn ý.', 'Open a file in Write to see its outline.')}</p>`; return fit(); }
+    const heads = outline(file.text);
+    app.innerHTML = `${point === 'tab' ? `<h2>${escape(file.path)}</h2>` : ''}
+      <p class="stats"><span><b>${heads.length}</b> ${L('tiêu đề', 'headings')}</span><span><b>${words(file.text)}</b> ${L('từ', 'words')}</span><span><b>${file.text.split('\n').length}</b> ${L('dòng', 'lines')}</span>${file.saved === false ? `<span class="note">${L('có thay đổi chưa lưu', 'unsaved changes')}</span>` : ''}</p>
+      <ol>${heads.map(h => `<li style="padding-left:${(h.level - 1) * 16}px">${escape(h.title)} <small>${L('dòng', 'line')} ${h.line}</small></li>`).join('') || `<li class="soft">${L('Chưa có tiêu đề.', 'No heading yet.')}</li>`}</ol>
+      ${point === 'panel' ? `<p><button id="trim">${L('Bỏ khoảng trắng cuối dòng trong bản nháp', 'Remove trailing spaces in the draft')}</button> <small class="soft">${escape(said)}</small></p>` : ''}
+      ${point === 'tab' ? `<label>${L('Báo dòng dài hơn', 'Report lines longer than')} <input id="longest" type="number" min="40" max="10000" value="${longest}"> ${L('ký tự', 'characters')}</label><small class="soft">${escape(kept)}</small>` : ''}`;
+    // The page is drawn again when the file changes, so what it says is kept in a variable, not in the page.
+    document.getElementById('trim')?.addEventListener('click', async () => {
+      try {
+        const fresh = await pm.call('file.read'); const trimmed = fresh.text.replace(/[ \t]+$/gm, '');
+        if (trimmed === fresh.text) said = L('Không có gì để bỏ.', 'Nothing to remove.');
+        else { said = L('Đã sửa bản nháp; file trên đĩa chưa đổi.', 'The draft changed; the file on disk has not.'); await pm.call('draft.write', { text: trimmed }); }
+      } catch (e) { said = e.message; }
+      refresh();
+    });
+    document.getElementById('longest')?.addEventListener('change', async e => {
+      const value = Math.max(40, Math.min(10000, Number(e.target.value) || 400));
+      try { await pm.call('storage.set', { key: 'longest', value }); longest = value; kept = L('Đã nhớ.', 'Remembered.'); }
+      catch (error) { kept = error.message; }
+      refresh();
+    });
+    fit();
+  }
+  /** Panels and previews tell the app how tall they want to be. */
+  const fit = () => { if (point !== 'tab') pm.call('ui.height', { px: document.documentElement.scrollHeight + 4 }); };
+  async function refresh() {
+    try { show(await pm.call('file.read')); }
+    catch (e) { document.getElementById('app').innerHTML = `<p class="note">${escape(e.message)}</p>`; fit(); }
+  }
+
+  pm.handle('check', ({ text }) => check(text));
+  pm.handle('export', ({ text, name }) => exported(text, name));
+  pm.on('lang', data => { lang = data.lang; point === 'preview' ? null : refresh(); });
+  pm.on('file', () => { if (point === 'panel' || point === 'tab') refresh(); });
+  pm.on('text', data => { if (point === 'preview') show({ path: data.path, text: data.text }); });
+  pm.call('app.context').then(async context => {
+    lang = context.lang;
+    if (context.granted.includes('storage')) longest = (await pm.call('storage.get', { key: 'longest' })) || longest;
+    if (point === 'panel' || point === 'tab') refresh();
+  });
+</script>

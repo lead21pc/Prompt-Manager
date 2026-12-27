@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, utilityProcess } from 'electron';
 import type { UtilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,6 +55,8 @@ else {
     log(`version=${app.getVersion()} startup; SQLite=${path.join(userData, 'workspace', 'workspace.sqlite')}`);
     const dev = !app.isPackaged && process.argv.includes('--desktop-dev');
     const origin = `http://127.0.0.1:${43127}`;
+    // The window loads nothing but this app's own server. A plugin frame that tries to reach elsewhere, by any means, is stopped here.
+    session.defaultSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !/^(devtools|data|blob):/.test(details.url) && !details.url.startsWith(origin + '/') }));
     ipcMain.handle('choose-workspace', async event => {
       if (!window || event.sender !== window.webContents || event.senderFrame?.url !== origin + '/') throw new Error('Không cho phép yêu cầu này.');
       const result = await dialog.showOpenDialog(window, { title: L('Mở workspace', 'Open folder'), properties: ['openDirectory'] });
@@ -96,6 +98,8 @@ else {
         show: false, autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: dev } });
       window.removeMenu();
+      // WebRTC could otherwise reach a host without a request this app sees.
+      window.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
       window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
       window.webContents.on('render-process-gone', () => fail(L('Cửa sổ ứng dụng gặp lỗi. Hãy mở lại ứng dụng.', 'The app window failed. Open the app again.')));

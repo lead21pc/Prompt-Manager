@@ -1,14 +1,22 @@
 import express, { Router } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { AIIntegrationState, OldPrompt } from '../src/types';
 import { exportOldPrompts } from './old-prompts';
 import { exportDocument } from './export';
+import { FRAME_POLICY, PluginStore } from './plugins';
+import { runText } from './execution';
 import { previewOperation, runOperation, resolveOperation } from './llm-operation';
 import { BehaviorStore } from './behavior';
 import { ChangelogStore } from './changelog';
 import { VersionStore } from './versions';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
+/** The sample plugin that comes with the app, if this copy has it. */
+export function sampleFolder() {
+  for (const root of [process.env.PROMPT_MANAGER_APP, process.cwd()]) if (root && fs.existsSync(path.join(root, 'plugins', 'outline-check', 'plugin.json'))) return path.join(root, 'plugins', 'outline-check');
+  return undefined;
+}
 export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} }), oldPrompts: () => OldPrompt[] = () => []) {
   const router = Router() as Router & { close: () => void };
   router.use(express.json({ limit: '16mb' }));
@@ -74,7 +82,26 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   });
   router.patch('/documents/:id', (req, res) => res.json(store.setKind(req.params.id, req.body?.kind ?? null)));
   router.post('/workspaces/:id/files', (req, res) => res.status(201).json(store.create(req.params.id, req.body?.relativePath, req.body?.content, req.body?.kind)));
-  router.post('/export', (req, res) => res.status(req.body?.dry ? 200 : 201).json(exportDocument(store, req.body)));
+  router.post('/export', (req, res) => res.status(req.body?.dry ? 200 : 201).json(exportDocument(store, req.body, new PluginStore(store.directory))));
+  const plugins = () => new PluginStore(store.directory);
+  router.get('/plugins', (_req, res) => res.json({ plugins: plugins().list(), sample: sampleFolder() }));
+  router.post('/plugins', (req, res) => res.status(201).json(plugins().install(req.body?.folder)));
+  router.get('/plugins/:id/source', (req, res) => res.json(plugins().source(req.params.id)));
+  router.patch('/plugins/:id', (req, res) => res.json(plugins().patch(req.params.id, req.body)));
+  router.delete('/plugins/:id', (req, res) => res.json(plugins().remove(req.params.id)));
+  router.get('/plugins/:id/data', (req, res) => res.json(plugins().data(req.params.id)));
+  router.put('/plugins/:id/data', (req, res) => res.json(plugins().setData(req.params.id, req.body?.key, req.body?.value)));
+  router.post('/plugins/:id/ai', (req, res, next) => {
+    const state = plugins().allowed(req.params.id, 'ai'), text = req.body?.text;
+    if (!state.ai) throw new WorkspaceError('Chưa chọn AI cho plugin này trong Cài đặt.');
+    if (typeof text !== 'string' || !text.trim() || text.length > 2 * 1024 * 1024) throw new WorkspaceError('Plugin gửi văn bản trống hoặc quá dài.');
+    runText({ provider: state.ai.provider, model: state.ai.model, text }, aiState()).then(result => res.json({ success: result.success, text: result.text, error: result.error, usage: result.usage }), next);
+  });
+  router.get('/plugins/:id/frame', (req, res) => {
+    const page = plugins().frame(req.params.id);
+    res.setHeader('Content-Security-Policy', FRAME_POLICY); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.type('html').send(page);
+  });
   router.get('/old-prompts', (_req, res) => res.json({ prompts: oldPrompts().length }));
   router.post('/workspaces/:id/old-prompts', (req, res) => res.status(201).json(exportOldPrompts(store, req.params.id, oldPrompts())));
   router.get('/workspaces/:id/drafts', (req, res) => res.json(store.drafts(req.params.id)));

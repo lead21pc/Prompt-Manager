@@ -17,7 +17,9 @@ app.use((req, res, next) => {
   if (!allowed || (req.headers.origin && req.headers.origin.toLowerCase() !== `http://${host.toLowerCase()}`)) {
     res.status(403).json({ error: 'Không cho phép origin này.' }); return;
   }
-  if (desktopPort && process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'");
+  if (desktopPort && process.env.NODE_ENV === 'production') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'self'");
+  // A plugin frame may move only within this server: the page's frame-src governs every move of a frame it holds.
+  else res.setHeader('Content-Security-Policy', "frame-src 'self'; object-src 'none'");
   next();
 });
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
