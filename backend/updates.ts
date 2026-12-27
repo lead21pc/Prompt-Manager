@@ -9,6 +9,8 @@ export type UpdateCheck =
   /** A copy downloaded without git: the newest published release. */
   | { source: 'release'; version: string; latest: { version: string; url: string } | null; reached: boolean; checkedAt: string }
   | { source: 'none'; version: string };
+/** One spelling for a folder: Windows can name it by its short 8.3 name (PROGRA~1) where git prints the long one. */
+const same = (folder: string) => { let real = path.resolve(folder); try { real = fs.realpathSync.native(real); } catch { /* keep the resolved path */ } return real.toLowerCase(); };
 export type UpdateResult = { updated: true; check: UpdateCheck } | { updated: false; reason: 'edited' | 'ahead' | 'current' | 'not-git' | 'no-upstream' | 'git'; detail?: string; check: UpdateCheck };
 
 function git(cwd: string, args: string[], timeout = 20000) {
@@ -30,7 +32,7 @@ export async function checkUpdates(source: string | undefined, fetch = true): Pr
   const own = version(source);
   let top = '';
   try { top = await git(source, ['rev-parse', '--show-toplevel']); } catch { /* not a checkout */ }
-  if (!top || path.resolve(top).toLowerCase() !== path.resolve(source).toLowerCase()) {
+  if (!top || same(top) !== same(source)) {
     const name = repository(source);
     if (!name || !fetch) return { source: 'release', version: own, latest: null, reached: false, checkedAt };
     try {
