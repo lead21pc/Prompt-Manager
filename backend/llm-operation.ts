@@ -89,7 +89,7 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
   }
   if (request.operation === 'improve' && !selections.length) invalid('Improve cần vùng chọn A để xác định văn bản thay thế.');
   const result = { selections, context, ...(diff ? { diff } : {}) };
-  if (JSON.stringify(result).length + (request.userRequest?.length || 0) > LIMIT) invalid('Yêu cầu quá lớn (48000 ký tự); chọn vùng nhỏ hơn hoặc bỏ toàn tài liệu.');
+  if (JSON.stringify(result).length + (request.userRequest?.length || 0) > LIMIT) invalid('Yêu cầu quá lớn (48000 ký tự); dùng Kiểm từng phần, hoặc chọn vùng nhỏ hơn.');
   return result;
 }
 

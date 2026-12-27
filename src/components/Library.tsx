@@ -1,17 +1,29 @@
-import React from 'react';
-import { useUi } from '../settings';
-import type { Pair } from '../settings';
+import React, { useState } from 'react';
+import { copyText } from './clipboard';
+import { FAQ, GUIDES, PROJECTS, PROJECT_NOTES, PROJECT_ROWS } from '../library';
+import { toMessage, useUi } from '../settings';
+import type { Message, Pair } from '../settings';
 
-const FAQ: [question: Pair, answer: Pair][] = [
-  [['Changelog để làm gì?', 'What is a changelog for?'], ['Trả lời “câu chữ nào đã đổi”. Khi model bắt đầu trả lời khác đi, bạn mở changelog để biết nên nghi câu nào trước.', 'It answers which words changed. When answers start to differ, it tells you which sentence to suspect first.']],
-  [['Rationale khác changelog ở đâu?', 'How does a rationale differ?'], ['Rationale trả lời “vì sao”: lỗi nào dẫn tới câu này, phần nào đang phụ trách, và vì sao sửa nhỏ hơn chưa đủ. Changelog có mỗi phiên bản một mục; rationale chỉ viết khi thiết kế đổi.', 'It answers why: which failure led here, which part owns it, and why a smaller fix was not enough. A changelog has an entry per version; a rationale is written only when the design changes.']],
-  [['Còn audit?', 'And an audit?'], ['Audit trả lời “bảo đảm nào đã đổi”. Hai bản có thể khác nhiều chữ mà cùng nghĩa, hoặc chỉ mất một điều kiện mà hỏng cả quy tắc.', 'It answers which guarantees changed. Two versions can differ in many words yet mean the same, or lose one condition and break a rule.']],
-  [['Tự viết một mục changelog thế nào?', 'How do I write an entry?'], ['Ghi theo bốn nhóm: đã thêm, thay đổi, đã bỏ, đã sửa. Mỗi dòng nêu quy tắc và phạm vi, trích nguyên câu nếu ngắn. Kết bằng ranh giới kiểm chứng: đã đo gì, đã thử gì, chưa thử gì.', 'Use four groups: added, changed, removed, fixed. Each line names the rule and its scope, quoting it if short. End with the verification boundary: what was measured, what was tested, what was not.']],
-  [['Nhờ app viết thì app làm gì?', 'What does the app write for me?'], ['So sánh hai bản rồi ghi lại. App gửi phần khác nhau cho model bạn đã cấu hình và nhận về bản nháp. Số ký tự, mã SHA-256 và kiểu xuống dòng do app tự đo. Mục chỉ được duyệt khi bạn bấm duyệt, và trạng thái thử luôn bắt đầu là “chưa chạy”.', 'Compare two versions and record the change. The app sends the difference to the model you set up and gets a draft. Character counts, SHA-256 and line endings are measured by the app. An entry is accepted only when you accept it, and its test status always starts as “not run”.']],
-  [['Đọc một mục changelog theo thứ tự nào?', 'In what order do I read an entry?'], ['Xem phần đã bỏ trước, vì mất một bảo vệ thường khó nhận ra nhất. Rồi tới thay đổi, đã thêm, và cuối cùng là ranh giới kiểm chứng để biết nên tin đến đâu.', 'Read what was removed first, since a lost guard is the hardest to notice. Then changed, then added, and last the verification boundary, to know how far to trust it.']],
-  [['Vì sao “chưa chạy” lại quan trọng?', 'Why does “not run” matter?'], ['Đọc câu chữ chỉ cho biết quy tắc nói gì. Model có làm theo hay không phải thử mới biết.', 'Reading shows what a rule says. Only a test shows whether the model follows it.']],
-];
 export default function Library() {
-  const { say } = useUi();
-  return <section className="box">{FAQ.map(([question, answer], i) => <details key={i} open={i === 0}><summary>{say(question)}</summary><p>{say(answer)}</p></details>)}</section>;
+  const { L, say } = useUi();
+  const [page, setPage] = useState('changelog'), [note, setNote] = useState<Message>('');
+  const pages: [string, Pair][] = [...GUIDES.map(g => [g.id, g.name] as [string, Pair]), ['projects', ['Ba dự án mẫu', 'Three example projects']], ['faq', ['Hỏi đáp', 'Questions']]];
+  const guide = GUIDES.find(g => g.id === page);
+  return <div className="stack" data-testid="library">
+    <div className="seg" role="group" aria-label={L('Chủ đề', 'Topics')}>{pages.map(([id, name]) => <button key={id} aria-pressed={page === id} onClick={() => { setPage(id); setNote(''); }}>{say(name)}</button>)}</div>
+    {guide && <div className={guide.template ? 'two even' : 'stack'}>
+      <section className="box pad" aria-label={say(guide.name)}><h2>{say(guide.name)}</h2><p>{say(guide.lead)}</p>
+        <ol className="steps-list">{guide.steps.map(([title, text]) => <li key={title[0]}><strong>{say(title)}</strong><p>{say(text)}</p></li>)}</ol>
+        {guide.reading && <p className="note">{say(guide.reading)}</p>}</section>
+      {guide.template && <section className="box" aria-label={L('Khung để chép', 'Outline to copy')}><div className="head"><h2>{L('Khung để chép', 'Outline to copy')}</h2>{note && <span role="status">{say(note)}</span>}
+        <button onClick={() => void copyText(say(guide.template!)).then(() => setNote(['Đã sao chép.', 'Copied.']), e => setNote(toMessage(e)))}>{L('Sao chép', 'Copy')}</button></div>
+        <div className="pad"><pre>{say(guide.template)}</pre></div></section>}
+    </div>}
+    {page === 'projects' && <><section className="box"><div className="pad"><h2>{L('Ba CI dự án viết trên cùng một core', 'Three project CIs written on the same core')}</h2>
+      <p>{L('Bảng này mô tả cấu trúc ba bản do tác giả của app viết cho ChatGPT Project. Nó không trích nguyên văn. Nhận xét dựa trên câu chữ, chưa đo hành vi của model.', 'This table describes how three CIs, written by the author of this app for ChatGPT Projects, are built. It quotes none of them. The notes come from reading the text; model behaviour was not measured.')}</p></div>
+      <div className="scroll-x"><table className="compare"><thead><tr><td />{PROJECTS.map(p => <th key={p.name} scope="col">{p.name}<small>{L('dựa trên', 'based on')} {p.base}</small><small>{say(p.job)}</small></th>)}</tr></thead>
+        <tbody>{PROJECT_ROWS.map((row, i) => <tr key={row[0]}><th scope="row">{say(row)}</th>{PROJECTS.map(p => <td key={p.name}>{say(p.rows[i])}</td>)}</tr>)}</tbody></table></div></section>
+      <div className="two even">{PROJECT_NOTES.map(([title, text]) => <section key={title[0]} className="box pad"><h2>{say(title)}</h2><p>{say(text)}</p></section>)}</div></>}
+    {page === 'faq' && <section className="box">{FAQ.map(([question, answer], i) => <details key={question[0]} open={i === 0}><summary>{say(question)}</summary><p>{say(answer)}</p></details>)}</section>}
+  </div>;
 }

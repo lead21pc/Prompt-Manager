@@ -1,8 +1,9 @@
 import React from 'react';
 import PromptAIIntegration from './PromptAIIntegration';
 import { PhysicalDiff } from './PhysicalDiff';
-import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, resetLook, setSettings, useUi } from '../settings';
-import type { Pair, Settings, Tab } from '../settings';
+import { api } from '../api';
+import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, resetLook, setSettings, toMessage, useUi } from '../settings';
+import type { Message, Pair, Settings, Tab } from '../settings';
 import type { DocumentDiff } from '../workspace-types';
 
 const TAB_NAMES: Partial<Record<Tab, Pair>> = { diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'], ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'] };
@@ -13,8 +14,33 @@ function Segmented<K extends keyof Settings>({ name, legend, options }: { name: 
     <button key={String(option)} type="button" aria-pressed={value === option} onClick={() => setSettings({ [name]: option } as Partial<Settings>)}>{label}</button>)}</div></fieldset>;
 }
 
-export default function SettingsPanel({ openLegacy }: { openLegacy: () => void }) {
-  const { L, say, adv, brand, del, add, strength, fontSize, hide, lang } = useUi();
+/** The library of versions before 0.2 lives in the app's data file. Writing it out as files is the way to go on using it. */
+function OldPrompts() {
+  const { L, say, n } = useUi();
+  const [count, setCount] = React.useState(0), [folder, setFolder] = React.useState<{ id: string; rootPath: string }>(), [note, setNote] = React.useState<Message>(''), [error, setError] = React.useState<Message>(''), [busy, setBusy] = React.useState(false);
+  const load = async () => {
+    const [old, list] = await Promise.all([api<{ prompts: number }>('/old-prompts'), api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces')]);
+    setCount(old.prompts); setFolder(list.workspaces.find(w => w.id === list.activeWorkspaceId));
+  };
+  React.useEffect(() => { void load().catch(() => {}); }, []);
+  async function save() {
+    setBusy(true); setError(''); setNote('');
+    try {
+      const { workspaces, activeWorkspaceId } = await api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces'), target = workspaces.find(w => w.id === activeWorkspaceId); setFolder(target);
+      if (!target) { setError(['Hãy mở một thư mục ở Trang đầu trước.', 'Open a folder on the Home page first.']); return; }
+      const done = await api<{ folder: string; created: number; skipped: number }>(`/workspaces/${target.id}/old-prompts`, {}), at = `${target.rootPath} › ${done.folder}`;
+      setNote([`Đã ghi ${done.created} file vào ${at}.${done.skipped ? ` Bỏ qua ${done.skipped} file đã có.` : ''}`, `${done.created} files written to ${at}.${done.skipped ? ` ${done.skipped} existing files were left alone.` : ''}`]);
+    } catch (e) { setError(toMessage(e)); } finally { setBusy(false); }
+  }
+  if (!count) return null;
+  return <section className="box pad" aria-label={L('Prompt từ bản cũ', 'Prompts from the old version')}><h2>{L('Prompt từ bản cũ', 'Prompts from the old version')}</h2>
+    <p>{L(`Thư viện prompt của bản 0.1 đã được gỡ. ${n(count)} prompt trong đó vẫn còn nguyên trong dữ liệu của app; xuất chúng ra file để dùng tiếp ở khu Prompt.`, `The prompt library of version 0.1 is gone. Its ${n(count)} prompts are still untouched in the app data; write them out as files to go on using them in the Prompt area.`)}</p>
+    <div className="row"><button type="button" disabled={busy} onClick={() => void save()}>{L('Xuất ra thư mục đang mở', 'Write to the open folder')}</button>{folder && <small>{folder.rootPath}</small>}</div>
+    {note && <p role="status" className="note">{say(note)}</p>}{error && <p role="alert" className="note bad">{say(error)}</p>}</section>;
+}
+
+export default function SettingsPanel() {
+  const { L, say, brand, del, add, strength, fontSize, hide, lang } = useUi();
   const sample = React.useMemo<DocumentDiff>(() => {
     const [before, after] = lang === 'en' ? [['Always open with a ', 'summary.'], ['Open with the ', 'conclusion.']] : [['Luôn mở đầu bằng ', 'tóm tắt.'], ['Mở đầu bằng ', 'kết luận.']];
     const same = lang === 'en' ? 'Do not invent sources or figures.' : 'Không bịa nguồn hay số liệu.', extra = lang === 'en' ? 'If you do not know, say so.' : 'Không biết thì nói không biết.';
@@ -50,8 +76,6 @@ export default function SettingsPanel({ openLegacy }: { openLegacy: () => void }
       </section>
     </div>
     <PromptAIIntegration />
-    {adv && <section className="box pad"><h2>{L('Công cụ cũ', 'Old tools')}</h2>
-      <p>{L('Thư viện prompt, Playground, Benchmark, Git và Plugins của bản trước. Dữ liệu cũ vẫn còn nguyên.', 'The prompt library, Playground, Benchmark, Git and Plugins from the earlier version. The old data is untouched.')}</p>
-      <div><button type="button" onClick={openLegacy}>{L('Mở thư viện prompt cũ', 'Open the old prompt library')}</button></div></section>}
+    <OldPrompts />
   </div>;
 }

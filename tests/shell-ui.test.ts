@@ -39,11 +39,11 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     await rail.getByRole('button', { name: 'English' }).click();
     assert.match(await alert.innerText(), /The file was changed outside the app\. Your draft is kept/);
     assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
-    assert.deepEqual(await rail.locator('nav button').allInnerTexts(), ['Write', 'Compare', 'Audit', 'Changelog', 'Versions', 'Library', 'Settings']);
+    assert.deepEqual(await rail.locator('nav button').allInnerTexts(), ['Home', 'Write', 'Compare', 'Audit', 'Changelog', 'Versions', 'Library', 'Settings']);
     // Nothing on any screen, in either mode, stays Vietnamese except the text the person wrote.
     for (const mode of ['Simple', 'Advanced']) {
       await rail.getByRole('button', { name: mode }).click();
-      for (const tab of ['edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
+      for (const tab of ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
         await goTab(page, tab);
         const left = await page.evaluate(() => {
           const vietnamese = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i, found: string[] = [];
@@ -116,8 +116,8 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
 
     // Fresh windows at real desktop sizes: nothing is cut off sideways and the shell fills the window exactly.
     const check = async (width: number, height: number, tab: Page) => {
-      await tab.goto(base); await tab.getByRole('button', { name: /b.md markdown/ }).click(); await tab.locator('.editor textarea').waitFor(); await advanced(tab);
-      for (const name of ['edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
+      await tab.goto(base); await goTab(tab, 'edit'); await tab.getByRole('button', { name: /b.md markdown/ }).click(); await tab.locator('.editor textarea').waitFor(); await advanced(tab);
+      for (const name of ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
         await goTab(tab, name);
         const size = await tab.evaluate(() => { const main = document.querySelector('main')!, box = main.getBoundingClientRect(); return { main: main.scrollWidth - main.clientWidth, page: document.documentElement.scrollWidth - innerWidth, bottom: Math.abs(box.bottom - innerHeight) < 1.5, right: Math.abs(box.right - innerWidth) < 1.5,
           cut: [...main.querySelectorAll('button')].filter(b => b.checkVisibility() && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent) }; });

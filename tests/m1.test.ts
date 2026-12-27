@@ -151,7 +151,7 @@ test('M1 SQLite: schema version, newer schema refusal, corruption/unreadable dat
     const root = path.join(directory, 'corpus'); fs.mkdirSync(root); fs.writeFileSync(path.join(root, 'a.txt'), 'owned by user');
     const data = path.join(directory, 'metadata');
     const store = new WorkspaceStore(data);
-    assert.equal((store.db.prepare('PRAGMA user_version').get() as any).user_version, 3);
+    assert.equal((store.db.prepare('PRAGMA user_version').get() as any).user_version, 4);
     store.db.exec('PRAGMA user_version = 9'); store.close();
     assert.throws(() => new WorkspaceStore(data), /Schema mới hơn/);
     const db = new DatabaseSync(path.join(data, 'workspace.sqlite'));
@@ -249,7 +249,7 @@ test('M1 deterministic diff: insert/delete/modify/indent/repeated lines/final ne
   assert.ok(documentDiff('hello world', 'hello friend', '', '').rows[0].words?.some(w => w.added));
 });
 
-test('M1 API offline: register, scan, open, large save, conflict, search, revisions, diff; corrupt SQLite leaves legacy available', async () => {
+test('M1 API offline: register, scan, open, large save, conflict, search, revisions, diff; corrupt SQLite leaves settings available', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-m1-api-'));
   process.env.PROMPT_MANAGER_DB_PATH = path.join(directory, 'legacy.json');
   process.env.PROMPT_MANAGER_WORKSPACE_DATA = path.join(directory, 'data');
@@ -281,7 +281,7 @@ test('M1 API offline: register, scan, open, large save, conflict, search, revisi
     process.env.PROMPT_MANAGER_WORKSPACE_DATA = corruptData;
     app.use('/fixture-corrupt', workspaceApi());
     const failed = await request('/fixture-corrupt/workspaces'); assert.equal(failed.status, 500); assert.match(failed.data.error, /không reset/);
-    assert.equal((await request('/api/prompts')).status, 200);
+    assert.equal((await request('/api/ai/state')).status, 200);
     assert.deepEqual(fs.readFileSync(path.join(root, 'a.txt')), corpus);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));

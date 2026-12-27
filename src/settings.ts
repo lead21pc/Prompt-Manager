@@ -1,11 +1,13 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { translate } from './messages';
 import type { Lang } from './messages';
+import { KINDS } from './document-kind';
+import type { DocumentKind } from './document-kind';
 
 export type { Lang };
-export const TABS = ['edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as const;
+export const TABS = ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as const;
 export type Tab = typeof TABS[number];
-/** Write and Settings always stay reachable; the rest can be hidden. */
+/** Home, Write and Settings always stay reachable; the rest can be hidden. */
 export const HIDEABLE: readonly Tab[] = ['diff', 'audit', 'log', 'ver', 'lib'];
 export const BRANDS = [
   { id: 'ink', name: ['Mực xanh', 'Ink blue'], main: '#1b34c9', mark: '#ffd43b' },
@@ -22,12 +24,12 @@ export const DIFF_COLORS = [
 export const SCALES = [0, 0.9, 1, 1.25, 1.5] as const; // 0: fit the window
 
 export interface Settings {
-  lang: Lang; tab: Tab; adv: boolean; files: boolean;
+  lang: Lang; tab: Tab; area: DocumentKind; adv: boolean; files: boolean;
   theme: 'auto' | 'light' | 'dark'; brand: string; del: string; add: string; strength: number;
   fontSize: number; scale: number; dense: boolean; hide: Tab[];
 }
 export const DEFAULTS: Settings = {
-  lang: 'vi', tab: 'edit', adv: false, files: true,
+  lang: 'vi', tab: 'home', area: 'ci', adv: false, files: true,
   theme: 'auto', brand: 'ink', del: '#e0322b', add: '#0f9d58', strength: 26,
   fontSize: 16, scale: 0, dense: false, hide: [],
 };
@@ -39,7 +41,7 @@ const between = (min: number, max: number) => (v: unknown) => typeof v === 'numb
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
 const flag = oneOf([true, false]), color = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const valid: Record<keyof Settings, (v: unknown) => boolean> = {
-  lang: oneOf(['vi', 'en']), tab: oneOf(TABS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
+  lang: oneOf(['vi', 'en']), tab: oneOf(TABS), area: oneOf(KINDS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
   brand: oneOf(BRANDS.map(b => b.id)), del: color, add: color, strength: between(8, 40), fontSize: between(14, 21),
   scale: oneOf(SCALES), dense: flag, hide: v => Array.isArray(v) && v.every(t => HIDEABLE.includes(t)),
 };
@@ -79,6 +81,12 @@ export function startSettings() { apply(); window.addEventListener('resize', app
 export type Pair = readonly [vi: string, en: string];
 /** Text shown to people: a pair written here, or a raw message from the server that is translated when shown. */
 export type Message = string | Pair;
+/** What each area is called, and what belongs in it. */
+export const AREAS: Record<DocumentKind, { name: Pair; caption: Pair }> = {
+  ci: { name: ['Custom Instruction', 'Custom Instruction'], caption: ['Luật chung bạn dán vào ChatGPT, Claude, Gemini hoặc một Project', 'Standing rules you paste into ChatGPT, Claude, Gemini or a Project'] },
+  prompt: { name: ['Prompt / Megaprompt', 'Prompt / Megaprompt'], caption: ['Lời nhờ gửi thẳng cho model, từ một câu có biến tới bản dài nhiều phần', 'Requests you send to a model, from one line with blanks to a long text in parts'] },
+  agents: { name: ['AGENTS.md', 'AGENTS.md'], caption: ['File luật trong dự án cho công cụ viết code, gồm cả CLAUDE.md và SKILL.md', 'Rule files in a project for coding tools, including CLAUDE.md and SKILL.md'] },
+};
 export class UiError extends Error { constructor(readonly pair: Pair) { super(pair[0]); } }
 export const toMessage = (e: unknown): Message => e instanceof UiError ? e.pair : e instanceof Error ? e.message : String(e);
 

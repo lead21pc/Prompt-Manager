@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
-import { addFolder, goTab } from './ui-helpers';
+import { addFolder, goHistory, goTab } from './ui-helpers';
 
 test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline offline; failed saves keep draft', async () => {
   const require = createRequire(import.meta.url);
@@ -37,7 +37,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'Lưu file', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
     assert.equal(fs.readFileSync(file, 'utf8'), '\uFEFF' + changed.replace(/\n/g, '\r\n'));
-    await page.getByRole('button', { name: 'Mở lại file', exact: true }).click();
+    await openFile(); // Reads the file from disk again.
     await page.waitForFunction(() => document.querySelector('textarea')?.value.includes('changed'));
     await page.reload();
     await openFile(); assert.equal(await editor.inputValue(), changed);
@@ -45,7 +45,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'Tìm', exact: true }).click();
     await page.getByRole('button', { name: /Tài liệu.md:3/ }).click();
     await page.waitForFunction(() => { const a = document.querySelector('textarea'); return a?.value.slice(a.selectionStart, a.selectionEnd) === 'third line'; });
-    await goTab(page, 'ver'); await page.getByRole('region', { name: 'Lịch sử revision' }).getByRole('button', { name: 'So sánh', exact: true }).click();
+    await goHistory(page); await page.getByRole('region', { name: 'Lịch sử revision' }).getByRole('button', { name: 'So sánh', exact: true }).click();
     const diff = page.getByTestId('physical-diff'); await diff.waitFor();
     assert.equal(await diff.getAttribute('data-layout'), 'split');
     const splitIds = await diff.getByTestId('diff-old-pane').locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change')));

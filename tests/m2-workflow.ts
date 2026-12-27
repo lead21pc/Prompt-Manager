@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import type { Page } from 'playwright';
-import { addFolder, advanced, goTab } from './ui-helpers';
+import { addFolder, advanced, goHistory, goTab } from './ui-helpers';
 
 export async function providerFixture() {
   const calls: any[] = [];
@@ -37,7 +37,7 @@ export async function m2Flow(page: Page, base: string, root: string, baseUrl: st
   await goTab(page, 'audit'); await panel.getByLabel('Provider thao tác').selectOption('openai'); await panel.getByLabel('Model thao tác').fill('fixture-model');
   // Passages are selected where the text is, then used in Audit.
   const highlight = async (needle: string, snapshot = false) => {
-    await goTab(page, snapshot ? 'ver' : 'edit');
+    await (snapshot ? goHistory(page) : goTab(page, 'edit'));
     const area = snapshot ? page.getByLabel('Nội dung snapshot', { exact: true }) : editor;
     await area.evaluate((el: HTMLTextAreaElement, needle) => { const start = el.value.indexOf(needle); el.focus(); el.setSelectionRange(start, start + needle.length); el.dispatchEvent(new Event('select', { bubbles: true })); }, needle);
     await area.press('Shift'); await goTab(page, 'audit');
@@ -63,7 +63,7 @@ export async function m2Flow(page: Page, base: string, root: string, baseUrl: st
   await goTab(page, 'edit'); await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
   assert.equal(fs.readFileSync(file, 'utf8'), original.replace('Xin', 'đề xuất mới'));
   await goTab(page, 'audit'); await panel.getByRole('button', { name: 'Xóa A', exact: true }).click();
-  await goTab(page, 'ver'); await page.getByRole('button', { name: 'Đọc snapshot cũ', exact: true }).click();
+  await goHistory(page); await page.getByRole('button', { name: 'Đọc snapshot cũ', exact: true }).click();
   await page.getByText('Chọn đoạn trong snapshot', { exact: true }).click(); await highlight('Xin', true);
   await panel.getByRole('button', { name: 'Giữ vùng chọn', exact: true }).click(); await run('improve');
   await panel.getByRole('button', { name: 'Xem trước thay thế', exact: true }).click(); assert.equal(await panel.getByRole('button', { name: 'Áp dụng vào draft', exact: true }).isDisabled(), true);
