@@ -116,7 +116,11 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `src/components/PromptTools.tsx` | Panel beside the editor: variables, trial run, outline, preview. |
 | `src/components/VersionPanel.tsx` | Version tree and core report. |
 | `src/components/SectionAudit.tsx` | Audit part by part through the ordinary audit operation. |
-| `src/components/DocumentWorkspace.tsx` | Document editor, revision views, comparison controls, and workspace integration. |
+| `src/components/DocumentWorkspace.tsx` | Document editor, revision views, open folders, and workspace integration. |
+| `src/components/ComparisonPanel.tsx` | Picking A and B, recent pairs, the splitter, and recording a Change. |
+| `src/components/AutomaticDiff.tsx` | The list of differences and Ask Agents. |
+| `src/components/FileTree.tsx`, `src/components/popout.tsx` | Draggable file list; panels lifted above the page with the browser's popover. |
+| `src/differences.ts` | Splits two texts into sentences and finds what changed, was lost, added, or moved. Shared by the interface and the server. |
 | `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
 | `src/verification.ts` | Wording for measured structure, behavioral evidence, and changelog export. |
 | `src/components/InstructionPreview.tsx` | Read-only platform preview of the current draft. |
@@ -135,7 +139,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `tests/` | Backend, browser, and desktop verification. |
 | `legacy/`, `legacy_demo/` | Historical source archives, excluded from current entry points. |
 
-Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, Changes, and changelog Entries. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
+Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, Changes, and changelog Entries. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
 SQLite schema version is 4. Upgrades add tables and columns in one transaction and never rewrite revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
 

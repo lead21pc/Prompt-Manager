@@ -10,7 +10,7 @@ This guide covers the document workspace in the repository root. The interface i
 | --- | --- |
 | Home | Choose an area, go on with a recent file or unsaved draft, add a folder, or create a file. |
 | Write | Edit a file with its preview, variables, trial runs, or outline beside it. |
-| Compare | Pick two files or revisions and read the coloured diff. |
+| Compare | Pick two files, from any folder, and read the coloured diff or only the differences. |
 | Audit | Check a text by hand or with a model, whole or part by part. |
 | Changelog | Turn recorded Changes into reviewed Entries. |
 | Versions | Name and compare versions, follow the core of a project, and read the save history of a file. |
@@ -21,6 +21,8 @@ The language switch at the bottom left applies at once, including to an error al
 
 Settings are stored in localStorage for the browser profile or desktop app. By default the interface scale follows the window size.
 
+An expand button lifts a panel above the page. Click outside it, press Esc, or use the button again to put it back; your reading position is kept.
+
 ## Areas
 
 Custom Instruction holds text for the instruction box of an app. Prompt / Megaprompt holds text sent as a message. AGENTS.md holds rule files that coding tools read from a project, including `CLAUDE.md`, `SKILL.md`, Cursor, and Copilot files.
@@ -29,7 +31,7 @@ The app guesses the area from the file name, its folders, and whether the text h
 
 ## Open and edit documents
 
-1. Start the application using the [README instructions](../README.md#getting-started).
+1. Start the application using the [README instructions](../README.md#install).
 2. Add an existing folder on Home or in Write by entering its absolute path. The desktop app also provides a native folder picker.
 3. Open a `.txt`, `.md`, `.mdc`, `.yaml`, or `.yml` file, or type a name to create one in the open folder. A name may include subfolders; without an extension it becomes `.md`. Creating never replaces an existing file.
 4. Edit its raw text and explicitly save when ready.
@@ -49,7 +51,7 @@ The preview beside the editor follows the current draft, including unsaved edits
 3. Switch between the raw text and basic Markdown formatting. Tables are not formatted, HTML/XML tags stay visible as text, and images are not loaded.
 4. Copy puts the whole draft on the clipboard, even when it exceeds the limit.
 
-Characters are counted as UTF-16 units; a platform may count some emoji differently. Platform limits change, so the panel shows when they were last checked.
+Characters are counted as UTF-16 units; a platform may count some emoji differently. Platform limits change, so the panel shows when they were last checked. The limits for ChatGPT and Claude projects (8,000 and 32,768 characters) were read inside those apps; the vendors do not publish them. When a platform shows you another number, enter it under **Settings › Platform limits**. The preview and Versions use it at once, and one button brings back the figure of the app.
 
 ## Fill and try a prompt
 
@@ -88,15 +90,23 @@ Opening or observing a changed file records a revision backed by its original by
 
 To compare documents:
 
-1. Check the comparison candidates in the folder tree. Clicking a filename opens the editor independently.
-2. Choose document A and document B. Each side can use CURRENT or one of that document's revisions.
-3. Compare A/B. Use the split or inline view and change navigation to inspect the deterministic line/word diff.
+1. Open the folders you need. Several folders can be listed at once, and adding, closing or reopening one leaves the current pair and result alone. The list is remembered for the next start.
+2. Drag a file onto side A or B, or tick it. The first ticked file goes to A, the second to B, and further ones are offered in the selector of each side. Each side uses CURRENT, or in Advanced mode one of that document's revisions.
+3. The comparison runs as soon as dragging or ticking completes a pair. After choosing in a selector or pasting text, press **Compare A/B**. Use the split or inline view and change navigation to inspect the line/word diff.
+
+Drag the bar above the result to change the height of the picker; double-click it to reset. **Recent pairs** brings back one of the last eight pairs of files in one click, including its folders.
+
+### Only the differences
+
+**Automatic Diff** splits both texts into sentences and list items and shows only those that differ: changed, lost, added, or moved to another place. Select a kind to see it alone. **Show the whole text** returns to the full diff. This is done by comparing words, without AI, so a rule that was fully reworded appears as one lost and one added. Differences in bullets, spacing or line breaks appear only in the full diff.
+
+**Ask Agents** sends the differences now listed to the chosen provider and shows an answer under each: same, weaker, stronger, different, lost, new, or unclear. Both whole texts go along when they fit, so that the model can find a rule that lives elsewhere; otherwise the panel says that only the list was sent. Long lists take several calls, and the number is shown before you ask. When the model says that a missing rule is still kept, it must quote the sentence that keeps it; the app checks the quote and warns when it is not in the text. The answers are an opinion about wording and are not stored. Without a provider, copy the question and paste it into any chat.
 
 To compare a prompt from outside the app, leave a side without a file and paste the text into its box; no folder is needed. Pasted text is kept only while the app is open, and a comparison that uses it cannot be recorded as a Change, because there is no saved source to serve as evidence.
 
 CURRENT means the file read from disk at comparison time. It does not mean an unsaved editor draft or an automatic fallback to the latest snapshot. Each side displays its source identity and SHA-256 hash. A missing CURRENT file is an error; a historical revision remains usable if its snapshot is intact.
 
-The path filter does not clear hidden comparison candidates. Changing workspace or reloading clears comparison selections. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change. The buttons above each side copy that version's text or expand it to fill the tab; the button in the toolbar expands both sides.
+The path filter does not clear hidden comparison candidates. Reloading clears the pair; bring it back from Recent pairs. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change. The buttons above each side copy that version's text or expand it above the page; the button in the toolbar expands both sides.
 
 CRLF and LF are equivalent for comparison, while a final newline remains significant. This physical comparison does not infer author intent or prove behavioral effects.
 
@@ -135,7 +145,7 @@ Provider settings saved in the app take precedence for keys; Gemini can also use
 
 ### Record a Change
 
-Compare two sources, then explicitly record the comparison as a Change. A zero-change comparison is rejected. Comparing, saving a file, or recording a revision does not automatically create a changelog Entry.
+Compare two sources, then explicitly record the comparison as a Change. When A and B come from two folders, the Change belongs to the folder of B, and its changelog can be opened from there. A zero-change comparison is rejected. Comparing, saving a file, or recording a revision does not automatically create a changelog Entry.
 
 A Change keeps a stable ID, workspace identity, both document/source descriptors, hashes, and its observation time. CURRENT sources retain their CURRENT kind while referencing the immutable revision snapshots already created by the workspace. Later edits or deletion of the source file do not rebind the recorded Change.
 

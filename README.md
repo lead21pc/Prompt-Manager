@@ -1,139 +1,128 @@
 # Prompt Manager
 
-A local workspace for creating, editing, auditing, comparing, previewing, and versioning custom instructions, prompts, megaprompts, and AGENTS.md files, with a changelog backed by source evidence.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
+![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
-Prompt Manager works with existing `.txt`, `.md`, `.mdc`, `.yaml`, and `.yml` files. Editing, platform preview, search, revision history, deterministic comparisons, and manual changelog entries work without an AI provider. Optional AI operations help explain, audit, improve, or predict the effects of selected changes; suggestions require user review.
+Prompt Manager is a desktop app for writing, checking, comparing and versioning custom instructions, prompts and `AGENTS.md` files. It works on the text files you already have, on your own computer. AI is optional.
 
-**Status:** version 0.2.0. Windows only: other operating systems are not supported. The interface is available in Vietnamese and English and switches instantly; this documentation is in English.
+![Two rule files from two folders compared. The list shows what changed, was lost, was added and moved, with an answer about the meaning under each.](docs/images/automatic-diff.webp)
 
-[Getting started](#getting-started) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Report an issue](https://github.com/lead21pc/Prompt-Manager/issues) · [MIT license](LICENSE)
+*Sample files and sample answers.*
+
+[Install](#install) · [Usage](#usage) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Contributing](#contributing)
+
+## Why
+
+A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still demands the same thing.
+
+Prompt Manager treats instructions as something you engineer:
+
+- Every version is kept with its exact text, and you can see which one it came from.
+- A change is described by the rule it affects, with the two texts as evidence.
+- What was measured in the text is kept apart from what a model was seen to do. A diff or an AI opinion never counts as a behavior test.
 
 ## Features
 
-| Area | Available functionality |
-| --- | --- |
-| Areas | Start from three areas: Custom Instruction, Prompt / Megaprompt, and AGENTS.md. The same tools serve all three. The app guesses where a file belongs; you can change it, and nothing is written into the file. |
-| Documents | Create and edit UTF-8 files in their original folders; preserve BOM and LF/CRLF. Unsaved drafts are written to the data folder, with recovery copies every 5 minutes kept for 7 days. |
-| Prompts | Fill `{{variables}}`, copy the finished text, run it twice and compare the answers (or paste answers from elsewhere), see an outline with the size of each section, and find rules that repeat. |
-| Versions | Name versions, mark the one in use, see which came from which, compare any two, and record which version a project took its core from. The app reports when that core has moved on. |
-| Navigation | Browse folders, filter paths, search content, and inspect Markdown/YAML structure. |
-| Preview | Show the unsaved draft as ChatGPT, Claude Projects, Gemini Gems, Claude Code, Agent Skills, Copilot, Cursor, or AGENTS.md would receive it, with length limits and required fields checked. |
-| History | Store immutable snapshots and inspect earlier revisions. |
-| Comparison | Compare CURRENT files or revisions across documents, with split/inline views and change navigation. |
-| Checking | Check any prompt by hand with a guided list and simple measurements, or ask an AI. Long text is checked part by part. Prompts copied from elsewhere can be pasted into Compare and Audit without saving a file. |
-| AI assistance | Run Explain, Audit, Improve, or Predict on selected text or diff facts. Applying an improvement updates the draft; saving remains a separate action. |
-| Changelog | Record a Change, attach one or more Changes to an Entry, review its evidence, then accept or reject it. |
-| Library | Guides with outlines to copy for changelogs, rationales, and audits, a FAQ, and an analysis of three project instructions built on one core. |
-| Interface | Eight tabs (Home, Write, Compare, Audit, Changelog, Versions, Library, Settings), Simple and Advanced modes, light and dark themes, adjustable diff colours, text size and scale. Designed for desktop windows from 960 px wide to 4K. |
-| Desktop | Run the React interface and local backend in Electron on Windows. |
+- **Three areas, one set of tools.** Custom Instruction, Prompt / Megaprompt, and AGENTS.md (with `CLAUDE.md`, `SKILL.md`, Cursor and Copilot rules).
+- **Write with a preview.** See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. You can correct a limit in Settings.
+- **Compare across folders.** Open several folders at once, then drag or tick any two files, or paste text from elsewhere.
+- **Automatic Diff.** Lists only what changed, was lost, was added, or moved.
+- **Ask Agents.** Asks a connected AI whether each difference keeps, weakens, strengthens or drops the meaning. Without an AI, copy the question into any chat.
+- **Versions.** Name versions, mark the one in use, and see when a project has fallen behind the core it was built on.
+- **Changelog.** Turn a comparison into an entry with its evidence, then accept or reject it.
+- **Audit.** Check a text by hand with a guided list, or with an AI, whole or part by part.
+- **Prompt tools.** Fill `{{variables}}`, compare two answers, and find repeated rules.
+- **Protection from crashes.** Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days.
+- **Vietnamese and English**, switched instantly. Simple and Advanced modes, light and dark themes.
 
-The project treats an instruction set as an engineered artifact: each version is a hypothesis about behavior, changes are described by the guarantee they affect, and evidence about the text is kept apart from evidence about the model. A physical diff describes changed text. AI interpretations and predictions do not establish verified runtime behavior. Changelog acceptance records a user decision, not a benchmark result.
+<details>
+<summary>More screenshots</summary>
 
-## Getting started
+![The Write tab with the editor on the left and the platform preview on the right](docs/images/write.webp)
 
-### Requirements
+![The Compare tab in the dark theme with a side-by-side diff](docs/images/compare-dark.webp)
 
-- Node.js **22.13.0 or later**, with `node:sqlite` available.
-- npm, which comes with Node.js. Git is optional: you can also download the source as a ZIP from GitHub.
-- Windows x64. macOS and Linux are not supported.
+</details>
 
-Internet access is needed to install dependencies, including the Electron runtime. Ordinary document operations work offline after installation.
+## Requirements
 
-### Open the app
+- Windows x64. Other operating systems are not supported.
+- [Node.js](https://nodejs.org) 22.13.0 or later, which includes npm.
+- An internet connection for the first start, to download the libraries.
 
-```powershell
-git clone https://github.com/lead21pc/Prompt-Manager.git
-```
+## Install
 
-Open the folder and double-click **`Prompt Manager.bat`**.
+1. Get the source, with Git or with **Code › Download ZIP** on GitHub:
 
-There is no packaged `.exe` of this app. The `.bat` file runs the source you have:
+   ```powershell
+   git clone https://github.com/lead21pc/Prompt-Manager.git
+   ```
 
-1. It checks that Node.js is recent enough.
-2. It downloads the libraries when `package-lock.json` has changed, including the Electron runtime that draws the window. The first run needs a connection and can take a few minutes.
-3. It builds the app when the source has changed. If the build fails, it shows the error and does not open an old build.
-4. It opens the app and closes its own window.
+2. Open the folder and double-click **`Prompt Manager.bat`**.
 
-To update, run `git pull` (or replace the folder with a new download) and open the same file. To change the app, edit the source and open the same file; no pull request is needed for your own copy. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs). Your data lives in `%APPDATA%\Prompt Manager`, outside this folder, so updating the source does not touch it. (Only the browser mode below keeps its data in the checkout, under `data/`.)
+The first start downloads the libraries and builds the app, which can take a few minutes. Later starts open the app directly.
 
-If the app is open while the source has changed, close it first; the file says so instead of replacing files in use.
+There is no `.exe`: the `.bat` file runs the source you have, so you can read it and change it. After you edit the source, open the same file and it rebuilds what changed. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs).
 
-### Run in a browser
+**Update:** close the app, run `git pull` or replace the folder with a new download, then open the `.bat` file again. Your data is in `%APPDATA%\Prompt Manager`, outside the source folder.
 
-For development without the desktop window:
+**Uninstall:** delete the source folder. Delete `%APPDATA%\Prompt Manager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
+
+## Usage
+
+1. On **Home**, choose an area, then add a folder or create a file.
+2. In **Write**, edit the file and save it. Nothing is written to your file until you save.
+3. In **Compare**, choose two files. Press **Automatic Diff** to see only the differences.
+4. Press **Record change** when a difference is worth documenting, then describe it in **Changelog**.
+5. In **Versions**, name the text you put to use and mark it as in use.
+
+The [user guide](docs/USAGE.md) covers every tab, backups and troubleshooting. **Library** in the app explains how to write changelogs, rationales and audits.
+
+## AI and your data
+
+Everything except the AI functions works without an account or an API key. To use AI, open **Settings › AI connection** and connect one of these:
+
+- a local model through LM Studio or Ollama;
+- an installed command-line tool: Claude Code, Codex CLI or Gemini CLI;
+- an API: Gemini, OpenAI, Anthropic, OpenRouter, or a compatible endpoint of your own.
+
+Know this before you connect one:
+
+- The text you ask about is sent to the provider you chose. **Ask Agents** sends the listed differences and, when they fit, both whole texts.
+- API keys are stored **unencrypted** in `db.json` in the data folder. Do not share that file.
+- Automated tests use a simulated provider. The quality of real AI answers has not been measured.
+
+## Limitations
+
+- Comparisons work on wording. A rule that was fully reworded appears as one lost and one added.
+- The preview shows content and length, not the look of each platform. Limits that a vendor does not publish are labelled.
+- Files changed by another program are noticed when you scan, search, open or compare, not at once.
+- There is no installer, automatic update or plugin system.
+
+## Development
 
 ```powershell
 npm ci
-npm run dev
-```
-
-Open <http://127.0.0.1:3000>. Add an existing folder by its absolute path, then open a supported file. No API key or environment file is required.
-
-## Basic workflow
-
-1. On Home, choose an area, then add a folder or create a file.
-2. Edit and explicitly save the file. The save history of each file is in Versions.
-3. Record a version when you put a file to use, and mark it as in use.
-4. Compare two files, versions, or pasted texts, and record a Change when the difference is worth documenting.
-5. In Changelog, select one or more recorded Changes and write an Entry, or request an AI suggestion.
-6. Inspect the evidence, edit the wording, and accept or reject the Entry.
-
-See the [user guide](docs/USAGE.md) for draft recovery, AI configuration, evidence, dates, and data storage.
-
-## AI configuration and data
-
-Provider settings are in **Settings › AI connection**. Save a key and model there, then choose the provider in the Audit or Changelog tab; both read the saved settings when opened, so no restart is needed.
-
-AI is optional and can come from a local model (LM Studio, Ollama), an installed command-line tool (Claude Code, Codex CLI, Gemini CLI, using its own sign-in), or an API (Gemini, OpenAI, Anthropic, OpenRouter, a custom endpoint). Availability depends on the configured endpoint, model, and credentials; this list is not a claim that every live provider has been tested.
-
-- Selection operations send selected text, derived nearby context, any selected diff facts, and the optional instruction. Sending the full selected document is an explicit option.
-- Changelog generation sends the selected Changes' provenance and changed lines, plus the optional instruction. It does not send the full workspace.
-- External provider calls can transmit document content and paths to that provider. Review the source/context and provider configuration before running an operation.
-- Provider API keys are stored **unencrypted** in the local `db.json`. Do not commit or share app data containing credentials.
-
-Workspace metadata, snapshots, changelog records, and drafts are stored locally. [Storage locations and backup guidance](docs/USAGE.md#data-storage-and-backups) differ between browser and desktop runs.
-
-## Current limitations
-
-- Audit checks rule conflicts, ownership, triggers, and lost guarantees, but it does not map findings to your own rule or failure-mode catalogue. Checking part by part can miss two clashing rules in different parts.
-- Core drift and similar rules are found by comparing text. Reworded rules are not recognised, and a missing sentence may have been left out on purpose.
-- Preview reproduces content and length, not each platform's interface. Limits are dated data in `src/instruction-platforms.ts`; figures without a vendor source are labelled as unofficial.
-- Technical details from the operating system or the YAML parser are shown as received.
-- Only Windows x64 is supported. There is no installer, signed package, or automatic update; the app runs from its source folder.
-- External file changes are observed on scan, search, open, or comparison; there is no filesystem watcher. Hash checks reduce overwrite risk but are not a cross-application filesystem lock.
-- AI predictions and changelog suggestions require review. Automated provider tests use local HTTP fixtures, not live model quality evaluations.
-- Not implemented: a plugin system, editing the kept text of a version, automatic Git changelogs, and semantic search.
-
-## Development and verification
-
-```powershell
-npm run lint
-npm test
+npm run dev          # browser version at http://127.0.0.1:3000
+npm run lint         # type check
+npm test             # backend tests
 npm run build
-npm run desktop:compile
-npm run test:ui
-npm run test:desktop
+npm run test:ui      # browser tests, need Microsoft Edge
 ```
 
-Browser tests require Microsoft Edge. Desktop tests open actual Electron windows and require a graphical Windows session. See [development instructions](docs/DEVELOPMENT.md) for prerequisites, test scope, configuration, and repository layout.
+The app uses React, TypeScript, Express, SQLite and Electron. See the [development guide](docs/DEVELOPMENT.md) for the architecture, the desktop tests and the configuration.
 
-## Contributing and support
+`legacy/` and `legacy_demo/` hold earlier versions for reference. They are not part of the app.
 
-Maintained by Sheeplark ([lead21pc](https://github.com/lead21pc)). Use [GitHub Issues](https://github.com/lead21pc/Prompt-Manager/issues) for reproducible bugs and feature proposals, and [pull requests](https://github.com/lead21pc/Prompt-Manager/pulls) for changes.
+## Contributing
 
-For a bug report, include the commit or package version, Windows and Node.js versions where applicable, exact reproduction steps, expected and actual behavior, and sanitized logs or a small sample document. Remove API keys and private document content.
+Bug reports, ideas and pull requests are welcome.
 
-Keep changes focused, explain the behavior being changed, and run the relevant checks in the [development guide](docs/DEVELOPMENT.md#verification). Discuss substantial changes in an issue before implementing them.
-
-## Documentation and historical code
-
-- [User guide](docs/USAGE.md): documents, comparisons, AI operations, changelogs, and recovery.
-- [Development guide](docs/DEVELOPMENT.md): source setup, architecture, tests, and the launcher.
-- [legacy/](legacy/): the previous GitHub root, preserved from commit `038f9f04d31909537a009d51aab722b4613d18a1`.
-- [legacy_demo/](legacy_demo/): an earlier prototype retained in local development history.
-
-The repository root contains the current application. The archived directories are historical references, not current setup instructions or build inputs. The prompt library of version 0.1 has been removed. If your data file still holds prompts from it, Settings offers to write them to the open folder as ordinary files; the old data is left as it is.
+- **Bugs:** open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with the version, your Windows and Node.js versions, the steps, and what you expected. Remove API keys and private text first.
+- **Larger changes:** open an issue before you write the code.
+- **Pull requests:** keep each one to a single topic and run the [checks](docs/DEVELOPMENT.md#verification). Write commits as `type: summary` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`), followed by a short paragraph on what changed.
 
 ## License
 
-Licensed under the [MIT License](LICENSE). Third-party dependencies retain their respective licenses.
+[MIT](LICENSE) © 2026 Sheeplark. Third-party libraries keep their own licenses.
