@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
-import { PLATFORMS, PLATFORMS_CHECKED_AT, countChars, countLines, detectPlatform, inspectInstruction, splitFrontmatter } from '../instruction-platforms';
+import { PLATFORMS, PLATFORMS_CHECKED_AT, countChars, countLines, detectPlatform, inspectInstruction, splitFrontmatter, withLimits } from '../instruction-platforms';
 import { copyText } from './clipboard';
 import { toMessage, useUi } from '../settings';
 import type { Message } from '../settings';
@@ -16,9 +16,9 @@ function remembered(id: string, path: string) {
 
 /** Shows the unsaved draft as each platform would receive it. It never changes the document. */
 export default function InstructionPreview({ documentId, path, text }: { documentId: string; path: string; text: string }) {
-  const { L, say, n, lang } = useUi();
+  const { L, say, n, lang, limits } = useUi();
   const [platformId, setPlatformId] = useState(() => remembered(documentId, path));
-  const platform = PLATFORMS.find(p => p.id === platformId)!;
+  const platform = useMemo(() => withLimits(PLATFORMS.find(p => p.id === platformId)!, limits), [platformId, limits]);
   const [view, setView] = useState<'raw' | 'formatted' | null>(null);
   const [limitIndex, setLimitIndex] = useState(0);
   const [copied, setCopied] = useState<Message>('');

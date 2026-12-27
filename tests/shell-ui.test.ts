@@ -92,10 +92,9 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     await page.getByRole('button', { name: 'So sánh A/B', exact: true }).click(); await page.getByTestId('physical-diff').waitFor();
     const box = (selector: string) => page.locator(selector).evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
     const near = (a: number, b: number, what: string, slack = 2) => assert.ok(Math.abs(a - b) <= slack, `${what}: ${a} vs ${b}`);
-    const filesBox = await box('.files'), sides = await box('.sides'), result = await box('.result');
-    near(filesBox.width, sides.width, 'equal halves'); near(filesBox.right, sides.left, 'one block'); near(filesBox.top, sides.top, 'same top'); near(filesBox.bottom, sides.bottom, 'same bottom');
-    near(result.left, filesBox.left, 'diff starts at the block'); near(result.right, sides.right, 'diff ends at the block'); near(result.bottom, 900, 'diff reaches the window bottom', 40);
-    near((await box('.heads > :last-child')).left, sides.left, 'the halves line up');
+    const filesBox = await box('.files'), sideA = await box('.side[data-side=A]'), sideB = await box('.side[data-side=B]'), result = await box('.result');
+    near(sideA.width, sideB.width, 'equal sides'); near(filesBox.top, sideA.top, 'same top'); near(sideA.top, sideB.top, 'same top');
+    near(result.left, filesBox.left, 'diff starts at the files'); near(result.right, sideB.right, 'diff ends at side B'); near(result.bottom, 900, 'diff reaches the window bottom', 40);
     for (const [name, text] of [['A', left], ['B', right]]) {
       await page.getByRole('button', { name: `Sao chép ${name}`, exact: true }).click(); await page.getByRole('status').filter({ hasText: `Đã sao chép ${name}.` }).waitFor();
       // The Windows clipboard stores line breaks as CRLF.
@@ -104,15 +103,18 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     const oldPane = page.getByTestId('diff-old-pane'), newPane = page.getByTestId('diff-new-pane');
     const topRow = (pane: typeof newPane) => pane.evaluate(el => ([...el.children] as HTMLElement[]).find(r => r.offsetTop + r.offsetHeight > el.scrollTop + 2)!.dataset.row);
     await newPane.evaluate(el => { el.scrollTop = (el.children[40] as HTMLElement).offsetTop; });
-    await page.getByRole('button', { name: 'Phóng to B', exact: true }).click();
-    assert.equal(await oldPane.isVisible(), false); assert.equal(await page.locator('.files').isVisible(), false); assert.equal(await topRow(newPane), '40');
-    near((await box('[data-testid=diff-new-pane]')).width, result.width, 'one side takes the full width');
-    assert.ok((await box('[data-testid=diff-new-pane]')).height > result.height, 'an expanded side is taller than the whole diff box was');
-    await page.getByRole('button', { name: 'Thu nhỏ lại', exact: true }).click();
-    assert.equal(await page.locator('.files').isVisible(), true); assert.equal(await topRow(newPane), '40'); assert.equal(await topRow(oldPane), '40', 'the hidden side comes back at the same row');
-    await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).click();
-    assert.equal(await oldPane.isVisible() && await newPane.isVisible(), true); assert.equal(await page.locator('.sides').isVisible(), false);
-    await page.getByRole('button', { name: 'Thu nhỏ lại', exact: true }).click();
+    const lifted = page.locator(':popover-open'), covers = async () => { const b = await box(':popover-open'); assert.ok(b.width > 1300 && b.height > 800, JSON.stringify(b)); };
+    await page.getByRole('button', { name: 'Phóng to B', exact: true }).click(); await page.waitForTimeout(250);
+    assert.equal(await oldPane.isVisible(), false); await covers(); assert.equal(await topRow(newPane), '40');
+    near((await box('[data-testid=diff-new-pane]')).width, (await box(':popover-open')).width, 'one side takes the full width', 4);
+    await page.getByRole('button', { name: 'Thu nhỏ lại', exact: true }).click(); assert.equal(await lifted.count(), 0);
+    assert.equal(await topRow(newPane), '40'); assert.equal(await topRow(oldPane), '40', 'the hidden side comes back at the same row');
+    // Esc and a click outside close it. The click does nothing else, even on top of a tab, and the reading position stays.
+    for (const shut of [() => page.keyboard.press('Escape'), () => page.mouse.click(14, 285)]) {
+      await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).click(); await page.waitForTimeout(250); await covers(); assert.equal(await oldPane.isVisible() && await newPane.isVisible(), true);
+      await shut(); await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).waitFor(); assert.equal(await lifted.count(), 0);
+      assert.equal(await rail.locator('[data-tab=diff]').getAttribute('aria-current'), 'page'); assert.equal(await topRow(newPane), '40'); near((await box('.result')).height, result.height, 'back in its place');
+    }
 
     // Fresh windows at real desktop sizes: nothing is cut off sideways and the shell fills the window exactly.
     const check = async (width: number, height: number, tab: Page) => {

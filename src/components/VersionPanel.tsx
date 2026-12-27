@@ -3,7 +3,7 @@ import { PhysicalDiff } from './PhysicalDiff';
 import { api } from '../api';
 import { AREAS, toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
-import { PLATFORMS, PROMPT_TARGET, deploymentTargets, detectPlatform, joinTarget, measure, splitTarget } from '../instruction-platforms';
+import { PLATFORMS, PROMPT_TARGET, deploymentTargets, detectPlatform, joinTarget, measure, splitTarget, targetLimit } from '../instruction-platforms';
 import { lineageOrder, suggestKind, suggestLabel } from '../version-lineage';
 import type { DocumentKind } from '../document-kind';
 import type { CoreReport, InstructionVersion, VersionName, VersionStatus } from '../version-types';
@@ -18,7 +18,7 @@ const suggestLine = (path: string) => path.split(/[\\/]/).at(-1)!.replace(/\.[^.
 
 /** Named versions of the area you are in. Registering reads the file; nothing here writes to it. */
 export default function VersionPanel({ visible, workspaceId, documents, opened }: { visible: boolean; workspaceId: string; documents: WorkspaceDocument[]; opened?: string }) {
-  const { L, say, n, when, area, adv } = useUi();
+  const { L, say, n, when, area, adv, limits } = useUi();
   const [versions, setVersions] = useState<InstructionVersion[]>([]), [everywhere, setEverywhere] = useState<VersionName[]>([]);
   const [chosen, setChosen] = useState(''), [ticked, setTicked] = useState<string[]>([]), [error, setError] = useState<Message>(''), [busy, setBusy] = useState(false);
   const [report, setReport] = useState<CoreReport | null>(null), [diff, setDiff] = useState<{ data: DocumentComparison; names: [string, string] } | null>(null);
@@ -56,7 +56,7 @@ export default function VersionPanel({ visible, workspaceId, documents, opened }
       items: [{ documentId: doc.id, expectedHash: doc.currentHash, label: form!.label, kind: suggestKind(form!.label) }] });
     await take(list); setChosen(list.find(v => !before.has(v.id))?.id || ''); setForm(null);
   });
-  const limit = current && deploymentTargets.find(t => t.id === splitTarget(current.target).id)?.limit;
+  const limit = current && targetLimit(splitTarget(current.target).id, limits);
   const cores = everywhere.filter(v => v.id !== current?.id && !(v.workspaceId === current?.workspaceId && v.target === current?.target));
   const pick = ticked.map(id => shown.find(v => v.id === id)).filter(v => !!v) as InstructionVersion[];
   return <section aria-label={L('Cây phiên bản', 'Version tree')} className="stack">

@@ -3,7 +3,9 @@ import { translate } from './messages';
 import type { Lang } from './messages';
 
 /** id names a plan in stored version records; keep it stable when the label changes. */
-export type PlatformLimit = { id?: string; label: string; max: number; unit: 'chars' | 'lines'; kind: 'hard' | 'advice'; official: boolean };
+export type PlatformLimit = { id?: string; label: string; max: number; unit: 'chars' | 'lines'; kind: 'hard' | 'advice'; official: boolean;
+  /** app: read inside the product itself, which the vendor's pages do not mention. own: typed by the person in Settings. */
+  from?: 'app' | 'own' };
 export type InstructionPlatform = {
   id: string; name: string;
   /** field: text pasted into an app's box. file: a file the tool reads from disk. */
@@ -13,15 +15,16 @@ export type InstructionPlatform = {
 export type InstructionCheck = { level: 'ok' | 'info' | 'warn' | 'error'; text: string };
 
 /** Vendors change these numbers. Update the data and this date together; mark figures without a vendor page as unofficial. */
-export const PLATFORMS_CHECKED_AT = '2026-12-26';
+export const PLATFORMS_CHECKED_AT = '2026-12-27';
 export const PLATFORMS: InstructionPlatform[] = [
   { id: 'chatgpt', name: 'ChatGPT · Custom instructions', surface: 'field', target: 'Settings › Personalization › ChatGPT instructions',
     limits: [{ id: 'free', label: 'Free / Go', max: 1500, unit: 'chars', kind: 'hard', official: true },
       { id: 'paid', label: 'Plus / Pro / Business / Enterprise / Edu', max: 5000, unit: 'chars', kind: 'hard', official: true }],
     source: 'https://help.openai.com/en/articles/8096356-custom-instructions-in-chatgpt' },
   { id: 'chatgpt-project', name: 'ChatGPT · Project instructions', surface: 'field', target: 'Project › Project instructions',
-    limits: [{ label: 'Project', max: 8000, unit: 'chars', kind: 'advice', official: false }] },
-  { id: 'claude-project', name: 'Claude · Project instructions', surface: 'field', target: 'Project › Set project instructions', limits: [],
+    limits: [{ label: 'Project', max: 8000, unit: 'chars', kind: 'hard', official: false, from: 'app' }] },
+  { id: 'claude-project', name: 'Claude · Project instructions', surface: 'field', target: 'Project › Set project instructions',
+    limits: [{ label: 'Project', max: 32768, unit: 'chars', kind: 'hard', official: false, from: 'app' }],
     source: 'https://support.claude.com/en/articles/9519177-how-can-i-create-and-manage-projects' },
   { id: 'gemini-gem', name: 'Gemini · Gem', surface: 'field', target: 'Gem editor › Instructions',
     limits: [{ label: 'Gem', max: 4000, unit: 'chars', kind: 'advice', official: false }],
@@ -38,12 +41,19 @@ export const PLATFORMS: InstructionPlatform[] = [
   { id: 'agents-md', name: 'AGENTS.md', surface: 'file', target: 'AGENTS.md', limits: [] },
 ];
 
+/** People see a new limit before anyone can update this file, so Settings may replace a figure. The key matches the deployment target. */
+export type OwnLimits = Record<string, number>;
+export const limitKey = (platform: InstructionPlatform, limit: PlatformLimit) => limit.id ? `${platform.id}:${limit.id}` : platform.id;
+const own = (limit: PlatformLimit, max?: number): PlatformLimit => max && max !== limit.max ? { ...limit, max, official: false, from: 'own' } : limit;
+export const withLimits = (platform: InstructionPlatform, limits: OwnLimits): InstructionPlatform => ({ ...platform, limits: platform.limits.map(l => own(l, limits[limitKey(platform, l)])) });
 export type DeploymentTarget = { id: string; name: string; limit?: PlatformLimit };
 /** One target per budget: plans with their own hard limit need their own text. */
 export const deploymentTargets: DeploymentTarget[] = PLATFORMS.flatMap((p): DeploymentTarget[] => {
   const plans = p.limits.filter(l => l.id);
   return plans.length ? plans.map(limit => ({ id: `${p.id}:${limit.id}`, name: `${p.name} · ${limit.label}`, limit })) : [{ id: p.id, name: p.name, limit: p.limits[0] }];
 });
+
+export const targetLimit = (id: string, limits: OwnLimits) => { const limit = deploymentTargets.find(t => t.id === id)?.limit; return limit && own(limit, limits[id]); };
 
 /** Prompts are sent as messages, so they have no platform box or limit. */
 export const PROMPT_TARGET = 'prompt';
@@ -89,7 +99,7 @@ export function inspectInstruction(platform: InstructionPlatform, text: string, 
   for (const limit of platform.limits) {
     const used = measure(platform.id === 'agent-skill' ? front.body : text, limit.unit), over = used - limit.max, hard = limit.kind === 'hard';
     const amount = `${translate(limit.label, lang)}: ${number(used)}/${number(limit.max)} ${limit.unit === 'chars' ? L('ký tự', 'characters') : L('dòng', 'lines')}`;
-    const suffix = limit.official ? '' : L(' (số chưa có nguồn chính thức)', ' (no official source for this figure)');
+    const suffix = limit.official ? '' : limit.from === 'own' ? L(' (số của bạn)', ' (your figure)') : limit.from === 'app' ? L(' (thấy trong app, hãng không công bố)', ' (seen in the app, not published)') : L(' (số chưa có nguồn chính thức)', ' (no official source for this figure)');
     if (over > 0) add(hard ? 'error' : 'warn', `${amount}, ${hard ? 'vượt giới hạn' : 'dài hơn mức khuyến nghị'} ${number(over)}${suffix}.`, `${amount}, ${number(over)} over the ${hard ? 'limit' : 'recommended length'}${suffix}.`);
     else add('ok', `${amount}, còn ${number(-over)}${suffix}.`, `${amount}, ${number(-over)} left${suffix}.`);
   }

@@ -90,15 +90,18 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     assert.equal(await comparison.getByRole('button', { name: 'So sánh A/B', exact: true }).isDisabled(), true);
     await page.getByRole('checkbox', { name: /ci_rules.yaml/ }).check();
     const other = path.join(directory, 'other'); fs.mkdirSync(other);
-    await addFolder(page, other);
-    await comparison.getByText('Đã chọn 0').waitFor(); // Registration is asynchronous.
-    assert.equal(await a.inputValue(), ''); assert.equal(await b.inputValue(), '');
-    assert.match(await comparison.innerText(), /Đã chọn 0/); assert.equal(await filter.inputValue(), '');
-    // Selecting the previous registered workspace also resets comparison state.
-    const workspaces = await (await fetch(base + '/api/local/workspaces')).json() as any;
-    await page.getByLabel('Workspace đã đăng ký').selectOption(workspaces.workspaces.find((w: any) => w.rootPath === fs.realpathSync(root)).id);
-    assert.match(await comparison.innerText(), /Đã chọn 0/);
-    await page.getByRole('checkbox', { name: /ci_rules.yaml/ }).check();
+    fs.writeFileSync(path.join(other, 'project.md'), 'other folder');
+    const notes = page.getByLabel('Chọn so sánh notes.txt', { exact: true }); await notes.check();
+    const pair = [await a.inputValue(), await b.inputValue()], active = (await (await fetch(base + '/api/local/workspaces')).json() as any).activeWorkspaceId;
+    await comparison.getByTestId('physical-diff').waitFor(); await filter.fill('t');
+    // Adding, closing and reopening a folder leaves the pair, the result, the filter and the folder being written in alone.
+    const still = async () => { assert.deepEqual([await a.inputValue(), await b.inputValue()], pair); assert.equal(await comparison.getByTestId('physical-diff').isVisible(), true); assert.equal(await filter.inputValue(), 't'); };
+    await addFolder(page, other); const added = page.getByRole('group', { name: 'other', exact: true }); await added.getByRole('checkbox', { name: /project.md/ }).waitFor(); await still();
+    await added.getByRole('button', { name: 'Đóng thư mục other', exact: true }).click(); await added.waitFor({ state: 'detached' }); await still();
+    await page.getByRole('button', { name: 'Đóng thư mục corpus', exact: true }).click(); await page.getByRole('group', { name: 'corpus', exact: true }).waitFor({ state: 'detached' }); await still();
+    for (const root of await page.getByLabel('Workspace đã đăng ký').locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value).filter(Boolean))) await page.getByLabel('Workspace đã đăng ký').selectOption(root);
+    await added.waitFor(); await still();
+    assert.equal((await (await fetch(base + '/api/local/workspaces')).json() as any).activeWorkspaceId, active);
     await page.reload();
     await page.getByRole('checkbox', { name: /ci_rules.yaml/ }).waitFor();
     assert.match(await comparison.innerText(), /Đã chọn 0/);

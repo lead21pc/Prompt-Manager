@@ -2,7 +2,8 @@ import React from 'react';
 import PromptAIIntegration from './PromptAIIntegration';
 import { PhysicalDiff } from './PhysicalDiff';
 import { api } from '../api';
-import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, resetLook, setSettings, toMessage, useUi } from '../settings';
+import { PLATFORMS, PLATFORMS_CHECKED_AT, limitKey } from '../instruction-platforms';
+import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, isLimit, resetLook, setSettings, toMessage, useUi } from '../settings';
 import type { Message, Pair, Settings, Tab } from '../settings';
 import type { DocumentDiff } from '../workspace-types';
 
@@ -14,6 +15,17 @@ function Segmented<K extends keyof Settings>({ name, legend, options }: { name: 
     <button key={String(option)} type="button" aria-pressed={value === option} onClick={() => setSettings({ [name]: option } as Partial<Settings>)}>{label}</button>)}</div></fieldset>;
 }
 
+/** Vendors change these numbers without notice, so each one can be corrected here instead of in the code. */
+function PlatformLimits() {
+  const { L, say, n, limits } = useUi();
+  const set = (key: string, value?: number) => { const next = { ...limits }; if (value) next[key] = value; else delete next[key]; setSettings({ limits: next }); };
+  return <section className="box pad" aria-label={L('Giới hạn nền tảng', 'Platform limits')}><h2>{L('Giới hạn nền tảng', 'Platform limits')}</h2>
+    <p>{L(`Số của app được kiểm tra ngày ${PLATFORMS_CHECKED_AT}. Thấy nền tảng đổi số thì sửa ở đây; Xem trước và Phiên bản dùng số mới ngay.`, `The app’s figures were checked on ${PLATFORMS_CHECKED_AT}. If a platform shows another number, correct it here; Preview and Versions use it at once.`)}</p>
+    <ul className="limits">{PLATFORMS.flatMap(p => p.limits.map(limit => { const key = limitKey(p, limit), name = `${p.name} · ${say(limit.label)}`, own = limits[key]; return <li key={key}>
+      <label><span>{name} <small>{own ? L(`số của bạn, app ghi ${n(limit.max)}`, `your figure, the app has ${n(limit.max)}`) : limit.official ? L('hãng công bố', 'published') : limit.from === 'app' ? L('thấy trong app, hãng không công bố', 'seen in the app, not published') : L('chưa có nguồn chính thức', 'no official source')}{limit.kind === 'advice' && ` · ${L('khuyến nghị', 'advice')}`}</small></span>
+        <input key={own || limit.max} type="number" min={1} max={10000000} aria-label={`${L('Giới hạn', 'Limit')} ${name}`} defaultValue={own || limit.max} onBlur={e => { const value = Number(e.target.value); if (!isLimit(value)) e.target.value = String(own || limit.max); else if (value !== (own || limit.max)) set(key, value === limit.max ? undefined : value); }} /></label>
+      <span>{limit.unit === 'chars' ? L('ký tự', 'characters') : L('dòng', 'lines')}</span><button type="button" disabled={!own} aria-label={`${L('Về số của app:', 'Use the app’s figure:')} ${name}`} onClick={() => set(key)}>{L('Về số của app', 'Reset')}</button></li>; }))}</ul></section>;
+}
 /** The library of versions before 0.2 lives in the app's data file. Writing it out as files is the way to go on using it. */
 function OldPrompts() {
   const { L, say, n } = useUi();
@@ -75,6 +87,7 @@ export default function SettingsPanel() {
         <PhysicalDiff diff={sample} sample />
       </section>
     </div>
+    <PlatformLimits />
     <PromptAIIntegration />
     <OldPrompts />
   </div>;
