@@ -75,6 +75,8 @@ test('possible rewordings: a lost and an added sentence that share some words, o
   const joined = differences(a, b, .5, [[found[0].lost.oldUnit!, found[0].added.newUnit!]]), one = joined.filter(d => d.joined);
   assert.deepEqual(one.map(d => [d.kind, d.oldText, d.newText]), [['changed', 'Report every claim that was not checked.', 'Mark each claim you could not check yourself.']]);
   assert.equal(joined.length, list.length - 1); assert.equal(rewordings(joined).length, 0);
+  // A sentence changed in many places is read first for the strong word it rewrites, not for its pieces.
+  assert.deepEqual(reviewFirst(joined).find(r => r.difference.joined)!.reason, ['Đổi · viết lại, quanh “every”', 'Changed · rewritten, around “every”']);
   // A join that names sentences which are not lost and added is ignored.
   assert.deepEqual(differences(a, b, .5, [[0, 0], [99, 1]]).map(d => d.kind), list.map(d => d.kind));
 });

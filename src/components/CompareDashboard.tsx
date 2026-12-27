@@ -198,12 +198,12 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
           </> : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để biết câu nào thật sự mất nghĩa, câu nào chỉ được viết lại.', 'Not asked yet. Use the Agent box to learn which sentences really lost their meaning and which were only reworded.')}</small></p>}
           <h2>{L('Có thể chỉ là viết lại', 'Perhaps only reworded')}</h2>
           {maybe.length ? <>
-            <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng; phần còn lại mới là mất thật.`, `${n(maybe.length)} pairs of a lost and an added sentence may be one rule reworded. Join the ones that are; what is left is really lost.`)}</small></p>
+            <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng; phần còn lại mới là mất thật.`, `${n(maybe.length)} ${maybe.length === 1 ? 'pair' : 'pairs'} of a lost and an added sentence may be one rule reworded. Join the ones that are; what is left is really lost.`)}</small></p>
             <ul className="maybe-list">{maybe.slice(0, 3).map(r => <li key={rewordingKey(r)} data-by={r.by}><small>{say(why(r))}</small>
               <button className="quote" data-kind="lost" onClick={() => goTo(r.lost)}><b>A</b>{r.lost.oldText}</button><button className="quote" data-kind="added" onClick={() => goTo(r.added)}><b>B</b>{r.added.newText}</button>{choices(r)}</li>)}</ul>
             {maybe.length > 3 && <button onClick={() => { setOnly(''); setSection(null); setMaybeOnly(true); setView('list'); }}>{L(`Duyệt cả ${n(maybe.length)} cặp`, `Review all ${n(maybe.length)} pairs`)}</button>}
           </> : <p><small>{L('Không còn cặp câu Mất và Thêm nào giống nhau đủ để nghi là viết lại.', 'No lost and added sentences are alike enough to suspect a rewording.')}</small></p>}
-          {(!!decided.join.length || !!decided.no.length) && <p><small>{L(`Bạn đã ghép ${n(decided.join.length)} cặp, bỏ ${n(decided.no.length)} cặp.`, `You joined ${n(decided.join.length)} pairs and turned down ${n(decided.no.length)}.`)}</small> {!!decided.no.length && <button onClick={() => decide({ ...decided, no: [] })}>{L('Hiện lại các cặp đã bỏ', 'Show the turned-down pairs again')}</button>}</p>}
+          {(!!decided.join.length || !!decided.no.length) && <p><small>{L(`Bạn đã ghép ${n(decided.join.length)} cặp, bỏ ${n(decided.no.length)} cặp.`, `Pairs joined: ${n(decided.join.length)}; turned down: ${n(decided.no.length)}.`)}</small> {!!decided.no.length && <button onClick={() => decide({ ...decided, no: [] })}>{L('Hiện lại các cặp đã bỏ', 'Show the turned-down pairs again')}</button>}</p>}
         </section>
       </div>
     </div>;

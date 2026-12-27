@@ -35,11 +35,13 @@ export function reviewFirst(list: Difference[], keep = 5): Review[] {
         const runs: string[] = []; let run = '';
         for (const p of d.words || []) { if (pick(p)) run += p.value; else if (!(p.added || p.removed) && !/^\s*$/.test(p.value)) { if (run.trim()) runs.push(run.trim().replace(/\s+/g, ' ')); run = ''; } else if (!(p.added || p.removed)) run += p.value; }
         if (run.trim()) runs.push(run.trim().replace(/\s+/g, ' '));
-        return runs.join(' … ');
+        return runs;
       };
-      const removed = parts(p => !!p.removed), added = parts(p => !!p.added);
-      const touched = strong(removed).length + strong(added).length > 0, from = short(removed), to = short(added);
-      const reason: Pair = from && to ? [`Đổi · “${from}” thành “${to}”`, `Changed · “${from}” to “${to}”`] : from ? [`Đổi · bỏ “${from}”`, `Changed · drops “${from}”`] : [`Đổi · thêm “${to}”`, `Changed · adds “${to}”`];
+      const removed = parts(p => !!p.removed), added = parts(p => !!p.added), word = strong(removed.join(' '))[0] || strong(added.join(' '))[0];
+      const touched = !!word, from = short(removed.join(' … ')), to = short(added.join(' … '));
+      // Changed in many places, the sentence was rewritten: the word that matters says more than the pieces.
+      const reason: Pair = removed.length + added.length > 3 ? (word ? [`Đổi · viết lại, quanh “${word}”`, `Changed · rewritten, around “${word}”`] : ['Đổi · viết lại cả câu', 'Changed · rewritten'])
+        : from && to ? [`Đổi · “${from}” thành “${to}”`, `Changed · “${from}” to “${to}”`] : from ? [`Đổi · bỏ “${from}”`, `Changed · drops “${from}”`] : [`Đổi · thêm “${to}”`, `Changed · adds “${to}”`];
       return [{ d, index, score: touched ? 3 : 1, reason }];
     }
     if (d.kind === 'added') { const word = strong(d.newText)[0]; return word ? [{ d, index, score: 1, reason: [`Thêm · có “${word}”`, `Added · says “${word}”`] as Pair }] : []; }
