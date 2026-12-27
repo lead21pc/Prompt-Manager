@@ -1,15 +1,7 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
+import { similarity, tokens } from '../src/differences';
 import type { DocumentDiff, DiffRow } from '../src/workspace-types';
 
-const tokens = (line: string) => line.toLowerCase().match(/[\p{L}\p{M}\p{N}_]+/gu) || [];
-function similarity(a: string[], b: string[]) {
-  if (!a.length || !b.length) return 0;
-  const counts = new Map<string, number>();
-  for (const word of a) counts.set(word, (counts.get(word) || 0) + 1);
-  let shared = 0;
-  for (const word of b) { const left = counts.get(word) || 0; if (left) { shared++; counts.set(word, left - 1); } }
-  return 2 * shared / (a.length + b.length);
-}
 // Pair the lines of one changed block. Similar lines anchor the alignment, so an inserted line does not shift
 // every later pair; lines between anchors keep the plain positional pairing.
 function pairLines(removed: string[], added: string[]): [number | undefined, number | undefined][] {

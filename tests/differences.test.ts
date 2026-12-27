@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { differences, questionText } from '../src/differences';
+import { WorkspaceStore } from '../backend/workspace';
+import { ChangelogStore } from '../backend/changelog';
+import { parseResult, resolveOperation } from '../backend/llm-operation';
+import type { OperationRequest } from '../src/operation-types';
+
+const brief = (a: string, b: string) => differences(a, b).map(d => [d.kind, d.oldText, d.newText]);
+test('differences: changed, lost, added and moved sentences, in reading order, with lines and sections', () => {
+  const a = '# Scope\n- Ask before any change to a file.\n- Mark every claim that was not checked.\n- Keep the scope.\n\n# Report\nSay plainly what failed. Report what was not tested. Stop when the goal is met.\n';
+  const b = '# Scope\n- Ask only before a risky change to a file.\n- Report what was not tested.\n- Keep the scope.\n\n# Report\nSay plainly what failed. Stop when the goal is met. Name the module first.\n';
+  const found = differences(a, b);
+  assert.deepEqual(found.map(d => d.kind), ['changed', 'lost', 'moved', 'added']);
+  assert.deepEqual(found.map(d => d.id), ['d1', 'd2', 'd3', 'd4']);
+  assert.deepEqual([found[2].oldLine, found[2].newLine, found[2].oldSection, found[2].newSection], [7, 3, 'Report', 'Scope']);
+  assert.ok(found[0].words!.some(w => w.added) && found[0].words!.some(w => w.removed));
+  assert.equal(found[1].oldText, 'Mark every claim that was not checked.'); assert.equal(found[3].newText, 'Name the module first.');
+});
+test('differences: format, line endings and hard wraps do not count; pairs are one to one', () => {
+  assert.deepEqual(brief('- **Ask** first.\r\n- Keep it short.\r\n', '1. Ask first.\n2. Keep   it short.\n'), []);
+  const long = 'Before changing anything in the project, read the whole file and every caller of the function that will change.';
+  assert.deepEqual(brief(long, long.replace('file and ', 'file and\n')), []);
+  assert.deepEqual(brief('Same rule here.\nSame rule here.', 'Same rule here.'), [['lost', 'Same rule here.', undefined]]);
+  assert.deepEqual(brief('', 'Hỏi trước khi sửa.'), [['added', undefined, 'Hỏi trước khi sửa.']]); assert.deepEqual(brief('x', 'x'), []);
+  const lines = (word: string) => Array.from({ length: 1500 }, (_, i) => `Rule ${i} says that item ${i * 7} must ${word} before step ${i * 3}.`).join('\n'), before = process.cpuUsage().user;
+  assert.equal(differences(lines('run'), lines('finish')).every(d => d.kind === 'changed'), true); assert.ok((process.cpuUsage().user - before) / 1e6 < 6);
+});
+test('questions to paste elsewhere name every difference and carry both texts, in both languages', () => {
+  const list = differences('Old rule text here.', 'Something else entirely now.');
+  for (const lang of ['vi', 'en'] as const) { const text = questionText(list, 'AAA', 'BBB', lang); for (const part of ['[d1]', '[d2]', 'Old rule text here.', 'AAA', 'BBB']) assert.ok(text.includes(part)); }
+});
+test('two folders: meaning request, checked answers, recorded change; other folders stay inactive', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-diff-')), store = new WorkspaceStore(path.join(directory, 'data'));
+  try {
+    for (const [name, text] of [['global', 'Ask before any change.\nMark what was not checked.\nKeep the scope.'], ['project', 'Ask before a risky change.\nKeep the scope.\nSay which claims were not checked, always.\nName the module.']]) { fs.mkdirSync(path.join(directory, name)); fs.writeFileSync(path.join(directory, name, 'ci.md'), text); }
+    const one = store.register(path.join(directory, 'global')), two = store.register(path.join(directory, 'project'), false);
+    assert.equal(store.active(), one.id);
+    const a = store.scan(one.id).documents[0], b = store.scan(two.id, false).documents[0]; assert.equal(store.active(), one.id);
+    const diff = { left: { kind: 'current' as const, documentId: a.id }, right: { kind: 'current' as const, documentId: b.id }, leftHash: a.currentHash, rightHash: b.currentHash, factIds: ['d1', 'd2', 'd3'] };
+    const request: OperationRequest = { contractVersion: 'm2-v1', workspaceId: one.id, operation: 'meaning', selections: [], diff, provider: 'p', model: 'm' }, resolved = resolveOperation(store, request);
+    assert.deepEqual(resolved.differences!.map(d => d.kind), ['changed', 'lost', 'added']); assert.match(resolved.texts!.b, /Name the module/);
+    const answer = (items: unknown[]) => { const r = parseResult('meaning', JSON.stringify({ items }), resolved); assert.equal(r.operation, 'meaning'); return r.operation === 'meaning' ? r.items : []; };
+    const items = answer([{ id: 'd1', meaning: 'weaker', explanation: 'x' }, { id: 'd2', meaning: 'same', explanation: 'y', quote: 'Say which claims were not checked, always.' }, { id: 'd3', meaning: 'lost', explanation: 'z' }]);
+    assert.deepEqual(items.map(i => [i.meaning, i.quoteVerified]), [['weaker', true], ['same', true], ['unclear', true]]);
+    assert.deepEqual(answer([{ id: 'd2', meaning: 'same', explanation: '', quote: 'Not in the text.' }]).map(i => [i.meaning, i.quoteVerified]), [['unclear', true], ['same', false], ['unclear', true]]);
+    assert.throws(() => resolveOperation(store, { ...request, diff: { ...diff, leftHash: '0'.repeat(64) } }), /đã cũ/); assert.throws(() => resolveOperation(store, { ...request, diff: { ...diff, factIds: ['d99'] } }), /không tồn tại/);
+    const log = new ChangelogStore(store), change = log.record({ ...diff, workspaceId: two.id });
+    assert.equal(log.resolve(change).available, true); assert.equal(log.changes(two.id).length, 1); assert.equal(log.changes(one.id).length, 0);
+    assert.throws(() => log.record({ ...diff, workspaceId: one.id }), /không thuộc workspace/);
+  } finally { store.close(); fs.rmSync(directory, { recursive: true, force: true }); }
+});

@@ -48,8 +48,8 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/versions/:id/deployed', (req, res) => res.json(new VersionStore(store).deployed(req.body?.workspaceId, req.params.id)));
   router.delete('/versions/:id', (req, res) => res.json(new VersionStore(store).remove(req.body?.workspaceId, req.params.id)));
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
-  router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));
-  router.post('/workspaces/:id/scan', (req, res) => res.json(store.scan(req.params.id)));
+  router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath, req.body.activate !== false)));
+  router.post('/workspaces/:id/scan', (req, res) => res.json(store.scan(req.params.id, req.body?.activate !== false)));
   router.get('/workspaces/:id/search', (req, res) => res.json(store.search(req.params.id, String(req.query.q || ''))));
   router.get('/documents/:id', (req, res) => res.json(store.open(req.params.id)));
   router.put('/documents/:id', (req, res) => {
