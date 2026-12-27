@@ -32,7 +32,7 @@ test('Update browser: a new version on the remote is noticed at start, listed, r
     await panel.getByRole('alert').filter({ hasText: 'Bạn đã sửa 1 file trong mã của app (code.ts)' }).waitFor(); assert.equal(await panel.getByRole('button', { name: 'Cập nhật', exact: true }).count(), 0);
     git(app, 'checkout', '-q', '--', 'code.ts'); await panel.getByRole('button', { name: 'Kiểm tra bản mới' }).click();
     await panel.getByRole('button', { name: 'Cập nhật', exact: true }).click(); await panel.getByRole('status').filter({ hasText: /Đã cập nhật lên commit \w+\. Đóng app rồi mở lại/ }).waitFor();
-    assert.equal(fs.readFileSync(path.join(app, 'code.ts'), 'utf8'), 'two\n'); await panel.getByText('Đang ở bản mới nhất.').waitFor(); assert.equal(await page.getByRole('button', { name: 'Có bản mới' }).count(), 0);
+    assert.equal(fs.readFileSync(path.join(app, 'code.ts'), 'utf8').replace(/\r\n/g, '\n'), 'two\n'); await panel.getByText('Đang ở bản mới nhất.').waitFor(); assert.equal(await page.getByRole('button', { name: 'Có bản mới' }).count(), 0);
     // Turned off, opening the app asks nobody.
     await panel.getByLabel('Tự kiểm tra khi mở app, mỗi ngày một lần').uncheck(); await page.evaluate(() => localStorage.setItem('pm-update-last', '0'));
     const asked: string[] = []; page.on('request', r => { if (r.url().includes('/api/update')) asked.push(r.url()); });
