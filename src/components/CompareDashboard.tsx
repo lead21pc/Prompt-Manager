@@ -20,7 +20,7 @@ export const KINDS: Record<DifferenceKind, Pair> = { changed: ['Đổi', 'Change
 const MEANINGS: Record<Meaning, Pair> = { same: ['Giữ nguyên', 'Same'], weaker: ['Yếu đi', 'Weaker'], stronger: ['Mạnh hơn', 'Stronger'], different: ['Đổi nghĩa', 'Different'], lost: ['Mất', 'Lost'], new: ['Mới', 'New'], unclear: ['Chưa rõ', 'Unclear'] };
 type View = 'over' | 'list' | 'full' | 'tech';
 const VIEWS: [View, Pair][] = [['over', ['Tổng quan', 'Overview']], ['list', ['Khác biệt', 'Differences']], ['full', ['Cả bài', 'Whole text']], ['tech', ['Kỹ thuật', 'Technical']]];
-const VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log', JOINED = 'pm-joined';
+const PREVIEWS = 3, VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log', JOINED = 'pm-joined';
 /** What a person decided about possible rewordings of one pair of texts: pairs joined, as [oldUnit, newUnit], and pairs turned down. */
 type Decisions = { join: [number, number][]; no: string[] };
 const readDecisions = (pair: string): Decisions => {
@@ -117,13 +117,15 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
   const request = (note2.trim() || L('Viết explanation bằng tiếng Việt.', 'Write every explanation in English.'));
   const build = (batch: Difference[]): OperationRequest => ({ contractVersion: 'm2-v1', workspaceId, operation: 'meaning', selections: [], fullDocument: false, provider: choice!.provider, model: choice!.model,
     ...(choice!.effort ? { effort: choice!.effort } : {}), diff: { ...diff, factIds: batch.map(d => d.id), ...(pairing !== PAIRING.default ? { pairing } : {}), ...(decided.join.length ? { joined: decided.join } : {}) }, userRequest: request });
-  const plan = choice && groups.length ? JSON.stringify([choice, groups.map(g => g.map(d => d.id)), request, pairing, decided.join]) : '';
+  const plan = choice && groups.length && !busy ? JSON.stringify([choice, groups.map(g => g.map(d => d.id)), request, pairing, decided.join]) : '';
   useEffect(() => {
     // Counted on the server from the exact request, a moment after the choice settles.
     const token = ++counting.current; setEstimate(undefined); setPreview(null); setPreviewError('');
     if (!plan) return;
-    const timer = setTimeout(() => void Promise.all(groups.map(g => api<NonNullable<typeof preview>>('/llm-operation/preview', build(g))))
-      .then(found => { if (token === counting.current) { setEstimate(found.reduce((sum, f) => sum + f.inputTokens, 0)); setPreview(found[0]); } }, e => { if (token === counting.current) setPreviewError(toMessage(e)); }), 300);
+    // Each preview recomputes the differences on the server, so the first few batches stand for the rest, at their average.
+    const sample = groups.slice(0, PREVIEWS);
+    const timer = setTimeout(() => void Promise.all(sample.map(g => api<NonNullable<typeof preview>>('/llm-operation/preview', build(g))))
+      .then(found => { if (token === counting.current) { const sum = found.reduce((total, f) => total + f.inputTokens, 0); setEstimate(Math.round(sum + sum / found.length * (groups.length - found.length))); setPreview(found[0]); } }, e => { if (token === counting.current) setPreviewError(toMessage(e)); }), 300);
     return () => clearTimeout(timer);
   }, [plan]);
   useEffect(() => () => { generation.current++; counting.current++; }, []);
