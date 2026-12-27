@@ -50,7 +50,7 @@ Nothing else is copied. A plugin cannot load scripts, styles, fonts or pictures 
 | `ai` | Send text to the AI the person chose for this plugin in Settings, and get the answer. The text leaves the computer if that AI is outside it. |
 | `storage` | Keep up to 1 MB of its own data, on this computer. |
 
-A plugin whose source changes comes back off, with nothing allowed, even under the same id and version. Changing what it may do starts it again, so it never runs with an old set of permissions.
+A plugin whose source changes comes back off, with nothing allowed and none of its old data, even under the same id and version: the app cannot tell an update from another plugin that took the same id. Changing what it may do starts it again, so it never runs with an old set of permissions.
 
 ## Talking to the app
 
@@ -76,7 +76,7 @@ pm.on('lang', ({ lang }) => { /* 'vi' or 'en' */ });
 | `app.context` | nothing | `{ lang, point, granted, version }` |
 | `ui.height`, `{ px }` | nothing | Sets the height of a panel or preview, from 60 to 1600 pixels. |
 | `file.read` | `file.read` | `{ path, kind, text, saved }`, or `null` |
-| `draft.write`, `{ text }` | `draft.write` | `{ ok: true }` |
+| `draft.write`, `{ text, path }` | `draft.write` | `{ ok: true }`. `path` is the one `file.read` gave; the write is refused if another file is open now. Not in the hidden frame of checks and exports. |
 | `compare.read` | `compare.read` | `{ a: { path, text }, b: { path, text }, changes: [{ type, oldLine, newLine, oldText, newText }] }`, or `null` |
 | `ai.call`, `{ text }` | `ai` | `{ success, text, error, usage }` |
 | `storage.get`, `{ key }` / `storage.all` | `storage` | The value, or `null` / every key and value |

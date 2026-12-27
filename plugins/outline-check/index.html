@@ -67,7 +67,7 @@
       try {
         const fresh = await pm.call('file.read'); const trimmed = fresh.text.replace(/[ \t]+$/gm, '');
         if (trimmed === fresh.text) said = L('Không có gì để bỏ.', 'Nothing to remove.');
-        else { said = L('Đã sửa bản nháp; file trên đĩa chưa đổi.', 'The draft changed; the file on disk has not.'); await pm.call('draft.write', { text: trimmed }); }
+        else { said = L('Đã sửa bản nháp; file trên đĩa chưa đổi.', 'The draft changed; the file on disk has not.'); await pm.call('draft.write', { text: trimmed, path: fresh.path }); }
       } catch (e) { said = e.message; }
       refresh();
     });

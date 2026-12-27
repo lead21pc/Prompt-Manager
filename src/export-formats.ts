@@ -17,6 +17,8 @@ export const EXPORTS: ExportInfo[] = [
 export type ExportRequest = { formats: ExportFormat[]; name: string; description: string };
 export type ExportFile = { format: ExportFormat; path: string; content: string };
 export const EXPORT_LIMITS = { name: 64, description: 1024 };
+/** Names Windows keeps for devices, with or without an extension: a file called con.mdc is written to the console, not to the disk. */
+export const reservedName = (part: string) => /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i.test(part);
 
 /** "Quy tắc lõi v2.md" becomes "quy-tac-loi-v2", the shape skill names take. */
 export function slug(file: string) {
@@ -40,6 +42,7 @@ export function exportProblems(request: ExportRequest): Pair[] {
   const named = EXPORTS.some(e => wanted.has(e.id) && e.path('x') !== e.path('y')), skill = EXPORTS.some(e => wanted.has(e.id) && e.skill);
   if (named) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(request.name) || request.name.length > EXPORT_LIMITS.name) problems.push(['Tên chỉ dùng chữ thường không dấu, số và dấu gạch ngang, tối đa 64 ký tự.', 'The name may use lowercase letters without accents, digits and hyphens, up to 64 characters.']);
+    if (reservedName(request.name)) problems.push(['Windows dành tên này cho thiết bị; hãy chọn tên khác.', 'Windows keeps this name for a device; choose another name.']);
     if (wanted.has('claude-skill') && /anthropic|claude/.test(request.name)) problems.push(['Tên skill của Claude không được chứa "anthropic" hoặc "claude".', 'A Claude skill name must not contain "anthropic" or "claude".']);
   }
   if (skill || wanted.has('cursor')) {
@@ -60,7 +63,7 @@ export function buildExports(text: string, relativePath: string, request: Export
   return EXPORTS.filter(e => request.formats.includes(e.id)).map(e => {
     let content = body;
     if (e.skill) content = `---\n${stringify({ ...(from === 'agent-skill' ? front.fields : {}), name: request.name, description }, { lineWidth: 0 })}---\n\n${body}`;
-    else if (e.id === 'cursor') content = from === 'cursor' && front.raw ? `${front.raw}\n${body}` : `---\ndescription: ${description}\nalwaysApply: true\n---\n\n${body}`;
+    else if (e.id === 'cursor') content = from === 'cursor' && front.raw ? `${front.raw}\n${body}` : `---\n${stringify({ description, alwaysApply: true }, { lineWidth: 0 })}---\n\n${body}`;
     return { format: e.id, path: e.path(request.name), content };
   });
 }

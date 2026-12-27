@@ -31,6 +31,10 @@ test('export formats: names from the file, the frontmatter each tool needs, and 
   assert.deepEqual(english({ formats: ['agents-md', 'copilot'] }), []);
   assert.match(english({ formats: ['cursor'], name: 'Bad Name', description: 'x' })[0], /lowercase letters/);
   assert.match(english({ formats: ['claude-skill'], name: 'claude-helper', description: 'x' })[0], /must not contain "anthropic" or "claude"/);
+  assert.match(english({ formats: ['cursor'], name: 'con', description: 'x' })[0], /keeps this name for a device/);
+  assert.deepEqual(english({ formats: ['cursor'], name: 'console', description: 'x' }), []);
+  // A description YAML would read as something else is quoted, so Cursor reads it back as written.
+  assert.match(buildExports('# R', 'r.md', { formats: ['cursor'], name: 'r', description: 'Rules: ask first' })[0].content, /^---\ndescription: "Rules: ask first"\nalwaysApply: true\n---/);
   assert.deepEqual(english({ formats: ['agy-skill'], name: 'claude-helper', description: '' }), ['Skills and Cursor rules need a description: the agent reads it to know when to use them.']);
   assert.match(english({ formats: ['cursor'], name: 'a', description: '<b>x</b>' })[0], /XML/);
 });

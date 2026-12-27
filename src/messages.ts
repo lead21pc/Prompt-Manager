@@ -147,6 +147,7 @@ const TABLE: [vi: string, en: string][] = [
   ['Plugin đã dùng hết 1 MB dữ liệu riêng.', 'The plugin has used up its 1 MB of data.'],
   ['Chưa chọn AI cho plugin này trong Cài đặt.', 'No AI is chosen for this plugin in Settings.'],
   ['Khóa dữ liệu không hợp lệ.', 'The data key is not valid.'],
+  ['Windows dành tên này cho thiết bị; hãy chọn tên khác.', 'Windows keeps this name for a device; choose another name.'],
   ['Giá trị bật/tắt không hợp lệ.', 'The on/off value is not valid.'],
   ['Chọn AI cho plugin không hợp lệ.', 'The AI chosen for the plugin is not valid.'],
   ['Plugin gửi văn bản trống hoặc quá dài.', 'The plugin sent empty or overlong text.'],

@@ -1,4 +1,5 @@
 import type { Pair } from './settings';
+import { reservedName } from './export-formats';
 
 /** What a plugin may ask the app for. Each one is turned on by the person on its own; none is on after installing. */
 export const PERMISSIONS = ['file.read', 'draft.write', 'compare.read', 'ai', 'storage'] as const;
@@ -29,7 +30,7 @@ export type PluginCheck = { level: 'ok' | 'info' | 'warn' | 'error'; text: strin
 export const PLUGIN_LIMITS = { entry: 512 * 1024, data: 1024 * 1024, text: 2 * 1024 * 1024, checks: 100, title: 60 };
 /** Exported files keep to plain names and text types: no hidden folders such as .git or .vscode, whose files can run code. */
 export const EXPORT_PATH = /^[A-Za-z0-9{][A-Za-z0-9 ._{}-]*(\/[A-Za-z0-9{][A-Za-z0-9 ._{}-]*)*\.(md|mdc|txt)$/;
-export const safeExportPath = (path: string) => EXPORT_PATH.test(path) && !path.split('/').some(p => p === '..' || p.startsWith('.') || /[. ]$/.test(p)) && path.length <= 200;
+export const safeExportPath = (path: string) => EXPORT_PATH.test(path) && !path.split('/').some(p => p === '..' || p.startsWith('.') || /[. ]$/.test(p) || reservedName(p)) && path.length <= 200;
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim().length > 0 && v.length <= max) || (Array.isArray(v) && v.length === 2 && v.every(s => typeof s === 'string' && s.trim() && s.length <= max));
 /** The reason the manifest is refused, as a message pair, or nothing when it can be installed. */

@@ -50,7 +50,8 @@ export class PluginStore {
   }
   list(): PluginInfo[] {
     if (!fs.existsSync(this.root)) return [];
-    return fs.readdirSync(this.root).filter(id => ID.test(id) && fs.existsSync(path.join(this.root, id, 'state.json'))).sort().map(id => this.info(id));
+    // A folder left half written is skipped rather than hiding every other plugin; adding the plugin again repairs it.
+    return fs.readdirSync(this.root).filter(id => ID.test(id) && fs.existsSync(path.join(this.root, id, 'state.json'))).sort().flatMap(id => { try { return [this.info(id)]; } catch { return []; } });
   }
   /** Reads a plugin folder and keeps a copy. A changed plugin comes back off and with nothing allowed, so the person looks at it again. */
   install(folder: unknown): PluginInfo {
@@ -75,10 +76,14 @@ export class PluginStore {
     let before: State | undefined;
     try { before = this.state(manifest.id); } catch { /* A new plugin. */ }
     if (before?.hash === hash) return this.info(manifest.id);
+    // Any other source may hide behind the same id, so nothing of the old plugin is kept: not its permissions, not its data.
+    // It is turned off before a file changes, so a stop half way leaves a plugin that is off, never new code under old permissions.
+    const state: State = { installedAt: new Date().toISOString(), hash, size: Buffer.byteLength(raw) + Buffer.byteLength(entry), enabled: false, granted: [], data: {} };
     fs.mkdirSync(target, { recursive: true });
-    for (const old of fs.readdirSync(target)) if (old !== 'state.json') fs.rmSync(path.join(target, old), { force: true });
+    if (before) this.save(manifest.id, { ...state, hash: '' });
     fs.writeFileSync(path.join(target, 'plugin.json'), raw); fs.writeFileSync(path.join(target, manifest.entry), entry);
-    this.save(manifest.id, { installedAt: new Date().toISOString(), hash, size: Buffer.byteLength(raw) + Buffer.byteLength(entry), enabled: false, granted: [], data: before?.data || {} });
+    for (const old of fs.readdirSync(target)) if (!['state.json', 'plugin.json', manifest.entry].includes(old)) fs.rmSync(path.join(target, old), { force: true });
+    this.save(manifest.id, state);
     return this.info(manifest.id);
   }
   source(id: string) { this.state(id); const manifest = this.manifest(id); return { manifest: fs.readFileSync(path.join(this.folder(id), 'plugin.json'), 'utf8'), entry: fs.readFileSync(path.join(this.folder(id), manifest.entry), 'utf8') }; }
@@ -109,6 +114,7 @@ export class PluginStore {
   setData(id: string, key: unknown, value: unknown) {
     const state = this.allowed(id, 'storage');
     if (typeof key !== 'string' || !key || key.length > 200) throw new WorkspaceError('Khóa dữ liệu không hợp lệ.');
+    if (key === '__proto__') throw new WorkspaceError('Khóa dữ liệu không hợp lệ.');
     if (value === null || value === undefined) delete state.data[key]; else state.data[key] = value;
     if (Buffer.byteLength(JSON.stringify(state.data)) > PLUGIN_LIMITS.data) throw new WorkspaceError('Plugin đã dùng hết 1 MB dữ liệu riêng.', 413);
     this.save(id, state);

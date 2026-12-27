@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import { translate } from './messages';
-import { PERMISSION_TEXT, PLUGIN_LIMITS } from './plugin-types';
+import { PERMISSION_TEXT, PLUGIN_LIMITS, textOf } from './plugin-types';
 import type { Permission, PluginInfo, Point } from './plugin-types';
 import type { DocumentComparison } from './workspace-types';
 
@@ -92,9 +92,13 @@ export class Bridge {
       }
       case 'draft.write': {
         this.need('draft.write');
-        if (typeof params?.text !== 'string') throw new Error(t('draft.write cần text.', 'draft.write needs text.'));
+        // A hidden frame has nowhere to say what it changed, so only a frame the person sees may change the draft.
+        if (this.point === 'worker') throw new Error(t('Phần soát và xuất của plugin không được sửa bản nháp.', 'A plugin\'s checks and exports may not change the draft.'));
+        if (typeof params?.text !== 'string' || typeof params?.path !== 'string') throw new Error(t('draft.write cần text và path của file đã đọc.', 'draft.write needs text and the path of the file it read.'));
         if (!context.file) throw new Error(t('Chưa mở file nào.', 'No file is open.'));
-        context.file.write(params.text); this.notice?.(`${typeof this.plugin.manifest.name === 'string' ? this.plugin.manifest.name : this.plugin.manifest.name[0]}`);
+        // The file may have changed since the plugin read it; its text belongs to that file only.
+        if (params.path !== context.file.path) throw new Error(t('File đang mở đã đổi; đọc lại file rồi thử lại.', 'The open file changed; read the file again and try again.'));
+        context.file.write(params.text); this.notice?.(textOf(this.plugin.manifest.name, context.lang));
         return { ok: true };
       }
       case 'compare.read': this.need('compare.read'); return context.comparison ? comparisonView(context.comparison) : null;
@@ -102,7 +106,7 @@ export class Bridge {
         this.need('ai');
         if (typeof params?.text !== 'string' || !params.text.trim()) throw new Error(t('ai.call cần text.', 'ai.call needs text.'));
         return api(`/plugins/${id}/ai`, { text: params.text });
-      case 'storage.get': this.need('storage'); return (await api<Record<string, unknown>>(`/plugins/${id}/data`))[String(params?.key)] ?? null;
+      case 'storage.get': { this.need('storage'); const data = await api<Record<string, unknown>>(`/plugins/${id}/data`), key = String(params?.key); return Object.hasOwn(data, key) ? data[key] : null; }
       case 'storage.all': this.need('storage'); return api(`/plugins/${id}/data`);
       case 'storage.set': this.need('storage'); return api(`/plugins/${id}/data`, { key: params?.key, value: params?.value }, 'PUT');
       default: throw new Error(t(`Không có lệnh ${method.slice(0, 60)}.`, `There is no command ${method.slice(0, 60)}.`));
