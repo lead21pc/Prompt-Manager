@@ -4,7 +4,7 @@ import { request } from '../api';
 import { toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
 
-const LOCAL = ['lmstudio', 'ollama'], CLI = ['claude-cli', 'codex-cli', 'gemini-cli'];
+const LOCAL = ['lmstudio', 'ollama'], CLI = ['claude-cli', 'codex-cli', 'agy-cli', 'gemini-cli'];
 /** Enabled and set up far enough to be worth trying. */
 export const isUsable = (p: AIProviderConfig) => p.enabled && (LOCAL.includes(p.id) || !!(CLI.includes(p.id) ? p.installed : p.hasApiKey));
 /** Provider keys and models. Keys are write-only: the server never sends a stored key back. */

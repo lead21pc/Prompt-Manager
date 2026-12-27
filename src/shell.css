@@ -322,10 +322,29 @@ body { overflow: hidden; }
   .chips button[aria-pressed=true] { background: var(--ink); color: light-dark(#fff, #15161a); border-color: transparent; }
   .chips button::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; background: var(--kind); }
   [data-kind=changed] { --kind: #c98500; } [data-kind=lost] { --kind: var(--del); } [data-kind=added] { --kind: var(--add); } [data-kind=moved] { --kind: light-dark(#6a4bd8, #a48cff); }
-  .ask { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--tint); }
-  .ask > :is(select, input) { width: 200px !important; }
-  .ask > p { flex: 1 1 260px; font-size: max(13px, .9em); }
-  .ask > :is(.wide-line, .note) { flex: 1 0 100%; max-width: none; }
+  /* The agent sits in its own column beside the differences, so the bar above keeps only the filters. */
+  :is(.result, [popover]) > .auto.asking { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 26%, 380px); grid-template-rows: auto auto minmax(0, 1fr); }
+  .auto.asking > .bar { grid-column: 1 / -1; }
+  .auto.asking > .heads { grid-area: 2 / 1; }
+  .auto.asking > .differences { grid-area: 3 / 1; }
+  .agent { grid-area: 2 / 2 / 4 / 3; min-height: 0; overflow: auto; overscroll-behavior: contain; border-left: 1px solid var(--line); background: var(--tint); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .agent p { margin: 0; max-width: none; }
+  .agent .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }
+  .agent .tiles button { display: grid; gap: 2px; justify-items: center; padding: 10px 4px; border-radius: 12px; min-height: 58px; }
+  .agent .tiles button[aria-checked=true] { border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); background: color-mix(in oklab, var(--link) 9%, var(--paper)); }
+  .agent .tiles small, .agent .pick small, .agent .tokens small { font-size: max(12px, .8em); color: var(--soft); }
+  .agent .pick { display: grid; gap: 2px; }
+  .agent .fields { display: grid; gap: 10px; }
+  .agent .fields label { display: grid; gap: 4px; }
+  .agent .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; margin-top: 4px; }
+  .agent .steps button { width: 100%; padding: 6px 4px; min-height: 34px; border-radius: 8px; white-space: nowrap; font-size: max(13px, .85em); }
+  .agent .steps button[aria-checked=true] { background: var(--ink); color: light-dark(#fff, #15161a); border-color: transparent; }
+  .agent .tokens { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); }
+  .agent .tokens > div { display: grid; grid-template-columns: none; gap: 1px; }
+  .agent .tokens dt { font-size: max(12px, .8em); color: var(--soft); }
+  .agent .tokens dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.05em; }
+  .agent .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .agent .row .go { flex: 1 1 auto; }
   .auto .heads, .differences article { grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr); }
   .auto .heads > div { border-left: 1px solid var(--line); margin: 0; }
   .differences { flex: 1; min-height: 120px; overflow: auto; overscroll-behavior: contain; }

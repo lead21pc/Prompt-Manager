@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, goTab } from './ui-helpers';
+import { addFolder, advanced, goTab } from './ui-helpers';
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v03-ui-'));
 after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -15,9 +15,9 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
   fs.writeFileSync(path.join(mine, 'Global v8.9.md'), '# Scope\n- Ask before any change to a file.\n- Mark every claim that was not checked.\n- Keep the scope of the request.\n\n# Report\n- Say plainly what failed.\n- Report what was not tested.\n');
   fs.writeFileSync(path.join(project, 'FTH v3.4.md'), '# Scope\n- Ask only before a risky change to a file.\n- Report what was not tested.\n- Keep the scope of the request.\n\n# Report\n- Say plainly what failed.\n- List the files touched at the end.\n');
   Object.assign(process.env, { PROMPT_MANAGER_DB_PATH: path.join(directory, 'db.json'), PROMPT_MANAGER_WORKSPACE_DATA: path.join(directory, 'data'), PROMPT_MANAGER_NO_LISTEN: '1', NODE_ENV: 'production' }); delete process.env.GEMINI_API_KEY;
-  const asked: any[] = [], answers: Record<string, object> = { changed: { meaning: 'weaker', explanation: 'Chỉ còn hỏi khi rủi ro.' }, lost: { meaning: 'same', explanation: 'Vẫn còn.', quote: 'Câu này AI tự nghĩ ra.' }, added: { meaning: 'new', explanation: 'Riêng của dự án.' }, moved: { meaning: 'same', explanation: 'Chỉ dời chỗ.' } };
+  const asked: any[] = [], askedBodies: any[] = [], answers: Record<string, object> = { changed: { meaning: 'weaker', explanation: 'Chỉ còn hỏi khi rủi ro.' }, lost: { meaning: 'same', explanation: 'Vẫn còn.', quote: 'Câu này AI tự nghĩ ra.' }, added: { meaning: 'new', explanation: 'Riêng của dự án.' }, moved: { meaning: 'same', explanation: 'Chỉ dời chỗ.' } };
   const provider = http.createServer(async (req, res) => {
-    let text = ''; for await (const chunk of req) text += chunk; const sent = JSON.parse(JSON.parse(text).messages.at(-1).content); asked.push(sent);
+    let text = ''; for await (const chunk of req) text += chunk; const body = JSON.parse(text), sent = JSON.parse(body.messages.at(-1).content); asked.push(sent); askedBodies.push(body);
     res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ model: 'fixture', choices: [{ message: { content: JSON.stringify({ items: sent.source.differences.map((d: any) => ({ id: d.id, quote: '', ...answers[d.kind] })) }) } }], usage: { total_tokens: 9 } }));
   });
   await new Promise<void>(r => provider.listen(0, '127.0.0.1', r));
@@ -45,15 +45,26 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     assert.deepEqual((await auto.locator('.chips button').allInnerTexts()).map(t => t.trim()), ['Đổi 1', 'Mất 1', 'Thêm 1', 'Dời chỗ 1']); assert.equal(await rows.count(), 4);
     await auto.getByRole('button', { name: 'Mất 1' }).click(); assert.equal(await rows.count(), 1); assert.match(await rows.innerText(), /dòng 3 · Scope\s+Mark every claim/);
     // Without an AI the question can still be taken elsewhere, with only what is listed.
-    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByText('Chưa kết nối AI nào').waitFor(); await auto.getByRole('button', { name: 'Sao chép câu hỏi' }).click(); await auto.getByRole('status').waitFor();
+    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByText('Chưa kết nối agent nào').waitFor(); await auto.getByRole('button', { name: 'Sao chép câu hỏi' }).click(); await auto.getByRole('status').waitFor();
     const question = await page.evaluate(() => navigator.clipboard.readText()); assert.match(question, /\[d\d\] Chỉ có ở A/); assert.doesNotMatch(question, /\] Đổi/); assert.match(question, /List the files touched/);
 
     assert.ok((await page.request.post(base + '/api/ai/state', { data: { providers: { openai: { enabled: true, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}/v1`, defaultModel: 'fixture' } } } })).ok());
-    await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByRole('button', { name: 'Hỏi về 1 chỗ' }).click(); await auto.locator('[data-meaning]').waitFor();
+    await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click();
+    // ChatGPT through its key, at the quickest level, with an estimate before anything is sent.
+    const agent = auto.getByRole('complementary', { name: 'Agent' });
+    await agent.getByRole('radio', { name: /ChatGPT/, checked: true }).waitFor(); assert.equal(await agent.getByRole('radio', { name: /Claude/ }).isDisabled(), true);
+    await agent.getByText(/Instant/).waitFor(); await agent.getByText(/≈ \d+/).waitFor(); assert.equal(asked.length, 0);
+    await auto.getByRole('button', { name: 'Hỏi về 1 chỗ' }).click(); await auto.locator('[data-meaning]').waitFor();
+    assert.equal(askedBodies[0].reasoning_effort, 'low'); await agent.getByText('Đã dùng').waitFor();
     assert.deepEqual(asked[0].source.differences.map((d: any) => d.kind), ['lost']); assert.match(asked[0].source.texts.b, /risky/);
     assert.match(await rows.innerText(), /Giữ nguyên\. Vẫn còn\.\s*AI chưa dẫn được nguyên văn/); assert.doesNotMatch(await rows.innerText(), /tự nghĩ ra/);
     await auto.getByRole('button', { name: 'Mất 1' }).click(); await auto.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
     assert.deepEqual(asked[1].source.differences.map((d: any) => d.kind).sort(), ['added', 'changed', 'moved']); assert.match(await auto.locator('article[data-kind=changed]').innerText(), /Yếu đi\. Chỉ còn hỏi khi rủi ro/);
+    // Advanced: the route, the reasoning level and the size of each call are the person's to set, and the choice sends nothing by itself.
+    await advanced(page); await agent.getByRole('radio', { name: 'API', exact: true, checked: true }).waitFor(); assert.equal(await agent.getByRole('radio', { name: 'CLI', exact: true }).isDisabled(), true);
+    await agent.getByRole('radio', { name: 'Cao', exact: true }).click(); await agent.getByRole('radio', { name: 'Cao', exact: true, checked: true }).waitFor(); await agent.getByLabel(/Mỗi lần gọi/).fill('5'); await agent.getByText('tối đa 5 chỗ').waitFor(); assert.equal(askedBodies.length, 2);
+    await auto.getByRole('button', { name: 'Hỏi về 4 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
+    assert.deepEqual([askedBodies.length, askedBodies[2].reasoning_effort, askedBodies[2].temperature], [3, 'high', undefined]); await advanced(page);
 
     // The change belongs to the folder of B, and its changelog opens from here.
     await auto.getByRole('button', { name: 'Ghi Change', exact: true }).click(); await auto.getByRole('status').filter({ hasText: 'Nằm ở thư mục project' }).waitFor(); await auto.getByRole('button', { name: 'Mở Nhật ký' }).click();
@@ -73,10 +84,12 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await page.getByRole('button', { name: 'Automatic Diff', exact: true }).click(); await page.getByRole('button', { name: 'Phóng to khung khác biệt' }).click(); await page.getByRole('button', { name: 'Ghi Change' }).click(); await page.getByRole('button', { name: 'Mở Nhật ký' }).click();
     assert.equal(await page.locator(':popover-open').count(), 0); await goTab(page, 'diff'); assert.equal(await page.locator(':popover-open').count(), 0);
 
-    // A provider without a saved model: its name can be typed in Simple mode, and no other provider's model is taken over.
+    // An agent without a saved model cannot be asked, and no other agent's model is taken over.
     const anthropic = (enabled: boolean) => page.request.post(base + '/api/ai/state', { data: { providers: { anthropic: { enabled, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}`, defaultModel: '' } } } }); await anthropic(true);
-    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByLabel('AI trả lời').selectOption('anthropic'); await auto.getByLabel('Model trả lời').pressSequentially('abc'); assert.equal(await auto.getByLabel('Model trả lời').inputValue(), 'abc');
-    await auto.getByLabel('Model trả lời').fill(''); await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await page.waitForTimeout(200); assert.equal(await auto.getByLabel('Model trả lời').inputValue(), ''); await anthropic(false);
+    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); const box = auto.getByRole('complementary', { name: 'Agent' }); await box.getByRole('radio', { name: /Claude/ }).click();
+    await box.getByRole('radio', { name: /Claude/, checked: true }).waitFor(); await auto.getByRole('button', { name: /^Hỏi về/, disabled: true }).waitFor();
+    await box.getByRole('radio', { name: /ChatGPT/ }).click(); await auto.getByRole('button', { name: /^Hỏi về/, disabled: false }).waitFor();
+    await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await anthropic(false);
 
     // A slow folder does not replace what was picked meanwhile.
     await row('Global v8.9').dragTo(side('B')); await page.getByTestId('differences').waitFor(); assert.equal(await page.getByLabel('Cặp gần đây').locator('option').count(), 3);
