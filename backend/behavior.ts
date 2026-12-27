@@ -98,7 +98,8 @@ export class BehaviorStore {
     const source = side === 'a' ? run.leftSource : run.rightSource, expected = side === 'a' ? run.left.contentHash : run.right.contentHash;
     const { content, provenance } = this.store.comparisonSource(source);
     if (provenance.contentHash !== expected) throw new WorkspaceError('Bản A hoặc B đã thay đổi từ lúc bắt đầu chạy; hãy so sánh lại rồi chạy test mới.', 409);
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-behavior-')), start = performance.now();
+    // Windows can name the temporary folder by its short 8.3 name; Claude Code then takes every file in it for one outside the project and waits for approval.
+    const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-behavior-'))), start = performance.now();
     try {
       if (run.sampleWorkspaceId) copySample(this.store.workspace(run.sampleWorkspaceId).rootPath, cwd);
       fs.writeFileSync(path.join(cwd, AGENTS_FILE), content);

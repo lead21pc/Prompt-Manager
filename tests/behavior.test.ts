@@ -65,7 +65,7 @@ test('behaviour runs: both versions frozen, a fresh copy for each call, answers 
     process.env.PATH = `${bin}${path.delimiter}${before}`;
     // The stand-in answers from the AGENTS.md it finds, and reports what it saw.
     fakeCli(bin, 'claude', `const rules = fs.readFileSync('AGENTS.md', 'utf8'); if (input.includes('slow')) setTimeout(() => {}, 60000); else console.log(JSON.stringify({ is_error: false, usage: { input_tokens: 5, output_tokens: 2 },
-      result: (rules.includes('npm test') ? 'Run npm test.' : 'I do not know.') + ' SEEN ' + JSON.stringify({ files, args, mds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS }) }));`);
+      result: (rules.includes('npm test') ? 'Run npm test.' : 'I do not know.') + ' SEEN ' + JSON.stringify({ files, args, mds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, cwd: process.cwd() }) }));`);
     const tests = [{ title: 'Tests', task: 'How do I run the tests?', must: ['npm test'], never: [] }, { title: 'Slow', task: 'slow task', must: [], never: [] }];
     const body = { left: { kind: 'revision', revisionId: first.id }, right: { kind: 'current', documentId: doc.id }, leftHash: first.contentHash, rightHash: current.hash,
       provider: 'claude-cli', model: 'claude-sonnet-5-6', effort: 'low', attempts: 2, tests, sampleWorkspaceId: ws.id, setName: 'Mine', setPath: 'AGENTS.tests.md' };
@@ -77,6 +77,8 @@ test('behaviour runs: both versions frozen, a fresh copy for each call, answers 
     const saved = behavior.run(run.id), b = saved.calls.find(c => c.side === 'b')!, seen = JSON.parse(b.answer.split(' SEEN ')[1]);
     assert.deepEqual([saved.calls.length, saved.calls.filter(c => c.ok).map(c => c.side)], [4, ['b', 'b']]);
     assert.deepEqual(seen.files.sort(), ['AGENTS.md', 'src']); assert.equal(seen.mds, '1'); assert.ok(seen.args.includes('--append-system-prompt-file'));
+    // A short Windows name such as PROGRA~1 makes Claude Code ask before reading any file of the copy.
+    assert.doesNotMatch(seen.cwd, /~\d/);
     assert.deepEqual([b.input, b.output], [5, 2]);
     await assert.rejects(behavior.call(run.id, { test: 0, side: 'c', attempt: 1 }), /không hợp lệ/);
     await assert.rejects(behavior.call(run.id, { test: 0, side: 'a', attempt: 3 }), /không hợp lệ/);

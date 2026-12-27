@@ -93,7 +93,7 @@ export async function callCli(provider: string, model: string, prompt: string, t
   if (typeof checked === 'string') return fail(checked);
   const { own, args } = cliArgs(provider, model, effort, system);
   // An empty folder, so the tool does not pick up any project's instructions or files.
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-cli-'));
+  const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-cli-')));
   try {
     if (own) fs.writeFileSync(path.join(cwd, SYSTEM_FILE), system);
     return await run(provider, checked, args, own || !system ? prompt : `${system}\n\n${prompt}`, cwd, timeout, model);
