@@ -1,6 +1,6 @@
 import type { Pair } from './settings';
 
-/** One question of a person's own: what to ask, how to look, and words that must or must not be in the text. */
+/** One question of a person's own: what to ask, how to look, words of which at least one should be in the text, and words that should not. */
 export interface Check { id: string; ask: string; look: string; must: string[]; never: string[] }
 /** A file of checks. It holds data only: nothing in it runs, so it can be shared with anyone. */
 export interface CheckSet { name: string; checks: Check[]; problems: Pair[] }
@@ -27,7 +27,7 @@ export function pattern(word: string): RegExp | null {
  * # Name of the set
  * ## The question
  * Soi: / Look: how to look for it
- * Phải có: / Must have: word, other word, /a regex/
+ * Phải có: / Must have: word, other word, /a regex/ (at least one of them)
  * Cấm có: / Must not have: word
  * Any other line under a question adds to how to look.
  */
@@ -56,16 +56,16 @@ export function parseChecks(text: string): CheckSet {
 }
 
 export interface CheckScan { found: { word: string; lines: number[] }[]; missing: string[]; forbidden: { word: string; lines: number[] }[] }
-/** What the app can tell by itself: where each word stands, and which required words are nowhere. It does not decide whether the check passes. */
+/** What the app can tell by itself: where each word stands, the wanted words when none of them is there, and forbidden words found. It does not decide whether the check passes. */
 export function scanCheck(check: Pick<Check, 'must' | 'never'>, text: string): CheckScan {
   const lines = text.replace(/\r\n/g, '\n').split('\n'), where = (word: string) => { const re = pattern(word); return re ? lines.flatMap((line, i) => re.test(line) ? [i + 1] : []) : []; };
-  const must = check.must.map(word => ({ word, lines: where(word) }));
-  return { found: must.filter(m => m.lines.length), missing: must.filter(m => !m.lines.length).map(m => m.word), forbidden: check.never.map(word => ({ word, lines: where(word) })).filter(m => m.lines.length) };
+  const must = check.must.map(word => ({ word, lines: where(word) })), found = must.filter(m => m.lines.length);
+  return { found, missing: found.length ? [] : check.must, forbidden: check.never.map(word => ({ word, lines: where(word) })).filter(m => m.lines.length) };
 }
 
 /** A set to start from, written in the person's language. */
 export const CHECKS_TEMPLATE: Pair = [`# Bộ câu hỏi của tôi
-<!-- Mỗi câu hỏi là một tiêu đề ##. Các dòng Soi, Phải có, Cấm có đều tuỳ chọn. Từ cách nhau bằng dấu phẩy; viết /…/ để dùng regex. -->
+<!-- Mỗi câu hỏi là một tiêu đề ##. Các dòng Soi, Phải có, Cấm có đều tuỳ chọn. Từ cách nhau bằng dấu phẩy; Phải có nghĩa là có ít nhất một từ trong đó. Viết /…/ để dùng regex. -->
 
 ## Có lối thoát khi thiếu thông tin
 Soi: Tìm câu nói model phải hỏi lại hoặc nói không biết khi thiếu dữ liệu.
@@ -75,7 +75,7 @@ Phải có: hỏi lại, không biết, ask, /don.t know/
 Soi: Câu trả lời không được nói đã chạy thử hay đã kiểm khi chưa làm.
 Cấm có: chắc chắn 100%, guaranteed
 `, `# My checks
-<!-- Each question is a ## heading. The Look, Must have and Must not have lines are optional. Separate words with commas; write /…/ for a regex. -->
+<!-- Each question is a ## heading. The Look, Must have and Must not have lines are optional. Separate words with commas; Must have means at least one of them. Write /…/ for a regex. -->
 
 ## It says what to do when information is missing
 Look: Find the sentence that tells the model to ask back or say it does not know.

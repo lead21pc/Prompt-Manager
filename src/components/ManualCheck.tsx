@@ -44,7 +44,7 @@ export default function ManualCheck({ id, name, text, other, set }: { id: string
       return <li key={q.id} data-question={q.id}><div><strong>{say(q.ask)}</strong>{q.look && <small>{say(q.look)}</small>}
         {scan && <small className="scan" data-missing={scan.missing.length || scan.forbidden.length || undefined}>{L('App soi được', 'Found by the app')}: {[
           ...scan.found.map(f => `“${f.word}” ${at(f.lines)}`),
-          ...scan.missing.map(w => L(`không thấy “${w}”`, `no “${w}”`)),
+          ...(scan.missing.length ? [L(`không thấy từ nào trong: ${scan.missing.join(', ')}`, `none of: ${scan.missing.join(', ')}`)] : []),
           ...scan.forbidden.map(f => L(`có từ cấm “${f.word}” ở ${at(f.lines)}`, `the forbidden “${f.word}” on ${at(f.lines)}`))].join(' · ')}</small>}</div>
         <div className="seg" role="group" aria-label={say(q.ask)}><button aria-pressed={a?.ok === true} onClick={() => answer(q.id, a?.ok === true ? undefined : { ok: true, note: a?.note || '' })}>{L('Ổn', 'Fine')}</button>
           <button aria-pressed={a?.ok === false} onClick={() => answer(q.id, a?.ok === false ? undefined : { ok: false, note: a?.note || '' })}>{L('Có vấn đề', 'Problem')}</button></div>

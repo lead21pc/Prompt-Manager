@@ -18,7 +18,9 @@ test('a set of checks is read from plain text, in either language, and says what
   for (const template of CHECKS_TEMPLATE) { const t = parseChecks(template); assert.deepEqual([t.checks.length, t.problems], [2, []]); }
   // The app finds words by whole word and regex, line by line, and leaves the judging to the person.
   assert.deepEqual(scanCheck({ must: ['ask', '/don.t know/', 'cite'], never: ['task', 'Guaranteed'] }, 'Ask back.\nSay you don’t know, or don\'t know.\nNo task. GUARANTEED.'),
-    { found: [{ word: 'ask', lines: [1] }, { word: '/don.t know/', lines: [2] }], missing: ['cite'], forbidden: [{ word: 'task', lines: [3] }, { word: 'Guaranteed', lines: [3] }] });
+    { found: [{ word: 'ask', lines: [1] }, { word: '/don.t know/', lines: [2] }], missing: [], forbidden: [{ word: 'task', lines: [3] }, { word: 'Guaranteed', lines: [3] }] });
+  // One wanted word is enough; with none of them, all are named.
+  assert.deepEqual(scanCheck({ must: ['cite', 'source'], never: [] }, 'Answer.').missing, ['cite', 'source']);
 });
 
 test('an audit carries the person’s checks to the model as data, and nothing else may', () => {

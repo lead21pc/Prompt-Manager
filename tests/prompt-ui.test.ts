@@ -52,7 +52,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     const sets = page.getByRole('group', { name: 'Bộ câu hỏi' }).first(); await sets.getByRole('button', { name: 'Tạo bộ câu hỏi mẫu' }).click();
     const editor = page.locator('.editor textarea'); await page.waitForFunction(() => /^# Bộ câu hỏi của tôi/.test((document.querySelector('.editor textarea') as HTMLTextAreaElement)?.value || ''));
     assert.ok(fs.existsSync(path.join(root, 'Bộ câu hỏi.checks.md'))); await goTab(page, 'audit'); await hand.getByText('0/2 đã xem').waitFor();
-    assert.match(await hand.locator('[data-question=co-loi-thoat-khi-thieu-thong-tin]').innerText(), /App soi được: không thấy “hỏi lại” · không thấy “không biết” · không thấy “ask”/);
+    assert.match(await hand.locator('[data-question=co-loi-thoat-khi-thieu-thong-tin]').innerText(), /App soi được: không thấy từ nào trong: hỏi lại, không biết, ask, \/don.t know\//);
     await goTab(page, 'edit'); await editor.fill('# Riêng\n## Không xưng hô thân mật\nCấm có: nhé, /\\{\\{/, /(sai/\n'); await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByText('Đã lưu').first().waitFor();
     await goTab(page, 'audit'); await hand.getByText('0/1 đã xem').waitFor(); await sets.getByText(/Riêng · 1 câu hỏi/).waitFor(); await sets.getByRole('alert').filter({ hasText: '“/(sai/” ở câu “Không xưng hô thân mật” không phải regex hợp lệ.' }).waitFor();
     assert.match(await hand.locator('[data-question=khong-xung-ho-than-mat]').innerText(), /có từ cấm “nhé” ở dòng 1 · có từ cấm “\/\\\{\\\{\/” ở dòng 2/);
