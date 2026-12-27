@@ -48,6 +48,11 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     // The same text finds its answers again after a restart; another text starts empty.
     await page.reload(); await paste.fill(prompt); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.getByText('2/8 đã xem · 1 vấn đề').waitFor();
     await paste.fill('Bản B'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.locator('[data-question=lost]').waitFor();
+    // Comparing with B holds for that B only: with another B the answer is an earlier check and counts nowhere.
+    const lost = hand.locator('[data-question=lost]'); await lost.getByRole('button', { name: 'Ổn', exact: true }).click(); await hand.getByText('3/9 đã xem · 1 vấn đề').waitFor();
+    await page.getByRole('button', { name: 'Xóa B', exact: true }).click(); await paste.fill('Bản B khác, có thêm một bảo đảm.'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click();
+    await hand.getByText('2/9 đã xem · 1 vấn đề').waitFor(); await lost.getByRole('note').filter({ hasText: 'Lần kiểm trước: ổn. Từ đó câu hỏi hoặc bản B đã đổi, nên kết quả này không được tính' }).waitFor();
+    assert.equal(await lost.getByRole('button', { name: 'Ổn', exact: true }).getAttribute('aria-pressed'), 'false');
     // A set of one's own checks, made as a file in the folder, replaces the app's questions; the app points at the words it asks for, and an edit is used once saved.
     const sets = page.getByRole('group', { name: 'Bộ câu hỏi' }).first(); await sets.getByRole('button', { name: 'Tạo bộ câu hỏi mẫu' }).click();
     const editor = page.locator('.editor textarea'); await page.waitForFunction(() => /^# Bộ câu hỏi của tôi/.test((document.querySelector('.editor textarea') as HTMLTextAreaElement)?.value || ''));
@@ -56,6 +61,10 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     await goTab(page, 'edit'); await editor.fill('# Riêng\n## Không xưng hô thân mật\nCấm có: nhé, /\\{\\{/, /(sai/\n'); await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByText('Đã lưu').first().waitFor();
     await goTab(page, 'audit'); await hand.getByText('0/1 đã xem').waitFor(); await sets.getByText(/Riêng · 1 câu hỏi/).waitFor(); await sets.getByRole('alert').filter({ hasText: '“/(sai/” ở câu “Không xưng hô thân mật” không phải regex hợp lệ.' }).waitFor();
     assert.match(await hand.locator('[data-question=khong-xung-ho-than-mat]').innerText(), /có từ cấm “nhé” ở dòng 1 · có từ cấm “\/\\\{\\\{\/” ở dòng 2/);
+    // Fine under one criterion, then the criterion changes under the same title: the old mark is an earlier check, not a Fine for the new one.
+    const own = hand.locator('[data-question=khong-xung-ho-than-mat]'); await own.getByRole('button', { name: 'Ổn', exact: true }).click(); await hand.getByText('1/1 đã xem').waitFor();
+    await goTab(page, 'edit'); await editor.fill('# Riêng\n## Không xưng hô thân mật\nCấm có: nhé, nha\n'); await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByText('Đã lưu').first().waitFor();
+    await goTab(page, 'audit'); await hand.getByText('0/1 đã xem').waitFor(); await own.getByRole('note').filter({ hasText: /Lần kiểm trước: ổn\. Từ đó câu hỏi (hoặc bản B )?đã đổi/ }).waitFor();
     await sets.getByLabel('Bộ câu hỏi').selectOption(''); await hand.locator('[data-question=lost]').waitFor();
     await page.getByRole('button', { name: 'Xóa A', exact: true }).click(); await hand.getByText('0/8 đã xem').waitFor(); await page.getByRole('button', { name: 'Xóa A', exact: true }).click();
 

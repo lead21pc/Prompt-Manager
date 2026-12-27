@@ -63,15 +63,20 @@ export function headline(list: Difference[], n: (value: number) => string): Pair
 }
 
 export const MEANING_ORDER: Meaning[] = ['lost', 'weaker', 'different', 'unclear', 'same', 'stronger', 'new'];
-/** How many answers say each meaning, and how many lost sentences the agent found kept elsewhere, with a quote the app checked. */
+/**
+ * How many answers say each meaning, and of the lost sentences: how many the agent called kept (same or stronger) with a quote found in B,
+ * and how many came with such a quote but another opinion. A quote that is in B proves the sentence exists, not that it keeps the old demand,
+ * so a lost sentence the agent calls weaker, different or unclear is never counted as kept, whatever it quotes.
+ */
 export function opinions(list: Difference[], answers: Record<string, MeaningItem>) {
   const asked = list.filter(d => answers[d.id]), by = Object.fromEntries(MEANING_ORDER.map(m => [m, asked.filter(d => answers[d.id].meaning === m).length])) as Record<Meaning, number>;
-  const kept = asked.filter(d => d.kind === 'lost' && answers[d.id].meaning !== 'lost' && answers[d.id].quote && answers[d.id].quoteVerified).length;
-  return { asked: asked.length, by, kept };
+  const quoted = asked.filter(d => d.kind === 'lost' && answers[d.id].quote && answers[d.id].quoteVerified);
+  const kept = quoted.filter(d => ['same', 'stronger'].includes(answers[d.id].meaning)).length;
+  return { asked: asked.length, by, kept, quotedOnly: quoted.length - kept };
 }
 
-/** A unified diff that git apply and patch read. */
-export const patchText = (a: string, b: string, nameA: string, nameB: string) => createTwoFilesPatch(`a/${nameA}`, `b/${nameB}`, a.endsWith('\n') || !a ? a : `${a}\n`, b.endsWith('\n') || !b ? b : `${b}\n`, '', '', { context: 3 });
+/** A unified diff that git apply and patch read, of the two texts exactly as compared: a missing final newline is marked, never added. */
+export const patchText = (a: string, b: string, nameA: string, nameB: string) => createTwoFilesPatch(`a/${nameA}`, `b/${nameB}`, a, b, '', '', { context: 3 });
 
 /** A lost sentence of A and an added sentence of B that may be one rule reworded: too few shared words to pair on their own. */
 export type Rewording = { lost: Difference; added: Difference; by: 'agent' | 'words'; score: number };

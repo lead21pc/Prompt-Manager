@@ -19,8 +19,12 @@ function target(value: unknown) {
   if (id === PROMPT_TARGET && !line.trim()) throw new WorkspaceError('Prompt cần một tên để các phiên bản của nó đi cùng nhau.');
   return joinTarget(id, line);
 }
-/** Rules as sentences, since many instructions pack a whole section into one line. Bullets, numbering, heading marks, emphasis and spacing do not count, and very short ones say too little to compare. */
-const sentences = (text: string) => [...new Set(text.split(/\r?\n|(?<=[.;!?])\s+/).map(line => line.normalize('NFC').replace(/^\s*(?:[-*+>#]+|\d+[.)])\s*/, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()).filter(line => line.length >= 12))];
+/**
+ * Rules as sentences, since many instructions pack a whole section into one line. Bullets, numbering, emphasis and spacing do not count;
+ * headings name a part rather than ask for anything, so they are left out. A short sentence is a rule like any other: a two-word prohibition forbids as much as a long one.
+ */
+export const coreSentences = (text: string) => [...new Set(text.split(/\r?\n/).filter(line => !/^\s{0,3}#{1,6}\s/.test(line)).flatMap(line => line.split(/(?<=[.;!?])\s+/))
+  .map(line => line.normalize('NFC').replace(/^\s*(?:[-*+>]+|\d+[.)])\s*/, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()).filter(line => /[\p{L}\p{N}]/u.test(line)))];
 
 /** A version is a name on an immutable snapshot. New content needs a new version. */
 export class VersionStore {
@@ -48,7 +52,7 @@ export class VersionStore {
   core(workspaceId: string, id: string): CoreReport {
     const row = this.row(workspaceId, id);
     if (!row.coreId) throw new WorkspaceError('Phiên bản này chưa ghi core lấy từ đâu.');
-    const core = this.any(row.coreId), text = (v: Row) => sentences(this.store.revision(v.revisionId).content);
+    const core = this.any(row.coreId), text = (v: Row) => coreSentences(this.store.revision(v.revisionId).content);
     const line = this.rows(core.workspaceId).filter(v => v.target === core.target);
     // The version in use decides. Without one, follow the main line to its end; experiments that were rejected do not count.
     let latest = line.find(v => v.status === 'active');

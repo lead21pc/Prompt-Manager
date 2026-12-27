@@ -6,26 +6,35 @@ import { QUESTIONS, measurePrompt } from '../prompt-check';
 import { scanCheck } from '../check-sets';
 import type { Check } from '../check-sets';
 
-type Answers = Record<string, { ok: boolean; note: string }>;
+/** of: what the answer was given against, the question's own wording and, when it compares, version B. Answers from before it was kept have none. */
+type Answer = { ok: boolean; note: string; of?: string };
+type Answers = Record<string, Answer>;
 const read = (key: string): Answers => {
-  try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return Object.fromEntries(Object.entries(value).filter(([, a]: any) => typeof a?.ok === 'boolean' && typeof a.note === 'string')) as Answers; }
+  try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return Object.fromEntries(Object.entries(value).filter(([, a]: any) => typeof a?.ok === 'boolean' && typeof a.note === 'string' && (a.of === undefined || typeof a.of === 'string'))) as Answers; }
   catch { return {}; }
 };
-type Question = { id: string; ask: Message; look: Message; check?: Check };
+/** A short fingerprint, enough to tell two texts apart on one computer: FNV-1a over the UTF-16 units, twice with different seeds. */
+const print = (text: string) => [0x811c9dc5, 0x01000193 ^ 0x5bd1e995].map(seed => { let h = seed >>> 0; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); }).join('');
+type Question = { id: string; ask: Message; look: Message; check?: Check; pair?: boolean };
 /** Checking by hand, without any model. Mount with key={id}: answers belong to one exact text and are found again when it is checked again.
  * With a set of the person's own checks, those are the questions, and their answers are kept apart from the app's. */
 export default function ManualCheck({ id, name, text, other, set }: { id: string; name: string; text: string; other?: string; set?: { key: string; checks: Check[] } }) {
   const { L, say, n } = useUi(), key = set ? `manual-check-${set.key}-${id}` : `manual-check-${id}`;
   const [answers, setAnswers] = useState<Answers>(() => read(key)), [note, setNote] = useState<Message>('');
-  const facts = measurePrompt(text), questions: Question[] = set ? set.checks.map(c => ({ id: c.id, ask: c.ask, look: c.look, check: c })) : QUESTIONS.filter(q => !q.pair || other !== undefined);
-  const done = questions.filter(q => answers[q.id]).length, problems = questions.filter(q => answers[q.id]?.ok === false).length;
-  function answer(question: string, value?: Answers[string]) {
+  // A set of one's own may ask about B in its own words, so its answers hold for this B only, as the app's comparing question does.
+  const facts = measurePrompt(text), questions: Question[] = set ? set.checks.map(c => ({ id: c.id, ask: c.ask, look: c.look, check: c, pair: other !== undefined })) : QUESTIONS.filter(q => !q.pair || other !== undefined);
+  // An answer counts only for the question and the B it was given against; one from before a change is shown as such and counts nowhere.
+  const against = (q: Question) => print(JSON.stringify([q.ask, q.look, q.check?.must || [], q.check?.never || [], q.pair ? other ?? '' : '']));
+  const current = (q: Question) => { const a = answers[q.id]; return a && a.of === against(q) ? a : undefined; };
+  const earlier = (q: Question) => { const a = answers[q.id]; return a && a.of !== against(q) ? a : undefined; };
+  const done = questions.filter(q => current(q)).length, problems = questions.filter(q => current(q)?.ok === false).length;
+  function answer(question: string, value?: Answer) {
     const { [question]: _, ...rest } = answers, next = value ? { ...rest, [question]: value } : rest;
     setAnswers(next); setNote('');
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { setNote(['Không lưu được kết quả trên máy này; hãy sao chép trước khi đóng.', 'The result could not be stored on this computer; copy it before closing.']); }
   }
   const report = () => [`# ${L('Kiểm tra thủ công', 'Manual check')}: ${name}`, '',
-    ...questions.map(q => { const a = answers[q.id]; return `- [${a ? 'x' : ' '}] ${say(q.ask)}: ${!a ? L('chưa xem', 'not checked') : a.ok ? L('ổn', 'fine') : `${L('CÓ VẤN ĐỀ', 'PROBLEM')}${a.note.trim() ? `. ${a.note.trim()}` : ''}`}`; }), '',
+    ...questions.map(q => { const a = current(q); return `- [${a ? 'x' : ' '}] ${say(q.ask)}: ${!a ? L('chưa xem', 'not checked') : a.ok ? L('ổn', 'fine') : `${L('CÓ VẤN ĐỀ', 'PROBLEM')}${a.note.trim() ? `. ${a.note.trim()}` : ''}`}`; }), '',
     L('Kiểm trên câu chữ. Chưa chạy thử trên model nào.', 'Checked by reading the wording. Not run on any model.')].join('\n');
   const at = (lines: number[]) => `${L('dòng', lines.length === 1 ? 'line' : 'lines')} ${lines.slice(0, 12).join(', ')}${lines.length > 12 ? '…' : ''}`;
   return <section className="box" aria-label={L('Tự kiểm tra', 'Check by hand')}>
@@ -39,16 +48,18 @@ export default function ManualCheck({ id, name, text, other, set }: { id: string
       {!!facts.absolutes.length && <p>{L('Có “luôn” hoặc “không bao giờ”', 'Contains “always” or “never”')}: {at(facts.absolutes)}</p>}
     </div>
     <ul className="questions">{questions.map(q => {
-      const a = answers[q.id];
+      const a = current(q), old = earlier(q), of = against(q);
       const scan = q.check && (q.check.must.length || q.check.never.length) ? scanCheck(q.check, text) : null;
       return <li key={q.id} data-question={q.id}><div><strong>{say(q.ask)}</strong>{q.look && <small>{say(q.look)}</small>}
         {scan && <small className="scan" data-missing={scan.missing.length || scan.forbidden.length || undefined}>{L('App soi được', 'Found by the app')}: {[
           ...scan.found.map(f => `“${f.word}” ${at(f.lines)}`),
           ...(scan.missing.length ? [L(`không thấy từ nào trong: ${scan.missing.join(', ')}`, `none of: ${scan.missing.join(', ')}`)] : []),
           ...scan.forbidden.map(f => L(`có từ cấm “${f.word}” ở ${at(f.lines)}`, `the forbidden “${f.word}” on ${at(f.lines)}`))].join(' · ')}</small>}</div>
-        <div className="seg" role="group" aria-label={say(q.ask)}><button aria-pressed={a?.ok === true} onClick={() => answer(q.id, a?.ok === true ? undefined : { ok: true, note: a?.note || '' })}>{L('Ổn', 'Fine')}</button>
-          <button aria-pressed={a?.ok === false} onClick={() => answer(q.id, a?.ok === false ? undefined : { ok: false, note: a?.note || '' })}>{L('Có vấn đề', 'Problem')}</button></div>
-        {a?.ok === false && <input aria-label={`${L('Ghi chú', 'Note')}: ${say(q.ask)}`} placeholder={L('Ở đâu, và nên sửa thế nào', 'Where, and how to fix it')} value={a.note} onChange={e => answer(q.id, { ok: false, note: e.target.value })} />}</li>;
+        <div className="seg" role="group" aria-label={say(q.ask)}><button aria-pressed={a?.ok === true} onClick={() => answer(q.id, a?.ok === true ? undefined : { ok: true, note: a?.note || '', of })}>{L('Ổn', 'Fine')}</button>
+          <button aria-pressed={a?.ok === false} onClick={() => answer(q.id, a?.ok === false ? undefined : { ok: false, note: a?.note || old?.note || '', of })}>{L('Có vấn đề', 'Problem')}</button></div>
+        {old && <p className="earlier" role="note"><small>{L(`Lần kiểm trước: ${old.ok ? 'ổn' : 'có vấn đề'}${old.note.trim() ? ` (${old.note.trim()})` : ''}. Từ đó ${q.pair ? 'câu hỏi hoặc bản B' : 'câu hỏi'} đã đổi, nên kết quả này không được tính; hãy xem lại.`,
+          `Earlier check: ${old.ok ? 'fine' : 'a problem'}${old.note.trim() ? ` (${old.note.trim()})` : ''}. ${q.pair ? 'The question or version B' : 'The question'} has changed since, so it does not count; check it again.`)}</small></p>}
+        {a?.ok === false && <input aria-label={`${L('Ghi chú', 'Note')}: ${say(q.ask)}`} placeholder={L('Ở đâu, và nên sửa thế nào', 'Where, and how to fix it')} value={a.note} onChange={e => answer(q.id, { ok: false, note: e.target.value, of })} />}</li>;
     })}</ul>
   </section>;
 }

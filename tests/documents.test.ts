@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WorkspaceStore } from '../backend/workspace';
-import { VersionStore } from '../backend/versions';
+import { coreSentences, VersionStore } from '../backend/versions';
 import { fillVariables, guessKind, variables } from '../src/document-kind';
 import { joinTarget, splitTarget } from '../src/instruction-platforms';
 
@@ -100,6 +100,8 @@ test('Version lines and borrowed core: three projects share one platform, the co
     const report = versions.core(project, fth.id);
     assert.deepEqual([report.core.label, report.latest?.label, report.total, report.kept], ['v1', 'v2', 2, 1]);
     assert.deepEqual([report.missing, report.pending], [['Hỏi lại khi thiếu dữ kiện quan trọng.'], ['Nói rõ phần nào chưa kiểm chứng.']]);
+    // Short prohibitions are rules too: dropping them shows, instead of shrinking the total they are counted in.
+    assert.deepEqual(coreSentences('# Phạm vi\nPhải đọc toàn bộ tài liệu trước khi trả lời.\n- Không sửa.\n- Không xóa.'), ['Phải đọc toàn bộ tài liệu trước khi trả lời.', 'Không sửa.', 'Không xóa.']);
     versions.patch(global, v2.id, { parentId: null }); assert.throws(() => versions.remove(global, v1.id), /lấy core từ bản này/);
     assert.throws(() => versions.patch(project, fth.id, { coreId: 'x' }), /không tồn tại/); assert.throws(() => versions.patch(project, fth.id, { coreId: fth.id }), /dòng phiên bản khác/);
     versions.patch(project, fth.id, { coreId: null }); assert.equal(versions.remove(global, v1.id).length, 1);

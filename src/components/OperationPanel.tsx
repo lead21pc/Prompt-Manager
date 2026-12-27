@@ -147,7 +147,8 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
       <p><small>{L('Đoạn đã giữ được gửi tới provider bạn chọn. Key và model đặt trong Cài đặt.', 'The kept passages are sent to the provider you choose. Set keys and models in Settings.')}</small></p>
       {error && <p role="alert" className="note bad">{say(error)}</p>}
     </div>}
-    {mode === 'ai' && selections.length === 1 && !stale(selections[0]) && splitParts(selections[0].selectedText).length > 1 && <SectionAudit key={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} material={selections[0]} workspaceId={workspaceId} provider={provider} model={model} userRequest={userRequest} />}
+    {mode === 'ai' && selections.length === 1 && !stale(selections[0]) && splitParts(selections[0].selectedText).length > 1 && <SectionAudit key={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} material={selections[0]} workspaceId={workspaceId} provider={provider} model={model} userRequest={userRequest}
+      checks={operation === 'audit' && own.set ? { name: own.set.path, key: own.set.key, checks: own.set.checks.map(({ ask, look, must, never }) => ({ ask, look, must, never })) } : undefined} />}
     {mode === 'hand' && error && <p role="alert" className="note bad">{say(error)}</p>}
     {mode === 'ai' && response && stored && <div data-testid="operation-result" className="box pad">
       <p><small>{say(operationLabels[response.operation] || response.operation)} · {stored.success ? L('Thành công', 'Succeeded') : L('Thất bại', 'Failed')} · {L('thực tế', 'answered by')} {stored.actualProvider}/{stored.actualModel || L('API không trả model', 'model not reported')}{adv && <> · {L('yêu cầu', 'requested')} {stored.requestedProvider}/{stored.requestedModel} · {n(stored.latencyMs)} ms · token {stored.tokensUsed ?? L('không rõ', 'unknown')}</>}</small></p>

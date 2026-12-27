@@ -90,12 +90,12 @@ test('v0.2 browser: version tree, core drift, any two versions', { timeout: 9000
 test('v0.2 browser: fill, copy, run into A and B, compare; outline and part-by-part check of a megaprompt', { timeout: 90000 }, async () => {
   const section = (i: number) => `# Phần ${i}\n${Array.from({ length: 150 }, (_, j) => `- Quy tắc số ${i}-${j}: nội dung riêng của câu này, đủ dài để tính.`).join('\n')}\n`, mega = Array.from({ length: 7 }, (_, i) => section(i + 1)).join('\n');
   assert.ok(mega.length > 48000);
-  const { root, base, page, errors, close } = await open({ 'thư prompt.md': '# Việc\nChào {{tên}} về {{món}}.\n- Mỗi câu không dài quá hai mươi chữ.\n# Nhắc\n- Mỗi câu không dài quá hai mươi chữ.\n', 'mega prompt.md': mega });
-  const sent: string[] = []; let broken = true, audits = 0;
+  const { root, base, page, errors, close } = await open({ 'thư prompt.md': '# Việc\nChào {{tên}} về {{món}}.\n- Mỗi câu không dài quá hai mươi chữ.\n# Nhắc\n- Mỗi câu không dài quá hai mươi chữ.\n', 'mega prompt.md': mega, 'riêng.checks.md': '# Riêng\n## Có lối thoát\nCần có: hỏi lại\n' });
+  const sent: string[] = []; let broken = true, audits = 0, last: any;
   const provider = http.createServer(async (req, res) => {
     let text = ''; for await (const chunk of req) text += chunk;
     const content: string = JSON.parse(text).messages.at(-1).content; let answer = `Trả lời ${sent.length + 1}: chào chị Lan`;
-    if (content.startsWith('{')) { const payload = JSON.parse(content), part = payload.source.selections[0].selectedText as string; audits++;
+    if (content.startsWith('{')) { const payload = JSON.parse(content), part = payload.source.selections[0].selectedText as string; audits++; last = payload;
       assert.ok(mega.includes(part)); answer = audits === 2 && broken ? 'không phải JSON' : JSON.stringify({ findings: [{ finding: `Phát hiện ở ${/# Phần \d/.exec(part)?.[0]}`, classification: 'ambiguity', evidence: part.slice(0, 12), impact: 'i', uncertainty: 'u' }] });
     } else sent.push(content);
     res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ model: 'fixture', choices: [{ message: { content: answer } }], usage: { total_tokens: 9 } }));
@@ -120,6 +120,19 @@ test('v0.2 browser: fill, copy, run into A and B, compare; outline and part-by-p
     const total = Number(/\/(\d+)/.exec(await progress.innerText())![1]); assert.ok(total > 2);
     await parts.getByRole('button', { name: 'Chạy lại phần lỗi' }).waitFor(); assert.match(await progress.innerText(), new RegExp(`${total - 1}/${total} phần`)); assert.equal(audits, total);
     broken = false; await parts.getByRole('button', { name: 'Chạy lại phần lỗi' }).click(); await progress.filter({ hasText: `${total}/${total} phần · ${total} phát hiện` }).waitFor(); assert.equal(audits, total + 1);
+    assert.equal(last.checks, undefined); await parts.getByText(/Theo các câu hỏi của app/).waitFor();
+    // Another extra request: the parts checked before are an earlier check, counted nowhere, and every part is checked again with the new request.
+    await page.getByLabel('Yêu cầu bổ sung', { exact: true }).fill('Chú ý phần 3.');
+    await progress.filter({ hasText: `0/${total} phần · 0 phát hiện` }).waitFor(); await parts.getByRole('note').filter({ hasText: `${total} phần có kết quả của lần kiểm trước` }).waitFor();
+    await parts.getByText('kết quả của lần kiểm trước, không tính').first().waitFor();
+    await parts.getByRole('button', { name: `Kiểm lại ${total} phần` }).click(); await progress.filter({ hasText: `${total}/${total} phần · ${total} phát hiện` }).waitFor();
+    assert.equal(audits, 2 * total + 1); assert.match(last.userRequest, /^Chú ý phần 3\./);
+    // A set of one's own checks goes with every part, and choosing it makes the parts checked without it an earlier check too.
+    await page.getByLabel('Thao tác LLM', { exact: true }).and(page.locator('select')).selectOption('audit');
+    await page.getByRole('group', { name: 'Bộ câu hỏi' }).first().getByLabel('Bộ câu hỏi').selectOption({ label: 'riêng.checks.md' });
+    await parts.getByText('Theo bộ câu hỏi riêng.checks.md.', { exact: false }).waitFor(); await progress.filter({ hasText: `0/${total} phần` }).waitFor();
+    await parts.getByRole('button', { name: `Kiểm lại ${total} phần` }).click(); await progress.filter({ hasText: `${total}/${total} phần · ${total} phát hiện` }).waitFor();
+    assert.equal(audits, 3 * total + 1); assert.deepEqual(last.checks.map((c: any) => c.ask), ['Có lối thoát']);
     assert.deepEqual(errors, []);
   } finally { await new Promise<void>(r => provider.close(() => r())); await close(); }
 });

@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { differences } from '../src/differences';
 import { bySection, count, headline, opinions, patchText, reviewFirst, rewordingKey, rewordings, sectionOf } from '../src/compare-summary';
 import type { MeaningItem } from '../src/differences';
@@ -53,11 +57,25 @@ test('what the agent said, counted, and lost rules it found kept elsewhere with 
   const told = opinions(list, answers);
   assert.deepEqual([told.asked, told.by.same, told.by.weaker, told.by.lost, told.kept], [2, 1, 1, 0, 1]);
   assert.equal(opinions(list, { ...answers, [lost.id]: { ...answers[lost.id], quoteVerified: false } }).kept, 0);
+  // A real quote with an opinion that is not "kept" stays that opinion: it is counted apart and never as a rule found again.
+  for (const meaning of ['unclear', 'different', 'weaker'] as const) { const told = opinions(list, { ...answers, [lost.id]: { ...answers[lost.id], meaning } }); assert.deepEqual([told.kept, told.quotedOnly], [0, 1], meaning); }
 });
 
-test('a .patch that git reads, with a final newline on both sides', () => {
-  const patch = patchText('one\ntwo', 'one\nthree', 'x/A.md', 'B.md');
+test('a .patch that git applies to A to give B exactly, final newline included', () => {
+  const patch = patchText('one\ntwo\n', 'one\nthree\n', 'x/A.md', 'B.md');
   assert.match(patch, /^=+\n--- a\/x\/A\.md\n\+\+\+ b\/B\.md\n@@ -1,2 \+1,2 @@\n one\n-two\n\+three\n$/);
+  // Only the final newline differs: the patch says so instead of coming out empty.
+  assert.match(patchText('Nội dung cũ', 'Nội dung cũ\n', 'A.md', 'B.md'), /-Nội dung cũ\n\\ No newline at end of file\n\+Nội dung cũ\n$/);
+  const git = spawnSync('git', ['--version']);
+  if (git.status !== 0) return;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-patch-'));
+  try {
+    for (const [a, b] of [['one\ntwo', 'one\nthree\n'], ['one\ntwo\n', 'one\nthree'], ['Nội dung cũ', 'Nội dung cũ\n'], ['a\r\nb\r\n', 'a\r\nc\r\n']]) {
+      fs.writeFileSync(path.join(dir, 'A.md'), a); fs.writeFileSync(path.join(dir, 'p.patch'), patchText(a, b, 'A.md', 'A.md'));
+      const applied = spawnSync('git', ['apply', '--unsafe-paths', 'p.patch'], { cwd: dir, encoding: 'utf8' });
+      assert.equal(applied.status, 0, applied.stderr); assert.equal(fs.readFileSync(path.join(dir, 'A.md'), 'utf8'), b, JSON.stringify([a, b]));
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('possible rewordings: a lost and an added sentence that share some words, or that the agent tied together, and a join a person made', () => {

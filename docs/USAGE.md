@@ -101,7 +101,7 @@ A version is a name on the exact text of a file at one moment. The app keeps tha
 3. The app suggests which version came before from the numbers. Confirm or change it.
 4. Tick two versions to compare them, in any order and from any line of the area.
 
-A project instruction often starts from a general one. Record the general one as a version, in any folder, then choose it under **Core taken from**. The app shows how many sentences of that core are present word for word, which are not, and, when the general line has a newer version in use, what was added since. It compares wording only and changes nothing.
+A project instruction often starts from a general one. Record the general one as a version, in any folder, then choose it under **Core taken from**. The app shows how many sentences of that core, short ones included, are present word for word, which are not, and, when the general line has a newer version in use, what was added since. It compares wording only and changes nothing.
 
 Removing a version removes its name, not the kept text or the file. A version that another one uses as its core or as its previous version cannot be removed.
 
@@ -204,7 +204,7 @@ CRLF and LF are equivalent for comparison, while a final newline remains signifi
 
 ## Check by hand
 
-The Audit tab works without AI. Paste a prompt or keep a selection, choose **Check by hand**, and answer each question with fine or problem, adding a note where needed. The app lists what it can measure: length, places that look unfilled, repeated lines, and lines with "always" or "never". Paste a second version to add a question about lost guarantees. Answers are stored on this computer for that exact text and set of checks, and can be copied as Markdown. The result covers the wording only.
+The Audit tab works without AI. Paste a prompt or keep a selection, choose **Check by hand**, and answer each question with fine or problem, adding a note where needed. The app lists what it can measure: length, places that look unfilled, repeated lines, and lines with "always" or "never". Paste a second version to add a question about lost guarantees. Answers are stored on this computer for that exact text, and each one for the exact question it answered and, when it compares, for that B. Once a question's wording or words to look for change, or B changes, the old answer is shown as an earlier check, counts nowhere and must be given again. Answers can be copied as Markdown. The result covers the wording only.
 
 ### Your own checks
 
@@ -250,7 +250,7 @@ Audit reads wording, so it never confirms a behavioral failure. The application 
 
 ### Check a long text part by part
 
-Choose **Take the whole open file**, or keep a long passage. When it is longer than one part (about 12,000 characters), a separate panel splits it at its headings and audits the parts in order, one model call each. You can stop after the current part and continue later, and only failed parts are run again. The names of all parts are sent with each one, but not their text, so two clashing rules in different parts can be missed; check those passages together as A and B.
+Choose **Take the whole open file**, or keep a long passage. When it is longer than one part (about 12,000 characters), a separate panel splits it at its headings and audits the parts in order, one model call each. It uses the set of checks chosen under the audit task, and says which questions it checks against. You can stop after the current part and continue later, and only failed parts are run again. A part's result holds for the model, the extra request and the set of checks it was asked with: change one and every result is shown as an earlier check, counts nowhere, and the parts are checked again; an answer that arrives after the change is kept as an earlier check too. The names of all parts are sent with each one, but not their text, so two clashing rules in different parts can be missed; check those passages together as A and B.
 
 For Improve, preview the replacement before applying it. Applying changes only the current editor draft; save the file separately. Historical selections can receive suggestions but cannot be applied directly to CURRENT. Stale responses do not become applicable replacements. The results are kept only while the app is open, unlike the persistent changelog records below.
 
