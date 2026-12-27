@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { differences } from '../src/differences';
-import { bySection, count, headline, opinions, patchText, reviewFirst, sectionOf } from '../src/compare-summary';
+import { bySection, count, headline, opinions, patchText, reviewFirst, rewordingKey, rewordings, sectionOf } from '../src/compare-summary';
 import type { MeaningItem } from '../src/differences';
 
 const a = `# Scope
@@ -58,4 +58,23 @@ test('what the agent said, counted, and lost rules it found kept elsewhere with 
 test('a .patch that git reads, with a final newline on both sides', () => {
   const patch = patchText('one\ntwo', 'one\nthree', 'x/A.md', 'B.md');
   assert.match(patch, /^=+\n--- a\/x\/A\.md\n\+\+\+ b\/B\.md\n@@ -1,2 \+1,2 @@\n one\n-two\n\+three\n$/);
+});
+
+test('possible rewordings: a lost and an added sentence that share some words, or that the agent tied together, and a join a person made', () => {
+  const a = '# Rules\n- Report every claim that was not checked.\n- Never delete a file without asking first.\n- Keep it short.\n';
+  const b = '# Rules\n- Mark each claim you could not check yourself.\n- Ask the user before you remove any file.\n- Keep it short.\n- Use plain words.\n';
+  const list = differences(a, b), found = rewordings(list);
+  assert.deepEqual(found.map(r => [r.lost.oldText, r.added.newText, r.by]), [['Report every claim that was not checked.', 'Mark each claim you could not check yourself.', 'words']]);
+  // Too few shared words to suspect, but the agent quoted the added sentence as keeping the rule.
+  const never = list.find(d => d.oldText?.startsWith('Never'))!;
+  const told = rewordings(list, d => d === never ? { id: never.id, meaning: 'same', explanation: '', quote: 'Ask the user before you remove any file', quoteVerified: true } : undefined);
+  assert.deepEqual(told.map(r => [r.by, r.lost.oldText]), [['agent', never.oldText], ['words', 'Report every claim that was not checked.']]);
+  assert.deepEqual(rewordings(list, d => d === never ? { id: never.id, meaning: 'same', explanation: '', quote: 'Ask the user before you remove any file', quoteVerified: false } : undefined).length, 1);
+  assert.equal(rewordings(list, undefined, new Set([rewordingKey(found[0])])).length, 0);
+  // Joined, the two are one changed sentence, also for the server, which lists them the same way.
+  const joined = differences(a, b, .5, [[found[0].lost.oldUnit!, found[0].added.newUnit!]]), one = joined.filter(d => d.joined);
+  assert.deepEqual(one.map(d => [d.kind, d.oldText, d.newText]), [['changed', 'Report every claim that was not checked.', 'Mark each claim you could not check yourself.']]);
+  assert.equal(joined.length, list.length - 1); assert.equal(rewordings(joined).length, 0);
+  // A join that names sentences which are not lost and added is ignored.
+  assert.deepEqual(differences(a, b, .5, [[0, 0], [99, 1]]).map(d => d.kind), list.map(d => d.kind));
 });

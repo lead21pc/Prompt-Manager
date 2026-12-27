@@ -1,5 +1,5 @@
 import { createTwoFilesPatch } from 'diff';
-import { DIFFERENCE_KINDS } from './differences';
+import { DIFFERENCE_KINDS, similarity, tokens, unitKey } from './differences';
 import type { Difference, DifferenceKind, Meaning, MeaningItem } from './differences';
 import type { Pair } from './settings';
 
@@ -70,3 +70,29 @@ export function opinions(list: Difference[], answers: Record<string, MeaningItem
 
 /** A unified diff that git apply and patch read. */
 export const patchText = (a: string, b: string, nameA: string, nameB: string) => createTwoFilesPatch(`a/${nameA}`, `b/${nameB}`, a.endsWith('\n') || !a ? a : `${a}\n`, b.endsWith('\n') || !b ? b : `${b}\n`, '', '', { context: 3 });
+
+/** A lost sentence of A and an added sentence of B that may be one rule reworded: too few shared words to pair on their own. */
+export type Rewording = { lost: Difference; added: Difference; by: 'agent' | 'words'; score: number };
+/** Below this share of words two sentences are rarely the same rule. */
+export const REWORDING_FLOOR = .25;
+const flat = (text = '') => text.toLowerCase().replace(/[\s*_`"“”‘’']+/g, ' ').trim();
+export const rewordingKey = (r: Pick<Rewording, 'lost' | 'added'>) => `${r.lost.oldUnit}>${r.added.newUnit}`;
+/** Each lost sentence with at most one added sentence and the other way round, best first. An agent that quoted the added sentence as keeping the rule comes before shared words. */
+export function rewordings(list: Difference[], answerOf: (d: Difference) => MeaningItem | undefined = () => undefined, rejected: ReadonlySet<string> = new Set()): Rewording[] {
+  const lost = list.filter(d => d.kind === 'lost').slice(0, 800), added = list.filter(d => d.kind === 'added').slice(0, 800), words = new Map(added.map(d => [d, tokens(d.newText || '')]));
+  const found: Rewording[] = [];
+  for (const l of lost) {
+    const answer = answerOf(l), quote = answer?.quoteVerified && ['same', 'weaker', 'stronger'].includes(answer.meaning) ? flat(answer.quote) : '';
+    const own = tokens(l.oldText || '');
+    for (const d of added) {
+      const text = flat(d.newText);
+      if (quote && text && (text.includes(quote) || text.length >= 20 && quote.includes(text))) found.push({ lost: l, added: d, by: 'agent', score: 1 + similarity(own, words.get(d)!) });
+      else { const score = similarity(own, words.get(d)!); if (score >= REWORDING_FLOOR) found.push({ lost: l, added: d, by: 'words', score }); }
+    }
+  }
+  const usedLost = new Set<Difference>(), usedAdded = new Set<Difference>();
+  return found.filter(r => !rejected.has(rewordingKey(r))).sort((x, y) => y.score - x.score || (x.lost.oldUnit! - y.lost.oldUnit!))
+    .filter(r => !usedLost.has(r.lost) && !usedAdded.has(r.added) && !!(usedLost.add(r.lost), usedAdded.add(r.added)));
+}
+/** Answers kept by sentence rather than by number, so they survive a new pairing or a join. */
+export const answerKey = unitKey;

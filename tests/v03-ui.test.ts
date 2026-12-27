@@ -82,13 +82,23 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await dash.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 3); assert.deepEqual([askedBodies.length, askedBodies[2].reasoning_effort, askedBodies[2].temperature], [3, 'high', undefined]);
     assert.match(JSON.parse(askedBodies[2].messages.at(-1).content).userRequest, /Trả lời ngắn\./); assert.match(await tech.locator('table tbody tr').first().innerText(), /openai\/fixture\s+high\s+3/);
     await tech.getByLabel('Lọc bằng regex').fill('');
-    // A threshold of 90% no longer pairs the reworded rule, and the agent is asked about the same list.
+    // A threshold of 90% no longer pairs the reworded rule; answers stay with their sentences, so only the two new ones are asked about, as the server lists them.
     await tech.getByLabel(/Ngưỡng giống nhau/).fill('90'); await legend.getByRole('button', { name: 'Mất 2' }).waitFor(); await legend.getByRole('button', { name: 'Thêm 2' }).waitFor();
-    await dash.getByRole('button', { name: 'Hỏi về 5 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 4);
-    assert.equal(asked.at(-1).source.differences.filter((d: any) => d.kind === 'lost').length, 2);
+    await dash.getByRole('button', { name: 'Hỏi về 2 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 4);
+    assert.deepEqual(asked.at(-1).source.differences.map((d: any) => [d.kind, d.oldText || d.newText]), [['lost', 'Ask before any change to a file.'], ['added', 'Ask only before a risky change to a file.']]);
     const [download] = await Promise.all([page.waitForEvent('download'), tech.getByRole('button', { name: 'Xuất .patch' }).click()]); assert.equal(download.suggestedFilename(), 'Global v8.9-vs-FTH v3.4.patch');
     assert.match(fs.readFileSync((await download.path())!, 'utf8'), /^=+\n--- a\/Global v8\.9\.md\n\+\+\+ b\/FTH v3\.4\.md\n@@[\s\S]*\n-- Ask before any change to a file\./m);
-    await tech.getByLabel(/Ngưỡng giống nhau/).fill('50'); await advanced(page);
+    // The split rule is suggested as a rewording; joined, it is one change, for the server too, and stays joined for this pair of texts.
+    await view('Tổng quan'); const maybe = overview.locator('.maybe-list li'), join = 'Ghép thành một câu viết lại';
+    assert.equal(await maybe.count(), 1); assert.match(await maybe.innerText(), /chung 75% số từ\s+A\s*Ask before any change to a file\.\s+B\s*Ask only before a risky change to a file\./);
+    await maybe.getByRole('button', { name: join }).click(); await legend.getByRole('button', { name: 'Đổi 1' }).waitFor(); await legend.getByRole('button', { name: 'Mất 1' }).waitFor(); await overview.getByText('Bạn đã ghép 1 cặp, bỏ 0 cặp.').waitFor();
+    await view('Khác biệt'); const joined = dash.locator('article[data-kind=changed]'); assert.match(await joined.innerText(), /^Đổi\s+bạn ghép/);
+    await view('Khác biệt'); await joined.getByRole('button', { name: 'Tách ra' }).click(); await legend.getByRole('button', { name: 'Mất 2' }).waitFor();
+    await dash.locator('article[data-kind=lost]', { hasText: 'Ask before' }).getByText('chung 75% số từ').waitFor(); await dash.locator('article[data-kind=added]', { hasText: 'Ask only' }).getByText(/bản viết lại của câu ở A dòng 2/).waitFor();
+    await dash.locator('article[data-kind=lost]', { hasText: 'Ask before' }).getByRole('button', { name: 'Không phải' }).click(); assert.equal(await dash.locator('.maybe').count(), 0);
+    await view('Tổng quan'); await overview.getByText('Không còn cặp câu Mất và Thêm nào').waitFor(); await overview.getByRole('button', { name: 'Hiện lại các cặp đã bỏ' }).click();
+    await maybe.getByRole('button', { name: join }).click(); await page.reload(); await page.locator('.recent button').first().click(); await dash.waitFor(); await legend.getByRole('button', { name: 'Mất 1' }).waitFor();
+    await advanced(page); await view('Kỹ thuật'); await tech.getByLabel(/Ngưỡng giống nhau/).fill('50'); await advanced(page);
 
     // The change belongs to the folder of B, and its changelog opens from here.
     await dash.getByRole('button', { name: 'Ghi Change', exact: true }).click(); await dash.getByRole('status').filter({ hasText: 'Nằm ở thư mục project' }).waitFor(); await dash.getByRole('button', { name: 'Mở Nhật ký' }).click();

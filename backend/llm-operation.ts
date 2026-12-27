@@ -56,12 +56,13 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
     return { ...resolved, content: normalize(resolved.content) };
   }
   if (request.operation === 'meaning') {
-    const { left, right, leftHash, rightHash, factIds, pairing = PAIRING.default } = request.diff || {};
+    const { left, right, leftHash, rightHash, factIds, pairing = PAIRING.default, joined = [] } = request.diff || {};
     if (typeof pairing !== 'number' || !(pairing >= PAIRING.min && pairing <= PAIRING.max)) invalid('Ngưỡng ghép câu không hợp lệ.');
+    if (!Array.isArray(joined) || joined.length > 5000 || !joined.every(p => Array.isArray(p) && p.length === 2 && p.every(i => Number.isInteger(i) && i >= 0))) invalid('Danh sách câu đã ghép không hợp lệ.');
     if (!request.diff || request.selections.length || !Array.isArray(factIds) || !factIds.length || new Set(factIds).size !== factIds.length) invalid('Cần chọn vùng thay đổi hợp lệ.');
     const a = resolve(left!, true), b = resolve(right!, true);
     if (a.provenance.contentHash !== leftHash || b.provenance.contentHash !== rightHash) stale();
-    const all = differences(a.content, b.content, pairing), picked = factIds.map(id => all.find(d => d.id === id) || invalid('Vùng thay đổi không tồn tại.')).map(({ words: _words, ...d }): Difference => d);
+    const all = differences(a.content, b.content, pairing, joined), picked = factIds.map(id => all.find(d => d.id === id) || invalid('Vùng thay đổi không tồn tại.')).map(({ words: _words, oldUnit: _a, newUnit: _b, ...d }): Difference => d);
     const result: ResolvedOperation = { selections: [], context: [], diff: { left: a.provenance, right: b.provenance, facts: [] }, differences: picked }, whole = { ...result, texts: { a: a.content, b: b.content } };
     const size = (value: unknown) => JSON.stringify(value).length + (request.userRequest?.length || 0);
     if (size(result) > LIMIT) invalid('Yêu cầu quá lớn (48000 ký tự); hãy hỏi ít chỗ khác biệt hơn mỗi lần.');

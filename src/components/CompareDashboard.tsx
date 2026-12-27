@@ -1,8 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { DIFFERENCE_KINDS, differences, PAIRING, questionText } from '../differences';
+import { DIFFERENCE_KINDS, differences, PAIRING, questionText, unitKey } from '../differences';
 import type { Difference, DifferenceKind, Meaning, MeaningItem } from '../differences';
-import { bySection, count, headline, MEANING_ORDER, opinions, patchText, reviewFirst, sectionOf } from '../compare-summary';
+import { bySection, count, headline, MEANING_ORDER, opinions, patchText, reviewFirst, rewordingKey, rewordings, sectionOf } from '../compare-summary';
+import type { Rewording } from '../compare-summary';
 import { deploymentTargets, detectPlatform, measure, targetLimit } from '../instruction-platforms';
 import { copyText } from './clipboard';
 import { ExpandButton, usePopout } from './popout';
@@ -18,7 +19,19 @@ export const KINDS: Record<DifferenceKind, Pair> = { changed: ['Đổi', 'Change
 const MEANINGS: Record<Meaning, Pair> = { same: ['Giữ nguyên', 'Same'], weaker: ['Yếu đi', 'Weaker'], stronger: ['Mạnh hơn', 'Stronger'], different: ['Đổi nghĩa', 'Different'], lost: ['Mất', 'Lost'], new: ['Mới', 'New'], unclear: ['Chưa rõ', 'Unclear'] };
 type View = 'over' | 'list' | 'full' | 'tech';
 const VIEWS: [View, Pair][] = [['over', ['Tổng quan', 'Overview']], ['list', ['Khác biệt', 'Differences']], ['full', ['Cả bài', 'Whole text']], ['tech', ['Kỹ thuật', 'Technical']]];
-const VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log';
+const VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log', JOINED = 'pm-joined';
+/** What a person decided about possible rewordings of one pair of texts: pairs joined, as [oldUnit, newUnit], and pairs turned down. */
+type Decisions = { join: [number, number][]; no: string[] };
+const readDecisions = (pair: string): Decisions => {
+  const all = stored<any>(JOINED, {}), mine = all && typeof all === 'object' ? all[pair] : undefined;
+  const join = Array.isArray(mine?.join) ? mine.join.filter((p: any) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger)) : [];
+  return { join, no: Array.isArray(mine?.no) ? mine.no.filter((k: any) => typeof k === 'string') : [] };
+};
+function keepDecisions(pair: string, value: Decisions) {
+  const all = stored<any>(JOINED, {}), rest = all && typeof all === 'object' && !Array.isArray(all) ? Object.entries(all).filter(([k]) => k !== pair) : [];
+  // The newest hundred pairs of texts; an empty decision takes no room.
+  keep(JOINED, Object.fromEntries([...(value.join.length || value.no.length ? [[pair, value]] : []), ...rest].slice(0, 100)));
+}
 /** One call to an agent, kept on this computer for the Technical view. Holds no text of the prompts. */
 type Call = { at: string; provider: string; model: string; effort?: string; items: number; input: number; output: number; reasoning: number; ms: number; error?: Message };
 const readLog = () => { const list = stored<any>(LOG, []); return (Array.isArray(list) ? list.filter(c => c && typeof c.at === 'string' && typeof c.model === 'string') : []) as Call[]; };
@@ -74,26 +87,36 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
   const { L, say, n, lang, tab, adv, limits, when } = useUi();
   const [a, b] = useMemo(() => (['oldText', 'newText'] as const).map(side => result.rows.map(row => row[side]).filter(line => line !== undefined).join('\n')), [result]);
   const [pairing, setPairing] = useState(readPairing), [pattern, setPattern] = useState(''), [section, setSection] = useState<string | null>(null);
-  const list = useMemo(() => differences(a, b, pairing), [a, b, pairing]);
+  const pairKey = `${result.left.contentHash}:${result.right.contentHash}`, [decided, setDecided] = useState(() => readDecisions(pairKey)), [maybeOnly, setMaybeOnly] = useState(false);
+  const list = useMemo(() => differences(a, b, pairing, decided.join), [a, b, pairing, decided.join]);
   const [view, setViewState] = useState<View>(() => { const v = stored<View>(VIEW, 'over'); return VIEWS.some(([id]) => id === v) ? v : 'over'; });
   const shownView: View = view === 'tech' && !adv ? 'over' : view, setView = (v: View) => { setViewState(v); keep(VIEW, v); };
   const [only, setOnly] = useState<DifferenceKind | ''>(''), [focus, setFocus] = useState(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
   const [choice, setChoice] = useState<Choice | null>(null), [estimate, setEstimate] = useState<number>(), [used, setUsed] = useState<Usage>({ input: 0, output: 0, reasoning: 0, calls: 0 });
+  // Kept by sentence, not by number: a new pairing or a join numbers the list anew.
   const [answers, setAnswers] = useState<Record<string, MeaningItem>>({}), [by, setBy] = useState(''), [partial, setPartial] = useState(false), [log, setLog] = useState(readLog);
   const [note2, setNote2] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<Message>(''), [note, setNote] = useState<Message>(''), generation = useRef(0), counting = useRef(0);
   const [preview, setPreview] = useState<{ system: string; content: string; inputTokens: number; command?: { line: string; systemFile?: string; env: string[]; stdin: string } } | null>(null), [previewError, setPreviewError] = useState<Message>('');
   const [target, setTarget] = useState(() => { const saved = stored<string>(TARGET, ''), found = detectPlatform(result.right.relativePath || ''), has = (id: string) => deploymentTargets.some(t => t.id === id && t.limit);
     return has(saved) ? saved : deploymentTargets.find(t => t.limit && found && (t.id === found || t.id.startsWith(`${found}:`)))?.id || 'chatgpt:paid'; });
 
+  const byId = useMemo(() => Object.fromEntries(list.flatMap(d => answers[unitKey(d)] ? [[d.id, answers[unitKey(d)]]] : [])), [list, answers]);
+  const maybe = useMemo(() => rewordings(list, d => answers[unitKey(d)], new Set(decided.no)), [list, answers, decided.no]);
+  const maybeOf = useMemo(() => new Map<string, Rewording>(maybe.flatMap(r => [[r.lost.id, r], [r.added.id, r]])), [maybe]);
+  function decide(next: Decisions) { setDecided(next); keepDecisions(pairKey, next); }
+  const join = (r: Rewording) => decide({ ...decided, join: [...decided.join, [r.lost.oldUnit!, r.added.newUnit!]] });
+  const split = (d: Difference) => decide({ ...decided, join: decided.join.filter(([x, y]) => x !== d.oldUnit || y !== d.newUnit) });
+  const reject = (r: Rewording) => decide({ ...decided, no: [...decided.no, rewordingKey(r)] });
   const regex = useMemo(() => { if (!pattern.trim()) return null; try { return new RegExp(pattern, 'iu'); } catch { return undefined; } }, [pattern]);
   const matched = regex ? list.filter(d => regex.test(d.oldText || '') || regex.test(d.newText || '')) : list;
   const inSection = section === null ? matched : matched.filter(d => sectionOf(d) === section), counts = count(inSection);
-  const shown = only ? inSection.filter(d => d.kind === only) : inSection, open = shown.filter(d => !answers[d.id]), todo = open.length ? open : shown;
+  const kinds = only ? inSection.filter(d => d.kind === only) : inSection, shown = maybeOnly ? kinds.filter(d => maybeOf.has(d.id)) : kinds;
+  const open = shown.filter(d => !byId[d.id]), todo = open.length ? open : shown;
   const groups = batches(todo, choice?.perCall), calls = groups.length;
   const request = (note2.trim() || L('Viết explanation bằng tiếng Việt.', 'Write every explanation in English.'));
   const build = (batch: Difference[]): OperationRequest => ({ contractVersion: 'm2-v1', workspaceId, operation: 'meaning', selections: [], fullDocument: false, provider: choice!.provider, model: choice!.model,
-    ...(choice!.effort ? { effort: choice!.effort } : {}), diff: { ...diff, factIds: batch.map(d => d.id), ...(pairing !== PAIRING.default ? { pairing } : {}) }, userRequest: request });
-  const plan = choice && groups.length ? JSON.stringify([choice, groups.map(g => g.map(d => d.id)), request, pairing]) : '';
+    ...(choice!.effort ? { effort: choice!.effort } : {}), diff: { ...diff, factIds: batch.map(d => d.id), ...(pairing !== PAIRING.default ? { pairing } : {}), ...(decided.join.length ? { joined: decided.join } : {}) }, userRequest: request });
+  const plan = choice && groups.length ? JSON.stringify([choice, groups.map(g => g.map(d => d.id)), request, pairing, decided.join]) : '';
   useEffect(() => {
     // Counted on the server from the exact request, a moment after the choice settles.
     const token = ++counting.current; setEstimate(undefined); setPreview(null); setPreviewError('');
@@ -103,8 +126,8 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     return () => clearTimeout(timer);
   }, [plan]);
   useEffect(() => () => { generation.current++; counting.current++; }, []);
-  // A new pairing numbers the differences anew, so answers given to the old list no longer fit.
-  useEffect(() => { stop(); setAnswers({}); setFocus(''); }, [list]);
+  // A new pairing or a join numbers the differences anew; the answers stay with their sentences.
+  useEffect(() => setFocus(''), [list]);
   useLayoutEffect(() => {
     if (shownView !== 'list' || !focus) return;
     shell.current?.querySelector(`[data-id="${focus}"]`)?.scrollIntoView({ block: 'center' });
@@ -127,19 +150,21 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
         if (token !== generation.current) return;
         if (u || execution.tokensUsed) setUsed(previous => ({ input: previous.input + (u?.input ?? execution.tokensUsed ?? 0), output: previous.output + (u?.output || 0), reasoning: previous.reasoning + (u?.reasoning || 0), calls: previous.calls + 1 }));
         if (failed) { setError(execution.error || ['AI không trả về kết quả dùng được.', 'The AI gave no usable result.']); return; }
-        setAnswers(previous => ({ ...previous, ...Object.fromEntries(found.items.map(item => [item.id, item])) }));
+        setAnswers(previous => ({ ...previous, ...Object.fromEntries(found.items.flatMap(item => { const d = batch.find(x => x.id === item.id); return d ? [[unitKey(d), item]] : []; })) }));
         setBy(`${execution.actualProvider}/${execution.actualModel || execution.requestedModel}`); setPartial(!response.texts);
       }
     } catch (e) { if (token === generation.current) setError(toMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
-  const goTo = (d: Difference) => { setOnly(''); setSection(null); setFocus(d.id); setView('list'); };
+  const goTo = (d: Difference) => { setOnly(''); setSection(null); setMaybeOnly(false); setFocus(d.id); setView('list'); };
+  const why = (r: Rewording): Pair => r.by === 'agent' ? ['agent trích câu này khi nói luật vẫn còn', 'the agent quoted this sentence as keeping the rule'] : [`chung ${n(Math.round(r.score * 100))}% số từ`, `${n(Math.round(r.score * 100))}% of the words shared`];
+  const choices = (r: Rewording) => <div className="row"><button onClick={() => join(r)}>{L('Ghép thành một câu viết lại', 'Join as one reworded sentence')}</button><button onClick={() => reject(r)}>{L('Không phải', 'Not the same rule')}</button></div>;
   const text = (d: Difference, side: 'old' | 'new') => d.words ? d.words.filter(p => side === 'old' ? !p.added : !p.removed).map((p, i) => p.added || p.removed ? <mark key={i}>{p.value}</mark> : p.value) : side === 'old' ? d.oldText : d.newText;
   const place = (line?: number, part?: string) => line === undefined ? null : <small>{L('dòng', 'line')} {n(line)}{part ? ` · ${part}` : ''}</small>;
   const sectionName = (name: string, other?: boolean) => other ? L('Các phần khác', 'Other sections') : name || L('Trước tiêu đề đầu tiên', 'Before the first heading');
 
   const overview = () => {
-    const rows = bySection(matched), most = Math.max(1, ...rows.map(r => r.total)), first = reviewFirst(matched), told = opinions(list, answers), top = Math.max(1, ...MEANING_ORDER.map(m => told.by[m]));
+    const rows = bySection(matched), most = Math.max(1, ...rows.map(r => r.total)), first = reviewFirst(matched), told = opinions(list, byId), top = Math.max(1, ...MEANING_ORDER.map(m => told.by[m]));
     const limit = targetLimit(target, limits), unit = limit?.unit || 'chars', sizes = [a, b].map(t => measure(t, unit)), units: Pair = unit === 'chars' ? ['ký tự', 'characters'] : ['dòng', 'lines'];
     const delta = sizes[1] - sizes[0];
     return <div className="over" data-testid="overview">
@@ -171,13 +196,22 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
             <div className="opinions">{MEANING_ORDER.filter(m => told.by[m]).map(m => <div key={m} className="r"><span>{say(MEANINGS[m])}</span><span className="st"><i style={{ width: `${told.by[m] / top * 100}%` }} /></span><b>{n(told.by[m])}</b></div>)}</div>
             <p><small>{L(`Đã hỏi ${n(told.asked)} / ${n(list.length)} chỗ.`, `Asked about ${n(told.asked)} of ${n(list.length)}.`)}{told.kept ? ` ${L(`${n(told.kept)} câu “mất” được agent tìm thấy ở B, kèm câu trích app đã kiểm.`, `For ${n(told.kept)} “lost” sentences the agent found the rule in B, with a quote the app checked.`)}` : ''} {L('Đây là ý kiến về câu chữ, chưa kiểm chứng hành vi của model.', 'This is an opinion of the wording; how a model behaves has not been tested.')}</small></p>
           </> : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để biết câu nào thật sự mất nghĩa, câu nào chỉ được viết lại.', 'Not asked yet. Use the Agent box to learn which sentences really lost their meaning and which were only reworded.')}</small></p>}
+          <h2>{L('Có thể chỉ là viết lại', 'Perhaps only reworded')}</h2>
+          {maybe.length ? <>
+            <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng; phần còn lại mới là mất thật.`, `${n(maybe.length)} pairs of a lost and an added sentence may be one rule reworded. Join the ones that are; what is left is really lost.`)}</small></p>
+            <ul className="maybe-list">{maybe.slice(0, 3).map(r => <li key={rewordingKey(r)} data-by={r.by}><small>{say(why(r))}</small>
+              <button className="quote" data-kind="lost" onClick={() => goTo(r.lost)}><b>A</b>{r.lost.oldText}</button><button className="quote" data-kind="added" onClick={() => goTo(r.added)}><b>B</b>{r.added.newText}</button>{choices(r)}</li>)}</ul>
+            {maybe.length > 3 && <button onClick={() => { setOnly(''); setSection(null); setMaybeOnly(true); setView('list'); }}>{L(`Duyệt cả ${n(maybe.length)} cặp`, `Review all ${n(maybe.length)} pairs`)}</button>}
+          </> : <p><small>{L('Không còn cặp câu Mất và Thêm nào giống nhau đủ để nghi là viết lại.', 'No lost and added sentences are alike enough to suspect a rewording.')}</small></p>}
+          {(!!decided.join.length || !!decided.no.length) && <p><small>{L(`Bạn đã ghép ${n(decided.join.length)} cặp, bỏ ${n(decided.no.length)} cặp.`, `You joined ${n(decided.join.length)} pairs and turned down ${n(decided.no.length)}.`)}</small> {!!decided.no.length && <button onClick={() => decide({ ...decided, no: [] })}>{L('Hiện lại các cặp đã bỏ', 'Show the turned-down pairs again')}</button>}</p>}
         </section>
       </div>
     </div>;
   };
 
   const differenceList = () => <>
-    {(section !== null || regex) && <div className="filters" role="status">
+    {(section !== null || regex || maybeOnly) && <div className="filters" role="status">
+      {maybeOnly && <button onClick={() => setMaybeOnly(false)}>{L('Chỉ cặp có thể là viết lại', 'Only possible rewordings')} ×</button>}
       {section !== null && <button onClick={() => setSection(null)} aria-label={`${L('Bỏ lọc phần', 'Clear the section filter')} ${sectionName(section)}`}>{L('Phần', 'Section')}: {sectionName(section)} ×</button>}
       {regex && <button onClick={() => setPattern('')} aria-label={L('Bỏ lọc regex', 'Clear the regex filter')}>regex /{pattern}/ ×</button>}
       <small>{L(`${n(shown.length)} / ${n(list.length)} chỗ`, `${n(shown.length)} of ${n(list.length)}`)}</small></div>}
@@ -185,12 +219,15 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     <div className="differences" data-testid="differences" tabIndex={0} role="group" aria-label={L('Các chỗ khác nhau', 'Differences')}>
       {!list.length && <p className="pad">{L('Câu chữ hai bản giống nhau. Khác biệt về ký hiệu gạch đầu dòng, khoảng trắng hay cách xuống dòng chỉ hiện ở “Cả bài”.', 'The wording is the same. Differences in bullets, spacing or line breaks show only under “Whole text”.')}</p>}
       {!!list.length && !shown.length && <p className="pad">{L('Không có chỗ nào khớp bộ lọc.', 'Nothing matches the filter.')}</p>}
-      {shown.map(d => { const answer = answers[d.id]; return <article key={d.id} data-id={d.id} data-kind={d.kind} data-current={focus === d.id || undefined}>
-        <strong>{say(KINDS[d.kind])}</strong>
+      {shown.map(d => { const answer = byId[d.id], r = maybeOf.get(d.id); return <article key={d.id} data-id={d.id} data-kind={d.kind} data-current={focus === d.id || undefined}>
+        <strong>{say(KINDS[d.kind])}{d.joined && <small>{L('bạn ghép', 'joined by you')}</small>}</strong>
         <div>{place(d.oldLine, d.oldSection)}{text(d, 'old')}</div><div>{place(d.newLine, d.newSection)}{text(d, 'new')}</div>
         {answer && <p data-meaning={answer.meaning}><b>{say(MEANINGS[answer.meaning])}.</b> {answer.explanation}
           {answer.quote && answer.quoteVerified && <q>{answer.quote}</q>}
           {!answer.quoteVerified && <small>{L('AI chưa dẫn được nguyên văn câu giữ luật này; hãy tự tìm trước khi tin.', 'The AI did not quote a real sentence that keeps this rule; look for it yourself before you trust this.')}</small>}</p>}
+        {r && d.kind === 'lost' && <div className="maybe"><small>{L(`Có thể đã viết lại thành câu ở B dòng ${n(r.added.newLine!)}`, `Perhaps reworded as the sentence on line ${n(r.added.newLine!)} of B`)} · {say(why(r))}</small><q>{r.added.newText}</q>{choices(r)}</div>}
+        {r && d.kind === 'added' && <div className="maybe"><small>{L(`Có thể là bản viết lại của câu ở A dòng ${n(r.lost.oldLine!)}`, `Perhaps a rewording of the sentence on line ${n(r.lost.oldLine!)} of A`)} · {say(why(r))}</small></div>}
+        {d.joined && <div className="maybe"><small>{L('Bạn đã ghép câu Mất và câu Thêm này thành một câu viết lại.', 'You joined this lost and this added sentence as one reworded sentence.')}</small><div className="row"><button onClick={() => split(d)}>{L('Tách ra', 'Split them again')}</button></div></div>}
       </article>; })}
     </div>
   </>;
@@ -199,14 +236,14 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     const names = [result.left, result.right].map(s => s.kind === 'text' ? L('văn bản dán', 'pasted text') : s.relativePath);
     const report = () => JSON.stringify({ app: 'Prompt Manager', made: new Date().toISOString(), pairing,
       a: { path: result.left.relativePath || null, source: result.left.kind, sha256: result.left.contentHash }, b: { path: result.right.relativePath || null, source: result.right.kind, sha256: result.right.contentHash },
-      counts: count(list), differences: list.map(({ words: _words, ...d }) => ({ ...d, section: sectionOf(d), ...(answers[d.id] ? { agent: answers[d.id] } : {}) })), agent: by || null }, null, 2);
+      joined: decided.join, counts: count(list), differences: list.map(({ words: _words, ...d }) => ({ ...d, section: sectionOf(d), ...(byId[d.id] ? { agent: byId[d.id] } : {}) })), agent: by || null }, null, 2);
     const done = (m: Message) => setNote(m), failed = (e: unknown) => setNote(toMessage(e));
     return <div className="technical" data-testid="technical">
       <section>
         <h2>{L('Cách ghép câu', 'How sentences are paired')}</h2>
         <label><span>{L('Ngưỡng giống nhau', 'How alike')}: <b>{n(Math.round(pairing * 100))}%</b></span>
           <input type="range" min={PAIRING.min * 100} max={PAIRING.max * 100} step={5} value={Math.round(pairing * 100)} onChange={e => { const v = Number(e.target.value) / 100; setPairing(v); keep(PAIRING_KEY, v); }} /></label>
-        <p><small>{L('Hai câu chung từ ít nhất ngần này thì tính là một câu được viết lại (Đổi); thấp hơn thì là một câu Mất và một câu Thêm. Mặc định 50%. Đổi ngưỡng thì các câu trả lời cũ bị bỏ.', 'Two sentences that share at least this many words count as one reworded sentence (Changed); below it, one Lost and one Added. The default is 50%. Changing it drops earlier answers.')}</small></p>
+        <p><small>{L('Hai câu chung từ ít nhất ngần này thì tính là một câu được viết lại (Đổi); thấp hơn thì là một câu Mất và một câu Thêm. Mặc định 50%. Câu bạn tự ghép thì luôn là Đổi.', 'Two sentences that share at least this many words count as one reworded sentence (Changed); below it, one Lost and one Added. The default is 50%. Sentences you joined are always Changed.')}</small></p>
         <label>{L('Lọc bằng regex', 'Filter with a regex')}<input value={pattern} spellCheck={false} placeholder="\b(never|always|must)\b" onChange={e => setPattern(e.target.value)} aria-invalid={regex === undefined || undefined} /></label>
         <p><small>{regex === undefined ? <span role="alert">{L('Biểu thức chưa hợp lệ.', 'The expression is not valid.')}</span> : regex ? L(`Khớp ${n(matched.length)} / ${n(list.length)} chỗ, trên câu của A hoặc B, không phân biệt hoa thường.`, `Matches ${n(matched.length)} of ${n(list.length)}, in the sentence of A or B, ignoring case.`) : L('Áp dụng cho Tổng quan, Khác biệt và những gì gửi cho agent.', 'Applies to the Overview, the Differences and what is sent to the agent.')}</small></p>
       </section>

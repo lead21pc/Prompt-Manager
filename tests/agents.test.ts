@@ -116,6 +116,8 @@ test('preview: the exact request and an input estimate that includes what the to
     const paired = previewOperation(store, { ...request, diff: { ...request.diff, factIds: strict.map(d => d.id), pairing: .9 } });
     assert.deepEqual(JSON.parse(paired.content).source.differences.map((d: any) => d.kind), ['lost', 'added']);
     assert.throws(() => previewOperation(store, { ...request, diff: { ...request.diff, pairing: .95 } }), /Ngưỡng ghép câu/);
+    assert.throws(() => previewOperation(store, { ...request, diff: { ...request.diff, joined: [[1]] as any } }), /câu đã ghép/);
+    assert.doesNotThrow(() => previewOperation(store, { ...request, diff: { ...request.diff, joined: [[1, 1]] } }));
   } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
 });
 

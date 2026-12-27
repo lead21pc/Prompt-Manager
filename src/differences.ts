@@ -7,7 +7,14 @@ export const DIFFERENCE_KINDS: DifferenceKind[] = ['changed', 'lost', 'added', '
 export interface Difference {
   id: string; kind: DifferenceKind; oldLine?: number; newLine?: number; oldText?: string; newText?: string;
   oldSection?: string; newSection?: string; words?: WordPart[];
+  /** Which sentence of each text, counted from 0. It stays the same for the same two texts, whatever the pairing. */
+  oldUnit?: number; newUnit?: number;
+  /** A lost and an added sentence that a person said are one rule reworded. */
+  joined?: true;
 }
+/** A lost and an added sentence joined by a person, by their oldUnit and newUnit. */
+export type Joined = readonly (readonly [number, number])[];
+export const unitKey = (d: Pick<Difference, 'oldUnit' | 'newUnit'>) => `${d.oldUnit ?? ''}>${d.newUnit ?? ''}`;
 
 export const tokens = (line: string) => line.toLowerCase().match(/[\p{L}\p{M}\p{N}_]+/gu) || [];
 /** Shared words, counted once per occurrence, from 0 to 1. */
@@ -59,7 +66,7 @@ export const PAIRING = { min: .3, max: .9, default: .5 } as const;
 /** How many sentences one sentence is compared with at most per word, so long texts stay fast. */
 const NEAR = 150;
 /** Everything that differs between two texts, in reading order. It compares wording only: two sentences with one meaning still count as different. */
-export function differences(oldText: string, newText: string, pairing: number = PAIRING.default): Difference[] {
+export function differences(oldText: string, newText: string, pairing: number = PAIRING.default, joined: Joined = []): Difference[] {
   const old = units(oldText), next = units(newText), partner: (number | undefined)[] = [], gone: number[] = [], fresh: number[] = [];
   let i = 0, j = 0;
   for (const part of diffArrays(old.map(u => u.key), next.map(u => u.key))) for (let k = 0; k < part.value.length; k++) {
@@ -70,6 +77,9 @@ export function differences(oldText: string, newText: string, pairing: number = 
   const byKey = new Map<string, number[]>();
   for (const b of fresh) byKey.set(next[b].key, [...(byKey.get(next[b].key) || []), b]);
   for (const a of gone) { const b = byKey.get(old[a].key)?.shift(); if (b !== undefined) pair('moved', a, b); }
+  // What a person joined wins over what the words suggest.
+  const goneSet = new Set(gone), freshSet = new Set(fresh), byPerson = new Set<number>();
+  for (const [a, b] of joined) if (goneSet.has(a) && freshSet.has(b) && !usedOld.has(a) && !usedNew.has(b)) { pair('changed', a, b); partner[a] = b; byPerson.add(a); }
   // Best matches first, wherever they stand, so a rule that was reworded and moved is still one change.
   const words = new Map<number, string[]>(), oldWords = new Map<number, string[]>();
   for (const b of fresh) if (!usedNew.has(b)) words.set(b, tokens(next[b].key));
@@ -96,8 +106,8 @@ export function differences(oldText: string, newText: string, pairing: number = 
   const place = ([, a, b]: typeof pairs[number]) => { if (b !== undefined) return b; let before = a! - 1; while (before >= 0 && partner[before] === undefined) before--; return before < 0 ? -.5 : partner[before]! + .5; };
   return pairs.map(p => [place(p), p] as const).sort((x, y) => x[0] - y[0] || (x[1][1] || 0) - (y[1][1] || 0)).map(([, p]) => p).map(([kind, a, b], index) => {
     const from = a === undefined ? undefined : old[a], to = b === undefined ? undefined : next[b];
-    return { id: `d${index + 1}`, kind, ...(from ? { oldLine: from.line, oldText: from.text, oldSection: from.section } : {}), ...(to ? { newLine: to.line, newText: to.text, newSection: to.section } : {}),
-      ...(kind === 'changed' ? { words: diffWordsWithSpace(from!.text, to!.text) } : {}) };
+    return { id: `d${index + 1}`, kind, ...(from ? { oldLine: from.line, oldText: from.text, oldSection: from.section, oldUnit: a } : {}), ...(to ? { newLine: to.line, newText: to.text, newSection: to.section, newUnit: b } : {}),
+      ...(kind === 'changed' ? { words: diffWordsWithSpace(from!.text, to!.text) } : {}), ...(a !== undefined && byPerson.has(a) ? { joined: true as const } : {}) };
   });
 }
 

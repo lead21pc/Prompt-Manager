@@ -423,6 +423,14 @@ body { overflow: hidden; }
   .differences article > p { grid-column: 2 / -1; max-width: none; padding: 10px 14px; border-left: 1px solid var(--line); border-top: 1px dashed var(--line); background: var(--tint); }
   .differences article > p small, .differences q { display: block; margin-top: 4px; }
   .differences q { font: max(13px, .85em)/1.5 var(--mono); }
+  .differences article > strong small { display: block; font-weight: 400; color: var(--soft); }
+  .differences article > .maybe { grid-column: 2 / -1; display: grid; gap: 6px; padding: 10px 14px; border-left: 1px solid var(--line); border-top: 1px dashed var(--line); font: inherit; white-space: normal; }
+  .differences .maybe .row, .maybe-list .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .maybe-list { display: grid; gap: 10px; margin-bottom: 10px; }
+  .maybe-list li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+  .maybe-list small { color: var(--soft); font-weight: 600; }
+  .maybe-list .quote { display: grid; grid-template-columns: 22px minmax(0, 1fr); text-align: start; font: max(13px, .85em)/1.5 var(--mono); font-weight: 400; padding: 6px 10px; overflow-wrap: anywhere; box-shadow: inset 4px 0 var(--kind); }
+  .maybe-list .quote b { font-family: 'Be Vietnam Pro', system-ui, sans-serif; }
   [data-meaning] > b { border-radius: 6px; padding: 2px 8px; margin-right: 2px; background: var(--well); }
   [data-meaning=weaker] > b, [data-meaning=different] > b { background: var(--mark); color: #15161a; }
   [data-meaning=lost] > b { background: var(--del); color: #fff; }
