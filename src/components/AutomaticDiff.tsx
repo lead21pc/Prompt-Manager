@@ -34,22 +34,22 @@ export default function AutomaticDiff({ result, diff, workspaceId, heads, action
   const [only, setOnly] = useState<DifferenceKind | ''>(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
   const [providers, setProviders] = useState<AIIntegrationState>({ providers: {} }), [provider, setProvider] = useState(''), [model, setModel] = useState('');
   const [answers, setAnswers] = useState<Record<string, MeaningItem>>({}), [by, setBy] = useState(''), [partial, setPartial] = useState(false);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<Message>(''), [note, setNote] = useState<Message>(''), generation = useRef(0);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<Message>(''), [note, setNote] = useState<Message>(''), generation = useRef(0), loading = useRef(0);
   const shown = only ? list.filter(d => d.kind === only) : list, open = shown.filter(d => !answers[d.id]), todo = open.length ? open : shown, calls = batches(todo).length;
   const usable = Object.entries(providers.providers).filter(([, p]) => isUsable(p));
   useEffect(() => {
     // Also when coming back from Settings, where a provider may just have been connected.
     if (!asking || tab !== 'diff') return;
-    let cancelled = false;
+    const token = ++loading.current;
     request<AIIntegrationState>('/api/ai/state').then(state => {
-      if (cancelled) return;
+      if (token !== loading.current) return;
       setProviders(state); const current = state.providers[provider], first = Object.entries(state.providers).find(([, p]) => isUsable(p));
       if (current && isUsable(current)) setModel(previous => previous || current.defaultModel); else { setProvider(first?.[0] || ''); setModel(first?.[1].defaultModel || ''); }
-    }, e => { if (!cancelled) setError(toMessage(e)); });
-    return () => { cancelled = true; };
+    }, e => { if (token === loading.current) setError(toMessage(e)); });
+    return () => { loading.current++; };
   }, [asking, tab]);
   useEffect(() => () => { generation.current++; }, []);
-  function pick(id: string) { stop(); setAnswers({}); setProvider(id); setModel(providers.providers[id]?.defaultModel || ''); }
+  function pick(id: string) { loading.current++; stop(); setAnswers({}); setProvider(id); setModel(providers.providers[id]?.defaultModel || ''); }
   function stop() { generation.current++; setBusy(false); }
   async function ask() {
     const token = ++generation.current; setBusy(true); setError(''); setNote('');

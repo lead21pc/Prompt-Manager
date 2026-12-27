@@ -37,7 +37,9 @@ test('differences: marks that are content count; numbering, headings, fences and
   const wrapped = 'Read the whole file and every caller of the function that will change\nbefore proceeding. Keep every secret private at all times.', [d] = differences(wrapped, wrapped.replace('at all times', 'and local'));
   assert.deepEqual([d.oldLine, d.newLine], [2, 2]);
   const [after] = differences('# Setup\n```\n# install deps\n```\nRun it once.', '# Setup\n```\n# install deps\n```\nRun it twice.'); assert.deepEqual([after.oldSection, after.oldLine], ['Setup', 5]);
+  assert.deepEqual(brief('```\nconst p = "*foo*";\n# note\n```', '```\nconst p = "foo";\nnote\n```').map(d => d[0]), ['changed', 'changed']);
   const many = (text: string) => Array(200).fill(text).join('\n'); assert.deepEqual([...new Set(differences(many('Always ask before editing files.'), many('Always ask before editing any files.')).map(d => d.kind))], ['changed']);
+  const pushed = differences(many('Always ask before editing files.'), Array.from({ length: 1000 }, (_, i) => `Always number ${i} stays apart from everything.`).join('\n') + '\n' + many('Always ask before editing any files.')); assert.equal(pushed.filter(d => d.kind === 'changed').length, 200);
 });
 test('questions to paste elsewhere name every difference and carry both texts, in both languages', () => {
   const list = differences('Old rule text here.', 'Something else entirely now.');

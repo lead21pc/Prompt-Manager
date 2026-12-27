@@ -67,7 +67,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
   function flush() {
     const next = waiting.current; if (!next) return disk.current;
     window.clearTimeout(next.timer); waiting.current = null;
-    return disk.current = disk.current.then(() => api(`/documents/${next.id}/draft`, next.draft, 'PUT')).then(() => true, () => { setNotice(['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.']); return false; });
+    return disk.current = disk.current.then(() => api(`/documents/${next.id}/draft`, next.draft, 'PUT')).then(() => true, () => { setNotice(['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.']); waiting.current ||= { ...next, timer: 0 }; return false; });
   }
   /** Before another file takes the editor: the draft must be stored in the browser or on disk. */
   async function settle() {
@@ -303,6 +303,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
             <button className="go" disabled={busy} onClick={() => void perform(async () => {
               await flush();
               const data = await api<OpenDocument>(`/documents/${opened.document.id}`, draft, 'PUT');
+              if (waiting.current?.id === opened.document.id) waiting.current = null;
               localStorage.removeItem(draftKey(opened.document.id)); mark(opened.document.id, false);
               setOpened(data); setDraft({ content: normalized(data.content), expectedHash: data.hash });
               patchDocument(data.document);

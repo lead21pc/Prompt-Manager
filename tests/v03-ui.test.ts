@@ -91,6 +91,12 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await claude.getByRole('spinbutton').fill('-3'); await claude.getByRole('spinbutton').blur(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '5');
     await goTab(page, 'edit'); await page.getByRole('button', { name: /FTH v3\.4\.md markdown/ }).click(); await page.getByLabel('Nền tảng xem trước').selectOption('claude-project'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/5 ký tự, vượt giới hạn .*\(số của bạn\)/); await page.getByTestId('preview-overflow').waitFor();
     await goTab(page, 'set'); await claude.getByRole('button').click(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '32768'); await goTab(page, 'edit'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/32\.768 ký tự, còn/);
+    // A draft that could not be written once is written again before it is discarded, and discarding then works.
+    await page.route('**/draft', route => route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'x' } }) : route.continue());
+    await editor.fill('bản nháp thứ hai'); await page.getByText('Chưa ghi được bản nháp vào thư mục dữ liệu').waitFor(); page.on('dialog', d => void d.accept());
+    await page.getByRole('button', { name: 'Bỏ draft / nạp lại' }).click(); await page.getByText('nên chưa bỏ bản nháp').waitFor(); assert.equal(await editor.inputValue(), 'bản nháp thứ hai');
+    await page.unroute('**/draft'); await page.getByRole('button', { name: 'Bỏ draft / nạp lại' }).click(); await page.waitForFunction(() => /^# Scope/.test((document.querySelector('.editor textarea') as HTMLTextAreaElement).value));
+
     // The folder being written in is gone at the next start: the other folders stay listed.
     await goTab(page, 'diff'); fs.renameSync(project, project + '-away'); fs.renameSync(mine, mine + '-away'); await page.reload(); await page.getByRole('alert').first().waitFor();
     assert.equal(await page.getByRole('group', { name: /^(global|project)$/ }).count(), 2); fs.renameSync(mine + '-away', mine); await page.reload(); await row('Global v8.9').waitFor();

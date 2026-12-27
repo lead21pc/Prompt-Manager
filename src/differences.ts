@@ -30,12 +30,12 @@ const STARTS = /^\s*(?:[-*+>#|]|\d+[.)]\s|```|~~~)/;
 /** Sentences and list items. Bullets, numbering, emphasis, spacing and hard-wrapped lines do not make two of them differ. */
 function units(text: string): Unit[] {
   // from: where each source line begins inside a block that was broken by an editor.
-  const blocks: { text: string; from: [number, number][]; section?: string }[] = [];
+  const blocks: { text: string; from: [number, number][]; section?: string; code?: boolean }[] = [];
   let section: string | undefined, open = false, last = '', fence = '';
   text.replace(/\r\n/g, '\n').split('\n').forEach((raw, i) => {
     if (!raw.trim()) { open = false; return; }
     const mark = /^\s*(```|~~~)/.exec(raw)?.[1] || '';
-    if (fence || mark) { fence = fence ? mark === fence ? '' : fence : mark; blocks.push({ text: raw, from: [[0, i + 1]], section }); open = false; return; }
+    if (fence || mark) { fence = fence ? mark === fence ? '' : fence : mark; blocks.push({ text: raw, from: [[0, i + 1]], section, code: true }); open = false; return; }
     const heading = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(raw);
     if (heading) { section = plain(heading[1]).trim(); blocks.push({ text: raw, from: [[0, i + 1]], section }); open = false; return; }
     // A long line followed by one that starts in lower case is one sentence broken by an editor.
@@ -44,11 +44,12 @@ function units(text: string): Unit[] {
     open = true; last = raw.trimEnd();
   });
   return blocks.flatMap(block => {
-    let at = /^\s*(?:[-*+>#]+|\d+[.)])\s+/.exec(block.text)?.[0].length || 0;
+    // In a code block every mark is content.
+    let at = block.code ? 0 : /^\s*(?:[-*+>#]+|\d+[.)])\s+/.exec(block.text)?.[0].length || 0;
     // The number of a heading or an item ("2. Tone") stays with its text.
     return block.text.slice(at).split(/(?<=[.;!?])(?<!^\W*\d+\.)(\s+)/).map(part => {
       const start = at + part.length - part.trimStart().length, line = block.from.filter(([offset]) => offset <= start).at(-1)![1], shown = part.trim(); at += part.length;
-      return { text: shown, key: plain(shown.normalize('NFC')).replace(/^\d+[.)]\s+/, '').replace(/\s+/g, ' ').trim(), line, section: block.section };
+      return { text: shown, key: (block.code ? shown.normalize('NFC') : plain(shown.normalize('NFC')).replace(/^\d+[.)]\s+/, '')).replace(/\s+/g, ' ').trim(), line, section: block.section };
     });
   }).filter(unit => /[\p{L}\p{N}]/u.test(unit.key));
 }
@@ -68,18 +69,25 @@ export function differences(oldText: string, newText: string): Difference[] {
   for (const b of fresh) byKey.set(next[b].key, [...(byKey.get(next[b].key) || []), b]);
   for (const a of gone) { const b = byKey.get(old[a].key)?.shift(); if (b !== undefined) pair('moved', a, b); }
   // Best matches first, wherever they stand, so a rule that was reworded and moved is still one change.
-  const words = new Map<number, string[]>(), posting = new Map<string, number[]>();
-  for (const b of fresh) if (!usedNew.has(b)) { const list = tokens(next[b].key); words.set(b, list); for (const word of new Set(list)) posting.set(word, [...(posting.get(word) || []), b]); }
-  const scored: [number, number, number][] = [];
-  for (const a of gone) if (!usedOld.has(a)) {
-    const list = tokens(old[a].key), found = [...new Set(list)].map(word => posting.get(word) || []).filter(places => places.length);
-    const score = (places: number[]) => { for (const b of new Set(places)) { const value = similarity(list, words.get(b)!); if (value >= .5) scored.push([value, a, b]); } }, before = scored.length;
-    score(found.filter(places => places.length <= NEAR).flat());
-    // Only words found nearly everywhere: look at the nearest sentences that share the rarest of them.
-    if (scored.length === before && found.length) { const places = found.reduce((x, y) => y.length < x.length ? y : x), next = places.findIndex(b => b >= a), middle = next < 0 ? places.length : next; score(places.slice(Math.max(0, middle - NEAR / 2), middle + NEAR / 2)); }
+  const words = new Map<number, string[]>(), oldWords = new Map<number, string[]>();
+  for (const b of fresh) if (!usedNew.has(b)) words.set(b, tokens(next[b].key));
+  for (const a of gone) if (!usedOld.has(a)) oldWords.set(a, tokens(old[a].key));
+  // One round is enough unless words repeat nearly everywhere; then the next round looks past the sentences already taken.
+  for (let round = 0, more = true; more && round < 20; round++) {
+    const posting = new Map<string, number[]>(), scored: [number, number, number][] = [];
+    for (const [b, list] of words) if (!usedNew.has(b)) for (const word of new Set(list)) { const places = posting.get(word); if (places) places.push(b); else posting.set(word, [b]); }
+    more = false;
+    for (const [a, list] of oldWords) if (!usedOld.has(a)) {
+      const found = [...new Set(list)].map(word => posting.get(word) || []).filter(places => places.length), before = scored.length;
+      const score = (places: number[]) => { for (const b of new Set(places)) { const value = similarity(list, words.get(b)!); if (value >= .5) scored.push([value, a, b]); } };
+      score(found.filter(places => places.length <= NEAR).flat());
+      // Only words found nearly everywhere: look at the nearest sentences that share the rarest of them.
+      if (scored.length === before && found.length) { const places = found.reduce((x, y) => y.length < x.length ? y : x), after = places.findIndex(b => b >= a), middle = after < 0 ? places.length : after; score(places.slice(Math.max(0, middle - NEAR / 2), middle + NEAR / 2)); if (places.length > NEAR / 2) more = true; }
+    }
+    if (!scored.length) break;
+    scored.sort((x, y) => y[0] - x[0] || Math.abs(x[1] - x[2]) - Math.abs(y[1] - y[2]));
+    for (const [, a, b] of scored) if (!usedOld.has(a) && !usedNew.has(b)) { pair('changed', a, b); partner[a] = b; }
   }
-  scored.sort((x, y) => y[0] - x[0] || Math.abs(x[1] - x[2]) - Math.abs(y[1] - y[2]));
-  for (const [, a, b] of scored) if (!usedOld.has(a) && !usedNew.has(b)) { pair('changed', a, b); partner[a] = b; }
   for (const a of gone) if (!usedOld.has(a)) pairs.push(['lost', a, undefined]);
   for (const b of fresh) if (!usedNew.has(b)) pairs.push(['added', undefined, b]);
   // Listed in the order of the new text; a lost sentence follows the one it used to follow.
