@@ -10,6 +10,15 @@ import { addFolder, goTab } from './ui-helpers';
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-plugin-ui-'));
 after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
+/** The panel draws itself again when the draft changes, which can replace the button under a click; press until the plugin answers. */
+async function trim(page: any, panel: any, answer: string) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await panel.getByRole('button', { name: 'Bỏ khoảng trắng cuối dòng trong bản nháp' }).click();
+    if (await panel.getByText(answer).waitFor({ timeout: 2000 }).then(() => true, () => false)) return;
+  }
+  await panel.getByText(answer).waitFor({ timeout: 1000 });
+}
+
 test('plugin browser: the sample plugin starts off, shows its source, and works in each place only as far as each permission allows', { timeout: 150000 }, async () => {
   const folder = path.join(directory, 'rules'), project = path.join(directory, 'project'); fs.mkdirSync(folder); fs.mkdirSync(project);
   fs.writeFileSync(path.join(folder, 'core.md'), '# Scope\n- Ask first.   \n- TODO: say what is not tested.\n## Scope\n');
@@ -78,10 +87,9 @@ test('plugin browser: the sample plugin starts off, shows its source, and works 
     await panel.getByText('có thay đổi chưa lưu').waitFor();
 
     // draft.write: refused until allowed; then it changes the draft only.
-    await panel.getByRole('button', { name: 'Bỏ khoảng trắng cuối dòng trong bản nháp' }).click(); await panel.getByText('Plugin chưa được cho quyền: Sửa bản nháp.').waitFor();
+    await trim(page, panel, 'Plugin chưa được cho quyền: Sửa bản nháp.');
     await goTab(page, 'set'); await card.getByRole('checkbox', { name: /Sửa bản nháp/ }).click(); await card.getByRole('checkbox', { name: /Sửa bản nháp/, checked: true }).waitFor(); await goTab(page, 'edit');
-    await panel.getByRole('button', { name: 'Bỏ khoảng trắng cuối dòng trong bản nháp' }).click();
-    await panel.getByText('Đã sửa bản nháp; file trên đĩa chưa đổi.').waitFor();
+    await trim(page, panel, 'Đã sửa bản nháp; file trên đĩa chưa đổi.');
     assert.equal(await editor.inputValue(), '# Scope\n- Ask first.\n## Tests\n### Unit\n');
     await page.getByText(/Plugin đã thay bản nháp lúc/).waitFor();
     assert.equal(fs.readFileSync(path.join(folder, 'core.md'), 'utf8'), '# Scope\n- Ask first.   \n- TODO: say what is not tested.\n## Scope\n');
