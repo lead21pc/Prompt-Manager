@@ -3,7 +3,7 @@
 **Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-blue.svg)
+![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-blue.svg)
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
@@ -31,11 +31,14 @@ Prompt Manager treats instructions as something you engineer:
 | --- | --- |
 | **Compare dashboard** | Compare any two files from any folders, or pasted text. An overview gives a one-line summary, the differences per section, the length of both versions against a platform limit, and the rules to read first. A ring of kinds filters by changed, lost, added and moved. |
 | **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down; what is left is really lost. |
-| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
+| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
 | **Technical view** | In Advanced mode: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
 | **Your own checks** | A file named `name.checks.md` holds your own questions, with words that must or must not appear. Use it to check by hand or send it with an AI audit. It holds text only, so it can be shared safely. |
 | **Write with a preview** | See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. Correct a limit in Settings. |
 | **Versions** | Name versions, mark the one in use, and see when a project has fallen behind the core it was built on. |
+| **Behaviour test** | Give a coding agent the same tasks with version A and version B of an `AGENTS.md`, in a copy of a sample folder, and see which version it follows. Words that must or must not appear in each answer score it, and the result can go into the changelog. |
+| **Export** | Write a saved file where each tool reads its rules: `AGENTS.md`, `CLAUDE.md`, a Claude Code or Antigravity skill, a Cursor rule or Copilot instructions. It never replaces a file. |
+| **Plugins** | Add a tab, a panel, a Preview platform, a check or an export format. Each plugin runs in an isolated frame and gets only the permissions you turn on, one by one. See [PLUGINS.md](docs/PLUGINS.md). |
 | **Changelog** | Turn a comparison into an entry with its evidence, then accept or reject it. |
 | **Prompt tools** | Fill `{{variables}}`, compare two answers, find repeated rules, and audit a long text part by part. |
 | **Crash protection** | Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days. |
@@ -102,7 +105,7 @@ Everything except the AI functions works without an account or an API key. To us
 
 - an installed command-line tool you are signed in to: Claude Code, Codex CLI, Antigravity (`agy`), or Gemini CLI for Google Workspace accounts;
 - an API: Anthropic, OpenAI, Gemini, OpenRouter, or a compatible endpoint of your own;
-- a local model through LM Studio or Ollama.
+- a model on this computer through Ollama or LM Studio, which the app lists with its size and context length. Nothing leaves the computer.
 
 Know this before you connect one:
 
@@ -117,7 +120,9 @@ Know this before you connect one:
 - Comparisons work on wording. The app suggests rewordings, but only you or an agent can say that two sentences mean the same.
 - The preview shows content and length, not the look of each platform. Limits that a vendor does not publish are labelled.
 - Files changed by another program are noticed when you scan, search, open or compare, not at once.
-- There is no installer and no plugin system that runs code.
+- There is no installer.
+- Plugins run in an isolated frame. In an ordinary browser a plugin could still try WebRTC; the desktop app blocks that too.
+- A behaviour test shows what an agent did with a few tasks, not how it behaves in general.
 
 ## FAQ
 
