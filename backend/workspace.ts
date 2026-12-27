@@ -40,7 +40,7 @@ export class WorkspaceStore {
     try {
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
       const version = (this.db.prepare('PRAGMA user_version').get() as any).user_version;
-      if (version > 4) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
+      if (version > 5) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
       if (version === 0) this.transaction(() => this.db.exec(`
         CREATE TABLE workspaces (id TEXT PRIMARY KEY, rootPath TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL, lastOpenedAt TEXT NOT NULL);
         CREATE TABLE documents (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), relativePath TEXT NOT NULL, type TEXT NOT NULL, currentHash TEXT NOT NULL, missing INTEGER NOT NULL DEFAULT 0, fileKey TEXT NOT NULL DEFAULT '', UNIQUE(workspaceId, relativePath));
@@ -73,6 +73,13 @@ export class WorkspaceStore {
         CREATE TABLE recovery (id TEXT PRIMARY KEY, documentId TEXT NOT NULL REFERENCES documents(id), content TEXT NOT NULL, createdAt TEXT NOT NULL);
         CREATE INDEX recovery_by_document ON recovery(documentId, createdAt);
         PRAGMA user_version = 4;
+      `));
+      // Behaviour tests keep the frozen run and every call the app made, so a changelog can point at what was observed.
+      if (version < 5) this.transaction(() => this.db.exec(`
+        CREATE TABLE behavior_runs (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), leftHash TEXT NOT NULL, rightHash TEXT NOT NULL, data TEXT NOT NULL, createdAt TEXT NOT NULL);
+        CREATE INDEX behavior_by_pair ON behavior_runs(workspaceId, rightHash, leftHash);
+        CREATE TABLE behavior_calls (runId TEXT NOT NULL REFERENCES behavior_runs(id), test INTEGER NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), attempt INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(runId, test, side, attempt));
+        PRAGMA user_version = 5;
       `));
       this.db.prepare('SELECT id FROM revisions LIMIT 1').get();
       fs.mkdirSync(this.snapshots, { recursive: true });

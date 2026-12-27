@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { AIIntegrationState, OldPrompt } from '../src/types';
 import { exportOldPrompts } from './old-prompts';
 import { previewOperation, runOperation, resolveOperation } from './llm-operation';
+import { BehaviorStore } from './behavior';
 import { ChangelogStore } from './changelog';
 import { VersionStore } from './versions';
 import { WorkspaceError, WorkspaceStore } from './workspace';
@@ -42,6 +43,17 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/changelog/entries/:id/evidence', (req, res) => res.json(new ChangelogStore(store).attach(req.body?.workspaceId, req.params.id, req.body?.changeIds)));
   router.post('/changelog/propose', (req, res, next) => {
     void new ChangelogStore(store).propose(req.body, aiState()).then(entry => res.status(201).json(entry)).catch(next);
+  });
+  router.post('/behavior/runs', (req, res) => res.status(201).json(new BehaviorStore(store).create(req.body)));
+  router.get('/behavior/runs', (req, res) => res.json(new BehaviorStore(store).runs(String(req.query.workspaceId || ''), req.query.left ? String(req.query.left) : undefined, req.query.right ? String(req.query.right) : undefined)));
+  router.get('/behavior/runs/:id', (req, res) => res.json(new BehaviorStore(store).run(req.params.id)));
+  // One agent at a time: each call copies a folder and may run for minutes. Closing the request stops the agent.
+  let calling = false;
+  router.post('/behavior/runs/:id/calls', (req, res, next) => {
+    if (calling) { res.status(409).json({ error: 'Đang chạy một lần gọi test khác; hãy đợi.' }); return; }
+    const stop = new AbortController(); calling = true;
+    res.on('close', () => { if (!res.writableEnded) stop.abort(); });
+    void new BehaviorStore(store).call(req.params.id, req.body, stop.signal).then(call => res.json(call)).catch(next).finally(() => { calling = false; });
   });
   router.get('/versions', (req, res) => res.json(new VersionStore(store).list(String(req.query.workspaceId || ''))));
   router.get('/versions/all', (_req, res) => res.json(new VersionStore(store).names()));

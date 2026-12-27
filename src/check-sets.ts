@@ -9,14 +9,14 @@ export interface CheckSet { name: string; checks: Check[]; problems: Pair[] }
 export const isCheckFile = (relativePath: string) => /\.checks\.(md|txt)$/i.test(relativePath);
 export const LIMITS = { checks: 60, words: 20, text: 1000, word: 200 } as const;
 
-const LABELS = {
+export const LABELS = {
   look: /^(soi|cách soi|look|how to look)\s*:\s*/i,
   must: /^(phải có|cần có|must have|must include)\s*:\s*/i,
   never: /^(cấm có|không được có|must not have|must not include)\s*:\s*/i,
 };
 const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'check';
 /** Words are separated by commas or bars, except inside a /regular expression/, which may hold both. */
-const words = (text: string) => (text.match(/\s*\/(?:\\.|[^/\\])+\/(?=\s*(?:[,|]|$))|[^,|]+/g) || []).map(w => w.trim()).filter(Boolean);
+export const words = (text: string) => (text.match(/\s*\/(?:\\.|[^/\\])+\/(?=\s*(?:[,|]|$))|[^,|]+/g) || []).map(w => w.trim()).filter(Boolean);
 /**
  * Whether a regular expression can take exponential time, which would freeze the window on a long line: a repeated group
  * that itself repeats or has alternatives, as in (a+)+ or (\w|\d)*, or a backreference. Some safe patterns are refused too; they can be written without the repeated group.

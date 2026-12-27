@@ -8,18 +8,19 @@ import { deploymentTargets, detectPlatform, measure, targetLimit } from '../inst
 import { copyText } from './clipboard';
 import { ExpandButton, usePopout } from './popout';
 import AgentBox from './AgentBox';
+import BehaviorTest from './BehaviorTest';
 import { slowRegex } from '../check-sets';
 import type { Choice, Usage } from './AgentBox';
 import { keep, stored } from '../storage';
 import { toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
 import type { OperationRequest, OperationResponse } from '../operation-types';
-import type { DocumentComparison } from '../workspace-types';
+import type { DocumentComparison, WorkspaceDocument } from '../workspace-types';
 
 export const KINDS: Record<DifferenceKind, Pair> = { changed: ['Đổi', 'Changed'], lost: ['Mất', 'Lost'], added: ['Thêm', 'Added'], moved: ['Dời chỗ', 'Moved'] };
 const MEANINGS: Record<Meaning, Pair> = { same: ['Giữ nguyên', 'Same'], weaker: ['Yếu đi', 'Weaker'], stronger: ['Mạnh hơn', 'Stronger'], different: ['Đổi nghĩa', 'Different'], lost: ['Mất', 'Lost'], new: ['Mới', 'New'], unclear: ['Chưa rõ', 'Unclear'] };
-type View = 'over' | 'list' | 'full' | 'tech';
-const VIEWS: [View, Pair][] = [['over', ['Tổng quan', 'Overview']], ['list', ['Khác biệt', 'Differences']], ['full', ['Cả bài', 'Whole text']], ['tech', ['Kỹ thuật', 'Technical']]];
+type View = 'over' | 'list' | 'full' | 'behavior' | 'tech';
+const VIEWS: [View, Pair][] = [['over', ['Tổng quan', 'Overview']], ['list', ['Khác biệt', 'Differences']], ['full', ['Cả bài', 'Whole text']], ['behavior', ['Hành vi', 'Behaviour']], ['tech', ['Kỹ thuật', 'Technical']]];
 const PREVIEWS = 3, VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log', JOINED = 'pm-joined';
 /** What a person decided about possible rewordings of one pair of texts: pairs joined, as [oldUnit, newUnit], and pairs turned down. */
 type Decisions = { join: [number, number][]; no: string[] };
@@ -81,17 +82,19 @@ function Distribution({ counts, only, setOnly }: { counts: Record<DifferenceKind
 }
 
 /** Everything about a pair: an overview, the differences, the whole text and, in Advanced mode, the technical details. Mount with a key that names both texts. */
-export default function CompareDashboard({ result, diff, workspaceId, heads, record, whole }: {
+export default function CompareDashboard({ result, diff, workspaceId, heads, record, whole, documents = [], created = async () => {} }: {
   result: DocumentComparison; diff: Omit<NonNullable<OperationRequest['diff']>, 'factIds' | 'pairing'>; workspaceId: string;
-  heads: [React.ReactNode, React.ReactNode]; record: React.ReactNode; whole: React.ReactNode;
+  heads: [React.ReactNode, React.ReactNode]; record: React.ReactNode; whole: React.ReactNode; documents?: WorkspaceDocument[]; created?: (workspaceId: string, id: string) => Promise<void>;
 }) {
-  const { L, say, n, lang, tab, adv, limits, when } = useUi();
+  const { L, say, n, lang, tab, adv, limits, when, area } = useUi();
   const [a, b] = useMemo(() => (['oldText', 'newText'] as const).map(side => result.rows.map(row => row[side]).filter(line => line !== undefined).join('\n')), [result]);
   const [pairing, setPairing] = useState(readPairing), [pattern, setPattern] = useState(''), [section, setSection] = useState<string | null>(null);
   const pairKey = `${result.left.contentHash}:${result.right.contentHash}`, [decided, setDecided] = useState(() => readDecisions(pairKey)), [maybeOnly, setMaybeOnly] = useState(false);
   const list = useMemo(() => differences(a, b, pairing, decided.join), [a, b, pairing, decided.join]);
   const [view, setViewState] = useState<View>(() => { const v = stored<View>(VIEW, 'over'); return VIEWS.some(([id]) => id === v) ? v : 'over'; });
-  const shownView: View = view === 'tech' && !adv ? 'over' : view, setView = (v: View) => { setViewState(v); keep(VIEW, v); };
+  // A behaviour test runs an agent on a rule file it reads from a folder, and needs two saved versions to stand as evidence.
+  const behaves = area === 'agents' && result.left.kind !== 'text' && result.right.kind !== 'text' && !!workspaceId;
+  const shownView: View = (view === 'tech' && !adv) || (view === 'behavior' && !behaves) ? 'over' : view, setView = (v: View) => { setViewState(v); keep(VIEW, v); };
   const [only, setOnly] = useState<DifferenceKind | ''>(''), [focus, setFocus] = useState(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
   const [choice, setChoice] = useState<Choice | null>(null), [estimate, setEstimate] = useState<number>(), [used, setUsed] = useState<Usage>({ input: 0, output: 0, reasoning: 0, calls: 0 });
   // Kept by sentence, not by number: a new pairing or a join numbers the list anew.
@@ -285,11 +288,12 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
 
   return <section ref={shell} className="dash" data-view={shownView} aria-label={L('Kết quả so sánh', 'Comparison result')}>
     <div className="bar">
-      <div className="seg" role="group" aria-label={L('Cách xem', 'View')}>{VIEWS.filter(([id]) => adv || id !== 'tech').map(([id, name]) => <button key={id} aria-pressed={shownView === id} onClick={() => setView(id)}>{say(name)}</button>)}</div>
+      <div className="seg" role="group" aria-label={L('Cách xem', 'View')}>{VIEWS.filter(([id]) => (adv || id !== 'tech') && (behaves || id !== 'behavior')).map(([id, name]) => <button key={id} aria-pressed={shownView === id} onClick={() => setView(id)}>{say(name)}</button>)}</div>
       <div className="end">{note && <span role="status"><small>{say(note)}</small></span>}{record}<ExpandButton open={pop} name={L('kết quả so sánh', 'the comparison')} toggle={() => setPop(!pop)} /></div>
     </div>
-    <div className="view">{shownView === 'over' ? overview() : shownView === 'list' ? differenceList() : shownView === 'tech' ? technical() : whole}</div>
-    {shownView !== 'full' && <div className="side-col">
+    <div className="view">{shownView === 'over' ? overview() : shownView === 'list' ? differenceList() : shownView === 'tech' ? technical()
+      : shownView === 'behavior' ? <BehaviorTest left={diff.left} right={diff.right} leftHash={diff.leftHash} rightHash={diff.rightHash} workspaceId={documents.find(d => d.id === result.right.documentId)?.workspaceId || workspaceId} documents={documents} created={created} /> : whole}</div>
+    {shownView !== 'full' && shownView !== 'behavior' && <div className="side-col">
       <Distribution counts={counts} only={only} setOnly={kind => { setOnly(kind); if (kind && shownView !== 'over') setView('list'); }} />
       <AgentBox onChoice={choose} estimate={estimate} calls={calls} used={used} active={tab === 'diff'}>
         <div className="row">

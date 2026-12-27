@@ -89,27 +89,65 @@ export function cliCommand(provider: string, model: string, effort?: string, sys
   return { line: [tool.command, ...args].map(quote).join(' '), systemFile: own ? SYSTEM_FILE : undefined, env: Object.keys(tool.env || {}), stdin: tool.input ? 'stream-json' : 'text' };
 }
 export async function callCli(provider: string, model: string, prompt: string, timeout = 300000, effort?: string, system = ''): Promise<ProviderResult> {
-  const tool = TOOLS[provider], fail = (error: string): ProviderResult => ({ text: '', success: false, error });
-  const file = findCli(provider);
-  if (!file) return fail(`Command-line tool ${tool.command} was not found on this computer.`);
-  // The model is the only argument a person can type, and Windows runs .cmd files through a shell.
-  if (model !== TOOL_DEFAULT && !/^[A-Za-z0-9][\w.:/-]*$/.test(model)) return fail(`Model name for ${tool.command} contains characters that are not allowed.`);
-  if (effort && (!EFFORTS.includes(effort) || (tool.levels && !tool.levels.includes(effort)))) return fail(`Reasoning level ${effort} is not allowed.`);
+  const checked = check(provider, model, effort);
+  if (typeof checked === 'string') return fail(checked);
   const { own, args } = cliArgs(provider, model, effort, system);
   // An empty folder, so the tool does not pick up any project's instructions or files.
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-cli-'));
   try {
     if (own) fs.writeFileSync(path.join(cwd, SYSTEM_FILE), system);
+    return await run(provider, checked, args, own || !system ? prompt : `${system}\n\n${prompt}`, cwd, timeout, model);
+  } finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }); }
+}
+
+/** The tools that read an AGENTS.md from their folder, and so can be tested on how they follow one. */
+export const BEHAVIOR_TOOLS = ['claude-cli', 'codex-cli', 'agy-cli'];
+/** Where the version under test is written in the copied folder. */
+export const AGENTS_FILE = 'AGENTS.md';
+/**
+ * The arguments of a behaviour run: the tool's own instructions, read tools only, and the AGENTS.md of the folder.
+ * Codex and Antigravity read AGENTS.md by themselves. Claude Code reads CLAUDE.md instead, so the file is added to its instructions,
+ * while CLAUDE.md files, the person's included, stay off; that way both versions meet the same setup.
+ */
+export function behaviorArgs(provider: string, model: string, effort?: string) {
+  const { args } = cliArgs(provider, model, effort);
+  if (provider !== 'claude-cli') return args;
+  const tools = args.indexOf('--tools');
+  return [...args.slice(0, tools), '--tools', 'Read,Glob,Grep', ...args.slice(tools + 2), '--append-system-prompt-file', AGENTS_FILE];
+}
+/** Runs a tool in a folder prepared by the caller, which holds the AGENTS.md to follow. The task goes through stdin as it is. */
+export async function callAgent(provider: string, model: string, task: string, cwd: string, { timeout = 600000, effort, signal }: { timeout?: number; effort?: string; signal?: AbortSignal } = {}) {
+  if (!BEHAVIOR_TOOLS.includes(provider)) return fail(`Command-line tool for ${provider} cannot run behaviour tests.`);
+  const checked = check(provider, model, effort);
+  if (typeof checked === 'string') return fail(checked);
+  return run(provider, checked, behaviorArgs(provider, model, effort), task, cwd, timeout, model, signal);
+}
+
+const fail = (error: string): ProviderResult => ({ text: '', success: false, error });
+/** The tool's file on PATH, or why it cannot run with this model and level. */
+function check(provider: string, model: string, effort?: string): string | { file: string } {
+  const tool = TOOLS[provider], file = findCli(provider);
+  if (!file) return `Command-line tool ${tool.command} was not found on this computer.`;
+  // The model is the only argument a person can type, and Windows runs .cmd files through a shell.
+  if (model !== TOOL_DEFAULT && !/^[A-Za-z0-9][\w.:/-]*$/.test(model)) return `Model name for ${tool.command} contains characters that are not allowed.`;
+  if (effort && (!EFFORTS.includes(effort) || (tool.levels && !tool.levels.includes(effort)))) return `Reasoning level ${effort} is not allowed.`;
+  return { file };
+}
+async function run(provider: string, { file }: { file: string }, args: string[], text: string, cwd: string, timeout: number, model: string, signal?: AbortSignal): Promise<ProviderResult> {
+  const tool = TOOLS[provider];
+  try {
+    if (signal?.aborted) return fail(`Command-line tool ${tool.command} was stopped.`);
     const shell = /\.(cmd|bat)$/i.test(file), options = { cwd, windowsHide: true, env: { ...process.env, ...tool.env }, stdio: ['pipe', 'pipe', 'ignore'] as ['pipe', 'pipe', 'ignore'] };
     const child = shell ? spawn(`"${file}" ${args.map(a => a || '""').join(' ')}`, { ...options, shell: true }) : spawn(file, args, options);
     const stop = () => { if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill()); else child.kill('SIGKILL'); };
-    let stdout = '', stopped = false;
-    const timer = setTimeout(() => { stopped = true; stop(); }, timeout);
-    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; if (stdout.length > 4_000_000 && !stopped) { stopped = true; stop(); } });
+    let stdout = '', stopped = '' as '' | 'time' | 'asked';
+    const timer = setTimeout(() => { stopped = 'time'; stop(); }, timeout), abort = () => { stopped = 'asked'; stop(); };
+    signal?.addEventListener('abort', abort, { once: true });
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; if (stdout.length > 4_000_000 && !stopped) { stopped = 'time'; stop(); } });
     child.stdin.on('error', () => { /* The tool closed early; its exit code says why. */ });
-    const text = own || !system ? prompt : `${system}\n\n${prompt}`;
     child.stdin.end(tool.input ? tool.input(text) : text);
-    const code = await new Promise<number | null>((resolve, reject) => { child.on('error', reject).on('close', resolve); }).finally(() => clearTimeout(timer));
+    const code = await new Promise<number | null>((resolve, reject) => { child.on('error', reject).on('close', resolve); }).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', abort); });
+    if (stopped === 'asked') return fail(`Command-line tool ${tool.command} was stopped.`);
     if (stopped) return fail(`Command-line tool ${tool.command} was stopped because it took too long or wrote too much.`);
     let result: Read = { failed: true };
     try { result = tool.read(stdout); } catch { /* Not the tool's usual output. */ }
@@ -119,6 +157,5 @@ export async function callCli(provider: string, model: string, prompt: string, t
     if (why === 'model') return fail(`Command-line tool ${tool.command} does not offer model ${model} on your account. Choose another model.`);
     if (why === 'sign-in') return fail(`Command-line tool ${tool.command} is not signed in. Run it once in a terminal and sign in.`);
   } catch { /* Reported below; the tool's own output can contain account details. */ }
-  finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }); }
   return fail(`Command-line tool ${tool.command} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.`);
 }

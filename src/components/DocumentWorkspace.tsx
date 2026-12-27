@@ -327,7 +327,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           {adv && <p data-testid="structure-check" className="tech">{L('Kiểm tra cấu trúc bản đã lưu:', 'Structure check of the saved file:')} {structureSummary(opened.stats, lang)}</p>}
         </div>}
       </div>
-      <div hidden={off('diff')} className="cells"><ComparisonPanel workspaceId={active} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={everything} folder={folder}
+      <div hidden={off('diff')} className="cells"><ComparisonPanel workspaceId={active} created={async (folder, id) => { if (folder === active) await scan(folder); else await selectWorkspace(folder); await load(id); setSettings({ tab: 'edit' }); }} onRecorded={setRecorded} onFact={setOperationDiff} selection={comparison} setSelection={setComparison} documents={everything} folder={folder}
         load={async ids => { const known = workspaces.map(w => w.id), needed = ids.filter(id => known.includes(id)); const fresh = await readAll(needed.filter(id => !loaded[id])); show(...needed); return [...everything, ...fresh]; }}
         openLog={id => { if (id !== active) void selectWorkspace(id); setSettings({ tab: 'log' }); }}
         onLoaded={result => { for (const source of [result.left, result.right]) { const doc = source.kind === 'current' && everything.find(d => d.id === source.documentId); if (doc) patchDocument({ ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 }); } }} /></div>

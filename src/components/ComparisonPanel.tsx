@@ -60,11 +60,13 @@ function Splitter() {
     onKeyDown={e => { const step = { ArrowUp: -24, ArrowDown: 24 }[e.key]; if (step) { e.preventDefault(); size(top().offsetHeight + step, true); } }} />;
 }
 
-export default function ComparisonPanel({ selection, setSelection, documents, folder, load, onLoaded, onFact, workspaceId, onRecorded, openLog }: {
+export default function ComparisonPanel({ selection, setSelection, documents, folder, load, onLoaded, onFact, workspaceId, onRecorded, openLog, created }: {
   workspaceId: string; onRecorded: (change: RecordedChange) => void; openLog: (workspaceId: string) => void;
   selection: ComparisonSelection; setSelection: React.Dispatch<React.SetStateAction<ComparisonSelection>>;
   /** Files of every folder read so far, and a way to read the folders of an older pair. */
   documents: WorkspaceDocument[]; folder: (workspaceId: string) => string; load: (workspaceIds: string[]) => Promise<WorkspaceDocument[]>;
+  /** A file the app just made, such as a set of behaviour tests, to open for writing. */
+  created?: (workspaceId: string, id: string) => Promise<void>;
   onLoaded: (result: DocumentComparison) => void; onFact: (diff?: OperationRequest['diff']) => void;
 }) {
   const { L, say, when, n, adv } = useUi();
@@ -205,7 +207,7 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
       {!result || !diff || !heads ? <div className="pad">
         <p>{ready ? L('Bấm So sánh A/B để xem thay đổi ở đây.', 'Press Compare A/B to see the changes here.') : L('Chọn đủ hai bản để so sánh. Hai file có thể nằm ở hai thư mục khác nhau.', 'Pick two versions to compare. The two files may come from different folders.')} <small>{L(`Đã chọn ${n(selection.candidates.length)} file.`, `${n(selection.candidates.length)} ${selection.candidates.length === 1 ? 'file' : 'files'} selected.`)} {L('File được đọc từ đĩa, không dùng bản nháp chưa lưu.', 'Files are read from disk, not from your unsaved draft.')}</small></p>
         {!!pairs.length && !comparing && <div className="recent"><strong>{L('Cặp gần đây', 'Recent pairs')}</strong>{pairs.slice(0, 5).map(p => <button key={pairKey(p)} onClick={() => void openPair(p)}>{pairName(p)}</button>)}</div>}
-      </div> : <CompareDashboard key={`${result.left.contentHash} ${result.right.contentHash}`} result={result} diff={diff} workspaceId={workspaceId} heads={heads} record={actions}
+      </div> : <CompareDashboard key={`${result.left.contentHash} ${result.right.contentHash}`} result={result} diff={diff} workspaceId={workspaceId} heads={heads} record={actions} documents={documents} created={created}
         whole={<PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined} onFact={id => onFact({ ...diff, factIds: [id] })} heads={heads} actions={<></>} />} />}
     </div>
   </section>;

@@ -20,9 +20,9 @@ const ROUTES: Record<Route, Pair> = { cli: ['CLI', 'CLI'], api: ['API', 'API'] }
 const short = (value: number, n: (v: number) => string) => value >= 10000 ? `${n(Math.round(value / 1000))}k` : n(value);
 
 /** Picks the agent. Simple mode: a tile, answered at the quickest level. Advanced: the route, the model, the reasoning level and the size of each call.
- * estimate is the input the next ask would send; used is what the last asks reported. */
-export default function AgentBox({ onChoice, estimate, calls, used, active, children }: {
-  onChoice: (choice: Choice | null) => void; estimate?: number; calls: number; used?: Usage; active: boolean; children?: React.ReactNode;
+ * estimate is the input the next ask would send; used is what the last asks reported. cli: only the command-line tools, which can read a folder. */
+export default function AgentBox({ onChoice, estimate, calls, used, active, cli = false, children }: {
+  onChoice: (choice: Choice | null) => void; estimate?: number; calls: number; used?: Usage; active: boolean; cli?: boolean; children?: React.ReactNode;
 }) {
   const { L, say, n, adv } = useUi();
   const [state, setState] = useState<AIIntegrationState | null>(null), [error, setError] = useState<Message>('');
@@ -34,8 +34,8 @@ export default function AgentBox({ onChoice, estimate, calls, used, active, chil
     request<AIIntegrationState>('/api/ai/state').then(s => { if (token === loading.current) setState(s); }, e => { if (token === loading.current) setError(toMessage(e)); });
   }, [active]);
   const ready = (id: string) => !!state?.providers[id] && isUsable(state.providers[id]);
-  const routes = (family: Family) => (['cli', 'api'] as Route[]).filter(route => ready(agent(family)[route]));
-  const others = state ? Object.values(state.providers).filter(p => isUsable(p) && !AGENTS.some(a => a.cli === p.id || a.api === p.id)) : [];
+  const routes = (family: Family) => ((cli ? ['cli'] : ['cli', 'api']) as Route[]).filter(route => ready(agent(family)[route]));
+  const others = cli ? [] : state ? Object.values(state.providers).filter(p => isUsable(p) && !AGENTS.some(a => a.cli === p.id || a.api === p.id)) : [];
   // The saved family if it still works, else the first that does.
   const family: Family | 'other' | undefined = saved.family === 'other' && adv && others.length ? 'other' : saved.family && saved.family !== 'other' && routes(saved.family).length ? saved.family : AGENTS.find(a => routes(a.family).length)?.family || (adv && others.length ? 'other' : undefined);
   let choice: Choice | null = null;
@@ -66,11 +66,11 @@ export default function AgentBox({ onChoice, estimate, calls, used, active, chil
           <b>{x.name}</b><small>{!state ? '…' : ok.length ? ok.map(r => r === 'cli' ? 'CLI' : 'API').join(' · ') : L('chưa kết nối', 'not connected')}</small></button>; })}
       {adv && others.length > 0 && <button role="radio" aria-checked={family === 'other'} onClick={() => pickFamily('other')}><b>{L('Khác', 'Other')}</b><small>{n(others.length)}</small></button>}
     </div>
-    {!family && state && <p>{L('Chưa kết nối agent nào. Bật Claude Code, Codex hoặc Antigravity đã cài, hoặc thêm API key, trong Cài đặt.', 'No agent is connected. Turn on an installed Claude Code, Codex or Antigravity, or add an API key, in Settings.')}
+    {!family && state && <p>{cli ? L('Test hành vi cần Claude Code, Codex CLI hoặc Antigravity đã cài và đã bật trong Cài đặt. API không đọc được thư mục nên không dùng ở đây.', 'Behaviour tests need an installed Claude Code, Codex CLI or Antigravity, turned on in Settings. An API cannot read a folder, so it is not used here.') : L('Chưa kết nối agent nào. Bật Claude Code, Codex hoặc Antigravity đã cài, hoặc thêm API key, trong Cài đặt.', 'No agent is connected. Turn on an installed Claude Code, Codex or Antigravity, or add an API key, in Settings.')}
       <button onClick={() => setSettings({ tab: 'set' })}>{L('Mở Cài đặt', 'Open Settings')}</button></p>}
     {choice && !adv && <p className="pick"><b>{choice.label}</b><small>{choice.effort ? L('Instant: mức suy nghĩ thấp nhất, nhanh nhất', 'Instant: the lowest, quickest reasoning level') : L('Mô hình bạn tự nhập: không gửi mức suy nghĩ, vì mô hình cũ có thể từ chối.', 'A model you typed: no reasoning level is sent, since an older model may refuse one.')}</small></p>}
     {choice && adv && <div className="fields">
-      {a && <div role="radiogroup" aria-label={L('Cách gọi', 'How to call')} className="steps">{(['cli', 'api'] as Route[]).map(r =>
+      {a && !cli && <div role="radiogroup" aria-label={L('Cách gọi', 'How to call')} className="steps">{(['cli', 'api'] as Route[]).map(r =>
         <button key={r} role="radio" aria-checked={route === r} disabled={!routes(a.family).includes(r)} onClick={() => save({ route: r, model: undefined, custom: false, effort: undefined })}>{say(ROUTES[r])}</button>)}</div>}
       {family === 'other' && others.length > 1 && <label>Provider<select value={choice.provider} onChange={e => save({ other: e.target.value, model: undefined })}>{others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       <label>Model{a && <select value={listed ? choice.model : ''} onChange={e => save(e.target.value ? { model: e.target.value, custom: false, effort: undefined } : { custom: true })}>
@@ -79,11 +79,11 @@ export default function AgentBox({ onChoice, estimate, calls, used, active, chil
       {levels.length > 0 && <div><span id="agent-level">{L('Mức suy nghĩ (reasoning)', 'Reasoning level')}</span>
         <div role="radiogroup" aria-labelledby="agent-level" className="steps">{levels.map(level =>
           <button key={level} role="radio" aria-checked={choice!.effort === level} onClick={() => save({ effort: level })}>{say(LEVELS[level])}</button>)}</div></div>}
-      <label>{L(`Mỗi lần gọi: tối đa ${n(choice.perCall)} chỗ khác biệt`, `Each call: up to ${n(choice.perCall)} differences`)}
-        <input type="range" min={5} max={40} step={5} value={choice.perCall} onChange={e => save({ perCall: Number(e.target.value) })} /></label>
+      {!cli && <label>{L(`Mỗi lần gọi: tối đa ${n(choice.perCall)} chỗ khác biệt`, `Each call: up to ${n(choice.perCall)} differences`)}
+        <input type="range" min={5} max={40} step={5} value={choice.perCall} onChange={e => save({ perCall: Number(e.target.value) })} /></label>}
     </div>}
     {choice && <dl className="tokens" aria-label={L('Bộ đếm token', 'Token counter')}>
-      <div><dt>{L('Lần hỏi tới', 'Next ask')}</dt><dd>{estimate === undefined ? '…' : `≈ ${short(estimate, n)}`} <small>{L(`token vào, ${n(calls)} lần gọi`, `input tokens, ${n(calls)} ${calls === 1 ? 'call' : 'calls'}`)}</small></dd></div>
+      {!cli && <div><dt>{L('Lần hỏi tới', 'Next ask')}</dt><dd>{estimate === undefined ? '…' : `≈ ${short(estimate, n)}`} <small>{L(`token vào, ${n(calls)} lần gọi`, `input tokens, ${n(calls)} ${calls === 1 ? 'call' : 'calls'}`)}</small></dd></div>}
       {used && used.calls > 0 && <div><dt>{L('Đã dùng', 'Used')}</dt><dd>{short(used.input, n)} <small>{L('vào', 'in')}</small> · {short(used.output, n)} <small>{L('ra', 'out')}</small>
         {used.reasoning > 0 && <> · {short(used.reasoning, n)} <small>reasoning</small></>}</dd></div>}
     </dl>}

@@ -396,6 +396,32 @@ body { overflow: hidden; }
   .calls :is(th, td) { text-align: start; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
   .calls td:last-child { white-space: normal; min-width: 220px; }
   .calls tr[data-failed] td:last-child { color: var(--del); font-weight: 600; }
+  /* Behaviour test: the results on the left, the set, the folder and the agent in a column of their own. */
+  .dash[data-view=behavior] { grid-template-columns: minmax(0, 1fr); }
+  .behavior { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 26%, 380px); }
+  .behavior > * { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .behavior .results { padding: 18px 20px 24px; display: grid; gap: 12px; align-content: start; }
+  .behavior .results p { max-width: none; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .behavior .setup { border-left: 1px solid var(--line); padding: 16px 18px 22px; display: flex; flex-direction: column; gap: 10px; }
+  .behavior .setup > label { display: grid; gap: 4px; font-weight: 600; } .behavior .setup select { max-width: 100%; }
+  .behavior .setup p { margin: 0; max-width: none; }
+  .behavior .setup .agent { border-top: 1px solid var(--line); padding-top: 12px; }
+  .behavior table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .behavior :is(th, td) { text-align: start; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  .behavior thead th { font-size: max(12px, .8em); text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+  .behavior tbody th { font-weight: 500; width: 55%; } .behavior summary { cursor: pointer; font-weight: 600; }
+  .behavior td small { display: block; color: var(--del); }
+  .share { display: grid; grid-template-columns: minmax(40px, 90px) auto; gap: 8px; align-items: center; }
+  .share i { display: block; height: 10px; border-radius: 4px; background: var(--link); justify-self: start; }
+  .share b { font-weight: 600; }
+  .verdict { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--well); font-weight: 600; white-space: nowrap; }
+  tr[data-verdict=better] .verdict { background: color-mix(in srgb, var(--add) 22%, transparent); }
+  tr[data-verdict=worse] .verdict { background: color-mix(in srgb, var(--del) 22%, transparent); }
+  tr[data-verdict=pending] .verdict { opacity: .7; }
+  .behavior .answers { display: grid; gap: 6px; margin-top: 10px; }
+  .behavior .answers > div { border-left: 3px solid var(--del); padding-left: 10px; } .behavior .answers > div[data-ok] { border-color: var(--add); }
+  .behavior .answers pre { white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--well); border-radius: 8px; padding: 8px 10px; margin: 4px 0 0; font-size: max(12px, .82em); }
+  .behavior .record { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
   .agent { display: flex; flex-direction: column; gap: 12px; }
   .agent p { margin: 0; max-width: none; }
   .agent .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; }

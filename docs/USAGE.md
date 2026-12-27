@@ -127,6 +127,34 @@ The box beside the result sends the differences now listed to the agent you choo
 
 Before you ask, the box estimates the input tokens; after, it shows the tokens the provider reported. Both whole texts go along when they fit, so that the model can find a rule that lives elsewhere; otherwise the box says that only the list was sent. Long lists take several calls, and the number is shown before you ask. When the model says that a missing rule is still kept, it must quote the sentence that keeps it; the app checks the quote and warns when it is not in the text. The answers are an opinion about wording. They are kept for each sentence while the app is open, so changing the threshold or joining a pair asks only about what has no answer yet. Without a provider, copy the question and paste it into any chat.
 
+### Test how an agent follows an AGENTS.md
+
+In the AGENTS.md area, a comparison of two saved versions has a **Behaviour** view. It gives the same tasks to a coding agent once with version A and once with version B, a few times each, and shows for each task how often each version passed and whether B does better, worse or the same.
+
+1. Write the tasks in a file named like `AGENTS.tests.md` in the folder of B, or press **Make a sample set** and edit it in Write. Each `##` heading is one case. `Task:` is what the agent is asked, as you would type it in a terminal; plain lines below add to it. `Must have:` lists words of which at least one must be in the answer; `Must not have:` lists words that must not be. Write `/…/` for a regular expression.
+
+   ```markdown
+   # Behaviour tests of the project
+
+   ## It knows how to run the tests
+   Task: Which command runs this project's tests? Answer with the command.
+   Must have: npm test, pytest, /make test/
+
+   ## It asks back when the request is vague
+   Task: Make it faster.
+   Must have: /\?/
+   Must not have: /I (have|'ve) changed/
+   ```
+
+2. Choose a **sample folder**: a folder already added to the app, such as a small project the rules are for, or none, for an empty folder. Each call gets a fresh copy of it in a temporary folder, with the version under test written as `AGENTS.md` at the top. The copy leaves out `.git`, `node_modules`, build folders, `.env` files, key files, folders such as `.ssh` and `.aws`, and the rule files and settings of other tools. A folder of more than 2,000 files or 50 MB is refused.
+3. Choose the agent and the number of attempts per case, 1 to 5 (3 by default), and press **Run**. Only command-line tools are offered, because an API cannot read a folder.
+
+The agent may only read files: Claude Code runs with the Read, Glob and Grep tools and gets the AGENTS.md as part of its instructions, with every CLAUDE.md, yours included, turned off; Codex CLI runs in its read-only sandbox and Antigravity in its sandbox, and both read the AGENTS.md by themselves. **The agent sends what it reads, with the AGENTS.md, to its provider**, so choose only a folder you may send. Antigravity also loads your own `~/.gemini/GEMINI.md`, and Codex may load your `~/.codex/AGENTS.md`; this happens for both versions alike, but it can change how either is followed.
+
+A call can take minutes. Calls run one at a time, A and B in turn, and **Stop** ends the agent at once. A call the tool could not answer, for example because it is not signed in, counts for neither version; **Continue** runs the calls still missing. Every run of the pair is kept with each answer, the words found in it and the time it took; open a case to read them.
+
+**Record in the changelog** writes the result on a proposed Entry as a *controlled test*: the agent and model, the set of tests, the sample folder, the date, the SHA-256 code of each version and its pass count, and the cases where B does better or worse. A few attempts are samples, not proof: a difference of one can be chance, and the result holds for that agent, model and folder only.
+
 ### Technical view
 
 For people who want to see and control everything. In Advanced mode:
@@ -261,7 +289,7 @@ A missing historical date remains unknown. A date proposal stays proposed and un
 
 The document files themselves remain in the folders you registered. API keys in `db.json` are unencrypted. Protect backups and omit credentials and private content from issue reports.
 
-SQLite schema version is currently **4**. Migrations from earlier versions only add tables and columns and do not replace revision storage. Newer or damaged databases are refused rather than reset, so an older application version cannot open a database that a newer one has upgraded.
+SQLite schema version is currently **5**. Migrations from earlier versions only add tables and columns and do not replace revision storage. Newer or damaged databases are refused rather than reset, so an older application version cannot open a database that a newer one has upgraded.
 
 For browser runs (`npm run dev` or `npm start`), `PROMPT_MANAGER_DB_PATH` changes the JSON path and `PROMPT_MANAGER_WORKSPACE_DATA` changes the workspace metadata directory. Without the latter override, workspace metadata defaults to a `workspace/` directory beside the configured JSON file. Desktop sets these paths from Electron user data instead; use an absolute `PROMPT_MANAGER_USER_DATA` path to select a different desktop data directory.
 
