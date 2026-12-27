@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BehaviorStore, copySample } from '../backend/behavior';
-import { behaviorArgs } from '../backend/cli-provider';
+import { behaviorArgs, callAgent } from '../backend/cli-provider';
 import { WorkspaceStore } from '../backend/workspace';
 import { behaviorNote, isTestFile, judge, parseTests, tally, TESTS_TEMPLATE } from '../src/agent-tests';
 import { fakeCli } from './fake-cli';
@@ -51,6 +51,18 @@ test('Claude Code gets read tools and the AGENTS.md as part of its instructions;
   const codex = behaviorArgs('codex-cli', 'gpt-6.2-sol', 'low');
   assert.ok(codex.includes('read-only') && !codex.some(a => a.includes('model_instructions_file')) && codex.at(-1) === '-');
   assert.ok(behaviorArgs('agy-cli', 'gemini-helium', 'low').includes('--sandbox'));
+});
+
+test('an agent that ends without an answer after asking to run a command is told apart from one that is not signed in', async () => {
+  const dir = temp('agy'), bin = path.join(dir, 'bin'), before = process.env.PATH;
+  try {
+    process.env.PATH = `${bin}${path.delimiter}${before}`;
+    fakeCli(bin, 'agy', `for (const e of [{ event: 'init' }, { event: 'step_update', step_update: { state: 'ERROR', step_type: 'tool', tool_name: 'run_command', tool_info: { error: { type: 'TOOL_ERROR', message: 'permission check failed for unsandboxed "ls": user denied' } } } },
+      { event: 'result', result: { status: 'SUCCESS', response: '' } }]) console.log(JSON.stringify(e));`);
+    assert.match((await callAgent('agy-cli', 'gemini-helium', 'Make it faster.', dir)).error!, /^Command-line tool agy stopped without an answer: it tried to run a command/);
+    fakeCli(bin, 'agy', `console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '' } }));`);
+    assert.match((await callAgent('agy-cli', 'gemini-helium', 'x', dir)).error!, /gave no usable answer/);
+  } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('behaviour runs: both versions frozen, a fresh copy for each call, answers scored and kept, a stale version or a stop refused', async () => {

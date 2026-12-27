@@ -139,8 +139,8 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
       <label>{L(`Số lần mỗi tình huống: ${n(attempts)}`, `Attempts per case: ${n(attempts)}`)}<input type="range" min={1} max={TEST_LIMITS.attempts} value={attempts} onChange={e => { const v = Number(e.target.value); setAttempts(v); keep(ATTEMPTS, v); }} /></label>
       <AgentBox cli onChoice={setChoice} calls={total} active={tab === 'diff'} />
       <p className="note" role="note">{L('Agent đọc file trong bản sao và gửi những gì nó đọc, cùng bản AGENTS.md, tới nhà cung cấp của nó. Chỉ chọn thư mục bạn được phép gửi đi.', 'The agent reads files in the copy and sends what it reads, with the AGENTS.md, to its provider. Choose only a folder you may send.')}
-        {choice?.provider === 'agy-cli' && ` ${L('Antigravity còn nạp hướng dẫn chung của bạn (~/.gemini/GEMINI.md) cho cả hai bản.', 'Antigravity also loads your global instructions (~/.gemini/GEMINI.md), for both versions alike.')}`}
-        {choice?.provider === 'codex-cli' && ` ${L('Codex có thể nạp ~/.codex/AGENTS.md của bạn cho cả hai bản.', 'Codex may load your ~/.codex/AGENTS.md, for both versions alike.')}`}</p>
+        {choice?.provider === 'agy-cli' && ` ${L('Antigravity còn nạp hướng dẫn chung của bạn (~/.gemini/GEMINI.md) cho cả hai bản. Nó đôi khi muốn chạy lệnh để xem thư mục; lần gọi đó dừng mà không trả lời, không tính cho bản nào, và chạy tiếp được.', 'Antigravity also loads your global instructions (~/.gemini/GEMINI.md), for both versions alike. It sometimes wants to run a command to look at the folder; such a call ends without an answer, counts for neither version and can be run again.')}`}
+        {choice?.provider === 'codex-cli' && ` ${L('Codex còn nạp ~/.codex/AGENTS.md của bạn cho cả hai bản.', 'Codex also loads your ~/.codex/AGENTS.md, for both versions alike.')}`}</p>
       <div className="row">
         {busy ? <button onClick={stop}>{L('Dừng', 'Stop')}</button> : <>
           <button className="go" disabled={!set?.tests.length || !choice || !sampleOk} onClick={() => void start()}>{L(`Chạy ${n(total)} lần gọi`, `Run ${n(total)} ${total === 1 ? 'call' : 'calls'}`)}</button>

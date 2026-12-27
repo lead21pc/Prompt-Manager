@@ -7,7 +7,8 @@ import type { ProviderResult, Usage } from './execution';
 /** Stored as the model name when the tool should use the model it is set up with. */
 export const TOOL_DEFAULT = 'default';
 /** failure: the tool's own words about what went wrong. They are only sorted into a cause and never shown, since they can hold account details. */
-type Read = { text?: unknown; failed?: boolean; failure?: string; tokensUsed?: number; usage?: Usage; actualModel?: string };
+/** denied: the tool asked to run a command, which a run without prompts refuses, and then ended without an answer. */
+type Read = { text?: unknown; failed?: boolean; failure?: string; denied?: boolean; tokensUsed?: number; usage?: Usage; actualModel?: string };
 /** system: how the app's instructions reach the tool; by default they open the prompt. env: switches that keep the person's own setup out. */
 /** levels: the only reasoning levels a tool takes, when it takes fewer than all. slug: a tool that names the model and its level in one word. input: how the prompt is written to stdin. */
 type Tool = { command: string; args: string[]; modelFlag: string; effort: (level: string) => string[]; last?: string[]; system?: string[]; env?: Record<string, string>;
@@ -49,11 +50,13 @@ const TOOLS: Record<string, Tool> = {
     input: prompt => `${JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } })}\n`,
     // Events such as {"event":"step_update",...}; the last, {"event":"result","result":{status, response, error, usage}}, holds the answer.
     read: stdout => {
-      const found = lines(stdout).filter(e => e.event === 'result' && e.result && typeof e.result === 'object').at(-1)?.result;
+      const events = lines(stdout), found = events.filter(e => e.event === 'result' && e.result && typeof e.result === 'object').at(-1)?.result;
       if (!found) return { failed: true };
+      // A step such as run_command that needed an approval nobody can give; Antigravity then ends the turn with an empty answer.
+      const denied = events.some(e => e.event === 'step_update' && e.step_update?.state === 'ERROR' && /permission/i.test(words(e.step_update?.tool_info?.error)));
       const u = found.usage, usage: Usage | undefined = u && typeof u === 'object' ? { input: u.input_tokens || 0, output: (u.output_tokens || 0) + (u.thinking_tokens || 0), reasoning: u.thinking_tokens || 0 } : undefined;
       const failed = found.status !== 'SUCCESS' || !!found.error;
-      return { text: found.response, failed, failure: failed ? `${words(found.error)} ${words(found.status)} ${words(found.finished_reason)}` : '', usage, tokensUsed: usage && sum(usage) };
+      return { text: found.response, failed, denied, failure: failed ? `${words(found.error)} ${words(found.status)} ${words(found.finished_reason)}` : '', usage, tokensUsed: usage && sum(usage) };
     } },
     // Gemini CLI serves Google Workspace accounts and API keys, no longer personal accounts.
   'gemini-cli': { command: 'gemini', args: ['--output-format', 'json'], modelFlag: '--model', effort: () => [], read: stdout => { const d = json(stdout); return { text: d.response, failed: !!d.error, failure: words(d.error) }; } },
@@ -152,6 +155,7 @@ async function run(provider: string, { file }: { file: string }, args: string[],
     let result: Read = { failed: true };
     try { result = tool.read(stdout); } catch { /* Not the tool's usual output. */ }
     if (code === 0 && !result.failed && typeof result.text === 'string' && result.text) return { text: result.text, success: true, tokensUsed: result.tokensUsed, usage: result.usage, actualModel: result.actualModel };
+    if (result.denied) return fail(`Command-line tool ${tool.command} stopped without an answer: it tried to run a command, which a run without approvals does not allow.`);
     const why = cause(result.failure || '');
     if (why === 'quota') return fail(`Command-line tool ${tool.command} reached the usage limit of your account. Try again later, or ask another agent.`);
     if (why === 'model') return fail(`Command-line tool ${tool.command} does not offer model ${model} on your account. Choose another model.`);
