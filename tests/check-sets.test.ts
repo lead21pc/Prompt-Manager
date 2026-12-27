@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { CHECKS_TEMPLATE, isCheckFile, parseChecks, scanCheck } from '../src/check-sets';
+import { WorkspaceStore } from '../backend/workspace';
+import { previewOperation } from '../backend/llm-operation';
+
+test('a set of checks is read from plain text, in either language, and says what it could not use', () => {
+  assert.deepEqual([isCheckFile('a/My rules.checks.md'), isCheckFile('rules.md'), isCheckFile('x.CHECKS.txt')], [true, false, true]);
+  const set = parseChecks('# Mine\n<!-- note -->\n## Asks back\nLook: Find where it asks.\nAlso when unsure.\nMust have: ask, /don.t know/\n## Asks back\nMust not have: guaranteed | (oops, /(bad/\n- a bullet line\n');
+  assert.equal(set.name, 'Mine');
+  assert.deepEqual(set.checks, [{ id: 'asks-back', ask: 'Asks back', look: 'Find where it asks. Also when unsure.', must: ['ask', '/don.t know/'], never: [] },
+    { id: 'asks-back-2', ask: 'Asks back', look: 'a bullet line', must: [], never: ['guaranteed', '(oops'] }]);
+  assert.deepEqual(set.problems, [['“/(bad/” ở câu “Asks back” không phải regex hợp lệ.', '“/(bad/” under “Asks back” is not a valid regex.']]);
+  assert.equal(parseChecks('Just text.').problems.length, 1);
+  for (const template of CHECKS_TEMPLATE) { const t = parseChecks(template); assert.deepEqual([t.checks.length, t.problems], [2, []]); }
+  // The app finds words by whole word and regex, line by line, and leaves the judging to the person.
+  assert.deepEqual(scanCheck({ must: ['ask', '/don.t know/', 'cite'], never: ['task', 'Guaranteed'] }, 'Ask back.\nSay you don’t know, or don\'t know.\nNo task. GUARANTEED.'),
+    { found: [{ word: 'ask', lines: [1] }, { word: '/don.t know/', lines: [2] }], missing: ['cite'], forbidden: [{ word: 'task', lines: [3] }, { word: 'Guaranteed', lines: [3] }] });
+});
+
+test('an audit carries the person’s checks to the model as data, and nothing else may', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-checks-')), store = new WorkspaceStore(path.join(dir, 'data'));
+  try {
+    const text = 'Always answer.\n', selection = { documentId: '', source: { kind: 'text' as const, text }, contentHash: store.comparisonSource({ kind: 'text', text }).provenance.contentHash, range: { start: 0, end: text.length }, selectedText: text };
+    const checks = [{ ask: 'Asks back', look: '', must: ['ask'], never: [] }];
+    const request = { contractVersion: 'm2-v1' as const, workspaceId: '', operation: 'audit' as const, selections: [selection], provider: 'anthropic', model: 'm', checks };
+    const sent = previewOperation(store, request);
+    assert.deepEqual(JSON.parse(sent.content).checks, checks); assert.match(sent.system, /When checks are given/);
+    assert.equal(JSON.parse(previewOperation(store, { ...request, checks: undefined }).content).checks, undefined);
+    assert.throws(() => previewOperation(store, { ...request, operation: 'explain' }), /Bộ câu hỏi riêng/);
+    assert.throws(() => previewOperation(store, { ...request, checks: [{ ...checks[0], must: [1] as any }] }), /Bộ câu hỏi riêng/);
+    assert.throws(() => previewOperation(store, { ...request, checks: Array(61).fill(checks[0]) }), /Bộ câu hỏi riêng/);
+  } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
+});

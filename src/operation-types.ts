@@ -22,6 +22,8 @@ export interface OperationRequest {
    * The same pairing and joined must be used to list the differences. */
   diff?: { left: ComparisonSource; right: ComparisonSource; leftHash: string; rightHash: string; factIds: string[]; pairing?: number; joined?: [number, number][] };
   userRequest?: string; fullDocument?: boolean; provider: string; model: string;
+  /** For an audit: the person's own checks, from a *.checks.md file. Data only. */
+  checks?: { ask: string; look: string; must: string[]; never: string[] }[];
   /** Reasoning level; left out, the tool or provider decides. */
   effort?: string;
 }

@@ -357,7 +357,8 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
         </section>)}
       </div>
       <div hidden={off('log')}><ChangelogPanel key={active} visible={tab === 'log'} workspaceId={active} documents={documents} recorded={recorded} /></div>
-      <div hidden={off('audit')}><OperationPanel visible={tab === 'audit'} workspaceId={active} pending={pendingSelection} diff={operationDiff} documents={documents} opened={opened} draft={draft?.content} apply={text => { changeContent(text); setSettings({ tab: 'edit' }); }} /></div>
+      <div hidden={off('audit')}><OperationPanel visible={tab === 'audit'} workspaceId={active} pending={pendingSelection} diff={operationDiff} documents={documents} opened={opened} draft={draft?.content} apply={text => { changeContent(text); setSettings({ tab: 'edit' }); }}
+        created={async id => { await scan(active); await load(id); setSettings({ tab: 'edit' }); }} /></div>
     </div>
   </div>;
 }

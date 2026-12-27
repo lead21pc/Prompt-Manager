@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, request } from '../api';
 import ManualCheck from './ManualCheck';
+import { useCheckSet } from './CheckSets';
 import SectionAudit from './SectionAudit';
 import { isUsable } from './PromptAIIntegration';
 import { splitParts } from '../sections';
@@ -28,11 +29,11 @@ export function AuditFindings({ findings }: { findings: AuditFinding[] }) {
     </article>)}
   </div>;
 }
-export default function OperationPanel({ visible, workspaceId, pending, diff, documents, opened, draft, apply }: {
+export default function OperationPanel({ visible, workspaceId, pending, diff, documents, opened, draft, apply, created }: {
   visible: boolean; workspaceId: string; pending: TextSelection | null; diff: OperationRequest['diff']; documents: WorkspaceDocument[];
-  opened: OpenDocument | null; draft: string | undefined; apply: (text: string) => void;
+  opened: OpenDocument | null; draft: string | undefined; apply: (text: string) => void; created: (id: string) => Promise<void>;
 }) {
-  const { L, say, adv, n } = useUi();
+  const { L, say, adv, n } = useUi(), own = useCheckSet(workspaceId, documents, created);
   const [selections, setSelections] = useState<TextSelection[]>([]);
   const [providers, setProviders] = useState<AIIntegrationState>({ providers: {} });
   const [provider, setProvider] = useState(''), [model, setModel] = useState('');
@@ -54,7 +55,7 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
   // Keys are edited in Settings, so read them again each time this tab opens.
   useEffect(() => { if (visible) void loadProviders(); }, [visible]);
   useEffect(() => { reset(); setSelections(previous => previous.filter(s => s.source.kind === 'text')); setUseDiff(false); }, [workspaceId]);
-  useEffect(() => { reset(); }, [selections, documents, draft, diff, operation, provider, model, userRequest, fullDocument, useDiff]);
+  useEffect(() => { reset(); }, [selections, documents, draft, diff, operation, provider, model, userRequest, fullDocument, useDiff, own.set?.key]);
   useEffect(() => () => { generation.current++; }, []);
   function stale(s: TextSelection) {
     if (s.source.kind === 'text') return false;
@@ -80,7 +81,8 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
   async function run() {
     const token = ++generation.current;
     const request: OperationRequest = { contractVersion: 'm2-v1', workspaceId, operation, selections,
-      ...(useDiff && diff ? { diff } : {}), provider, model, userRequest, fullDocument };
+      ...(useDiff && diff ? { diff } : {}), provider, model, userRequest, fullDocument,
+      ...(operation === 'audit' && own.set ? { checks: own.set.checks.map(({ ask, look, must, never }) => ({ ask, look, must, never })) } : {}) };
     setBusy(true); setError(''); setResponse(null); setPreview(false); requestRef.current = request;
     try { const data = await operationApi<OperationResponse>('', request); if (token === generation.current) setResponse(data); }
     catch (e) { if (token === generation.current) setError(toMessage(e)); }
@@ -129,14 +131,16 @@ export default function OperationPanel({ visible, workspaceId, pending, diff, do
     </div>
     <div className="stack">
     {mode === 'hand' && !selections[0] && <p className="box pad">{L('Danh sách câu hỏi hiện ở đây khi đã có prompt.', 'The questions appear here once there is a prompt.')}</p>}
-    {mode === 'hand' && selections[0] && <ManualCheck key={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} id={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`}
-      name={title(selections[0])} text={selections[0].selectedText} other={selections[1]?.selectedText} />}
+    {mode === 'hand' && <div className="box pad">{own.picker}</div>}
+    {mode === 'hand' && selections[0] && <ManualCheck key={`${own.set?.key || ''}:${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`} id={`${selections[0].contentHash}:${selections[0].range.start}-${selections[0].range.end}`}
+      name={title(selections[0])} text={selections[0].selectedText} other={selections[1]?.selectedText} set={own.set ? { key: own.set.key.split(':')[0], checks: own.set.checks } : undefined} />}
     {mode === 'ai' && <div className="box pad">
       <div className="row">
         <label>{L('Việc cần làm', 'Task')}<select aria-label={L('Thao tác LLM', 'Model task')} value={operation} onChange={e => setOperation(e.target.value as LlmOperation)}>{Object.entries(operationLabels).map(([id, label]) => <option key={id} value={id}>{say(label!)}</option>)}</select></label>
         <label>Provider<select aria-label={L('Provider thao tác', 'Task provider')} value={provider} onChange={e => { setProvider(e.target.value); setModel(providers.providers[e.target.value]?.defaultModel || ''); }}><option value="">{L('Chọn provider', 'Choose a provider')}</option>{Object.entries(providers.providers).map(([id, p]) => <option key={id} value={id}>{p.name || id}{!p.enabled ? L(' (đã tắt)', ' (off)') : ''}</option>)}</select></label>
         {(adv || !providers.providers[provider]?.defaultModel) && <label>Model<input aria-label={L('Model thao tác', 'Task model')} value={model} onChange={e => setModel(e.target.value)} /></label>}
       </div>
+      {operation === 'audit' && own.picker}
       <label>{L('Yêu cầu bổ sung', 'Extra request')}<textarea aria-label={L('Yêu cầu bổ sung', 'Extra request')} className="short" maxLength={4000} value={userRequest} onChange={e => setUserRequest(e.target.value)} /></label>
       <div className="row"><button className="go" disabled={busy || !provider || !model || (!selections.length && !(useDiff && diff)) || selections.some(stale)} onClick={() => void run()}>{busy ? L('Đang gọi model…', 'Calling the model…') : L('Chạy thao tác', 'Run')}</button>
         <button disabled={!response && !error} onClick={() => { reset(); }}>{L('Xóa kết quả', 'Clear result')}</button></div>

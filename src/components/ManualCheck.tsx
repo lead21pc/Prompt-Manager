@@ -3,17 +3,21 @@ import { copyText } from './clipboard';
 import { toMessage, useUi } from '../settings';
 import type { Message } from '../settings';
 import { QUESTIONS, measurePrompt } from '../prompt-check';
+import { scanCheck } from '../check-sets';
+import type { Check } from '../check-sets';
 
 type Answers = Record<string, { ok: boolean; note: string }>;
 const read = (key: string): Answers => {
   try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return Object.fromEntries(Object.entries(value).filter(([, a]: any) => typeof a?.ok === 'boolean' && typeof a.note === 'string')) as Answers; }
   catch { return {}; }
 };
-/** Checking by hand, without any model. Mount with key={id}: answers belong to one exact text and are found again when it is checked again. */
-export default function ManualCheck({ id, name, text, other }: { id: string; name: string; text: string; other?: string }) {
-  const { L, say, n } = useUi(), key = `manual-check-${id}`;
+type Question = { id: string; ask: Message; look: Message; check?: Check };
+/** Checking by hand, without any model. Mount with key={id}: answers belong to one exact text and are found again when it is checked again.
+ * With a set of the person's own checks, those are the questions, and their answers are kept apart from the app's. */
+export default function ManualCheck({ id, name, text, other, set }: { id: string; name: string; text: string; other?: string; set?: { key: string; checks: Check[] } }) {
+  const { L, say, n } = useUi(), key = set ? `manual-check-${set.key}-${id}` : `manual-check-${id}`;
   const [answers, setAnswers] = useState<Answers>(() => read(key)), [note, setNote] = useState<Message>('');
-  const facts = measurePrompt(text), questions = QUESTIONS.filter(q => !q.pair || other !== undefined);
+  const facts = measurePrompt(text), questions: Question[] = set ? set.checks.map(c => ({ id: c.id, ask: c.ask, look: c.look, check: c })) : QUESTIONS.filter(q => !q.pair || other !== undefined);
   const done = questions.filter(q => answers[q.id]).length, problems = questions.filter(q => answers[q.id]?.ok === false).length;
   function answer(question: string, value?: Answers[string]) {
     const { [question]: _, ...rest } = answers, next = value ? { ...rest, [question]: value } : rest;
@@ -36,7 +40,12 @@ export default function ManualCheck({ id, name, text, other }: { id: string; nam
     </div>
     <ul className="questions">{questions.map(q => {
       const a = answers[q.id];
-      return <li key={q.id} data-question={q.id}><div><strong>{say(q.ask)}</strong><small>{say(q.look)}</small></div>
+      const scan = q.check && (q.check.must.length || q.check.never.length) ? scanCheck(q.check, text) : null;
+      return <li key={q.id} data-question={q.id}><div><strong>{say(q.ask)}</strong>{q.look && <small>{say(q.look)}</small>}
+        {scan && <small className="scan" data-missing={scan.missing.length || scan.forbidden.length || undefined}>{L('App soi được', 'Found by the app')}: {[
+          ...scan.found.map(f => `“${f.word}” ${at(f.lines)}`),
+          ...scan.missing.map(w => L(`không thấy “${w}”`, `no “${w}”`)),
+          ...scan.forbidden.map(f => L(`có từ cấm “${f.word}” ở ${at(f.lines)}`, `the forbidden “${f.word}” on ${at(f.lines)}`))].join(' · ')}</small>}</div>
         <div className="seg" role="group" aria-label={say(q.ask)}><button aria-pressed={a?.ok === true} onClick={() => answer(q.id, a?.ok === true ? undefined : { ok: true, note: a?.note || '' })}>{L('Ổn', 'Fine')}</button>
           <button aria-pressed={a?.ok === false} onClick={() => answer(q.id, a?.ok === false ? undefined : { ok: false, note: a?.note || '' })}>{L('Có vấn đề', 'Problem')}</button></div>
         {a?.ok === false && <input aria-label={`${L('Ghi chú', 'Note')}: ${say(q.ask)}`} placeholder={L('Ở đâu, và nên sửa thế nào', 'Where, and how to fix it')} value={a.note} onChange={e => answer(q.id, { ok: false, note: e.target.value })} />}</li>;

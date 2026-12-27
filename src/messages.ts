@@ -45,7 +45,7 @@ const TABLE: [vi: string, en: string][] = [
   ['Phạm vi vùng chọn không hợp lệ (UTF-16).', 'The selection range is not valid (UTF-16).'],
   ['Cần chọn vùng thay đổi hợp lệ.', 'Choose a valid changed region.'],
   ['Vùng thay đổi không tồn tại.', 'The changed region does not exist.'],
-  ['Ngưỡng ghép câu không hợp lệ.', 'The pairing threshold is not valid.'], ['Danh sách câu đã ghép không hợp lệ.', 'The list of joined sentences is not valid.'],
+  ['Ngưỡng ghép câu không hợp lệ.', 'The pairing threshold is not valid.'], ['Danh sách câu đã ghép không hợp lệ.', 'The list of joined sentences is not valid.'], ['Bộ câu hỏi riêng không hợp lệ.', 'The set of your own checks is not valid.'],
   ['Improve cần vùng chọn A để xác định văn bản thay thế.', 'Improve needs selection A to know which text to replace.'],
   ['Yêu cầu quá lớn (48000 ký tự); dùng Kiểm từng phần, hoặc chọn vùng nhỏ hơn.', 'The request is too large (48,000 characters); use Check part by part, or select a smaller passage.'],
   ['Kết quả vượt giới hạn 64000 ký tự.', 'The result is over 64,000 characters.'],
