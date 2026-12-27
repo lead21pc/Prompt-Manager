@@ -17,6 +17,8 @@
 }
 body { overflow: hidden; }
 #pm[hidden], #pm [hidden] { display: none !important; }
+/* The scroll bars of Windows paint an opaque track, which cuts through the glass. */
+#pm, #pm * { scrollbar-width: thin; scrollbar-color: light-dark(#0a0a1459, #ffffff59) transparent; }
 #pm:has(:popover-open) { pointer-events: none; }
 #pm :popover-open { pointer-events: auto; }
 #pm {
