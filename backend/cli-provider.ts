@@ -41,21 +41,18 @@ const TOOLS: Record<string, Tool> = {
       }
       return { text, failed, failure, usage, tokensUsed: usage && sum(usage) };
     } },
-  // Antigravity, which serves Gemini to personal Google accounts. Plan mode in a sandbox, and the prompt as one JSON message on stdin, since -p would take it on the command line.
-  'agy-cli': { command: 'agy', args: ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'plan', '--sandbox', '--disable-slash-commands'], modelFlag: '--model', last: ['-p', ''],
+  // Antigravity, which serves Gemini to personal Google accounts. In a sandbox, where print mode refuses anything that needs approval, and with the prompt as one JSON message on stdin, since -p would take it on the command line.
+  'agy-cli': { command: 'agy', args: ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--disable-slash-commands'], modelFlag: '--model', last: ['-p', ''],
     effort: () => [], levels: ['low', 'medium', 'high', 'xhigh'],
     slug: (model, level) => /-(low|medium|high|xhigh)$/.test(model) ? model : `${model}-${level || 'low'}`,
-    input: prompt => `${JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } })}\n`,
+    input: prompt => `${JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } })}\n`,
+    // Events such as {"event":"step_update",...}; the last, {"event":"result","result":{status, response, error, usage}}, holds the answer.
     read: stdout => {
-      let text: unknown, failed = false, failure = '', usage: Usage | undefined;
-      for (const event of lines(stdout)) {
-        if (typeof event.response === 'string') text = event.response;
-        else if (event.type === 'result' && typeof event.result === 'string') text = event.result;
-        else if (event.type === 'assistant' && Array.isArray(event.message?.content)) text = event.message.content.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('');
-        if (event.error || event.is_error || (typeof event.status === 'string' && event.status !== 'SUCCESS')) { failed = true; failure += ` ${words(event.error)} ${words(event.status)}`; }
-        const u = event.usage; if (u && typeof u === 'object') usage = { input: u.input_tokens || 0, output: (u.output_tokens || 0) + (u.thinking_tokens || 0), reasoning: u.thinking_tokens || 0 };
-      }
-      return { text, failed, failure, usage, tokensUsed: usage && sum(usage) };
+      const found = lines(stdout).filter(e => e.event === 'result' && e.result && typeof e.result === 'object').at(-1)?.result;
+      if (!found) return { failed: true };
+      const u = found.usage, usage: Usage | undefined = u && typeof u === 'object' ? { input: u.input_tokens || 0, output: (u.output_tokens || 0) + (u.thinking_tokens || 0), reasoning: u.thinking_tokens || 0 } : undefined;
+      const failed = found.status !== 'SUCCESS' || !!found.error;
+      return { text: found.response, failed, failure: failed ? `${words(found.error)} ${words(found.status)} ${words(found.finished_reason)}` : '', usage, tokensUsed: usage && sum(usage) };
     } },
     // Gemini CLI serves Google Workspace accounts and API keys, no longer personal accounts.
   'gemini-cli': { command: 'gemini', args: ['--output-format', 'json'], modelFlag: '--model', effort: () => [], read: stdout => { const d = json(stdout); return { text: d.response, failed: !!d.error, failure: words(d.error) }; } },

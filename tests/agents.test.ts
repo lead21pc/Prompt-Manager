@@ -38,22 +38,22 @@ test('a tool’s own error words become a cause a person can act on, and are nev
   } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Antigravity: the prompt as one JSON message on stdin, the level inside the model name, plan mode in a sandbox', async () => {
+test('Antigravity: the prompt as one JSON message on stdin, the level inside the model name, a sandbox', async () => {
   const dir = folder(), bin = path.join(dir, 'bin'), before = process.env.PATH;
   try {
     process.env.PATH = `${bin}${path.delimiter}${before}`;
-    fakeCli(bin, 'agy', `const sent = JSON.parse(input); console.log(JSON.stringify({ type: 'progress' }));
-      console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ args, sent, files }), usage: { input_tokens: 9, output_tokens: 3, thinking_tokens: 2 } }));`);
+    fakeCli(bin, 'agy', `const sent = JSON.parse(input); console.log(JSON.stringify({ event: 'init', init: { model: 'x' } })); console.log(JSON.stringify({ event: 'step_update', step_update: { text_delta: 'draft' } }));
+      console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: JSON.stringify({ args, sent, files }), usage: { input_tokens: 9, output_tokens: 3, thinking_tokens: 2 } } }));`);
     const result = await callCli('agy-cli', 'gemini-helium', 'Việt "x" & %PATH%', undefined, 'medium', 'POLICY');
     assert.equal(result.success, true, result.error);
     const seen = JSON.parse(result.text);
-    assert.deepEqual(seen.args, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'plan', '--sandbox', '--disable-slash-commands', '--model', 'gemini-helium-medium', '-p', '']);
-    assert.deepEqual(seen.sent, { type: 'user', message: { role: 'user', content: 'POLICY\n\nViệt "x" & %PATH%' } }); assert.deepEqual(seen.files, []);
+    assert.deepEqual(seen.args, ['--input-format', 'stream-json', '--output-format', 'stream-json', '--sandbox', '--disable-slash-commands', '--model', 'gemini-helium-medium', '-p', '']);
+    assert.deepEqual(seen.sent, { event: 'user', message: { role: 'user', content: 'POLICY\n\nViệt "x" & %PATH%' } }); assert.deepEqual(seen.files, []);
     assert.deepEqual(result.usage, { input: 9, output: 5, reasoning: 2 }); assert.equal(result.tokensUsed, 14);
     assert.equal(JSON.parse((await callCli('agy-cli', 'gemini-4-neon-high', 'x')).text).args.at(-3), 'gemini-4-neon-high');
     assert.equal(JSON.parse((await callCli('agy-cli', 'gemini-helium', 'x')).text).args.at(-3), 'gemini-helium-low');
     for (const level of ['minimal', 'max', 'none']) assert.match((await callCli('agy-cli', 'gemini-helium', 'x', undefined, level)).error!, /not allowed/);
-    fakeCli(bin, 'agy', `console.log(JSON.stringify({ status: 'ERROR', error: 'RESOURCE_EXHAUSTED quota secret-account' }));`);
+    fakeCli(bin, 'agy', `console.log(JSON.stringify({ event: 'result', result: { status: 'ERROR', response: '', error: 'RESOURCE_EXHAUSTED quota secret-account' } })); process.exit(1);`);
     const quota = await callCli('agy-cli', 'gemini-helium', 'x');
     assert.match(quota.error!, /^Command-line tool agy reached the usage limit/); assert.doesNotMatch(quota.error!, /secret/);
   } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true }); }
