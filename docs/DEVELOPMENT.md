@@ -138,6 +138,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
 | `backend/llm-operation.ts` | Selection validation, context assembly, and structured results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
+| `backend/local-models.ts`, `src/local-ai.ts` | Ollama and LM Studio on this computer: their models, the context of each, and how a request is fitted to it. |
 | `backend/execution.ts`, `backend/cli-provider.ts` | Shared provider calls for workspace operations and trial runs; the command-line tools that may be started and how their output is read. |
 | `backend/workspace-api.ts` | Local document-workspace HTTP endpoints. |
 | `server.ts` | Express host, provider settings, and trial runs. |

@@ -3,6 +3,7 @@ import type { RequestHandler, ErrorRequestHandler } from "express";
 import path from "node:path";
 import { createJsonStore } from "./backend/persistence";
 import { publicAIState, runText } from "./backend/execution";
+import { localModels } from "./backend/local-models";
 import { workspaceApi } from "./backend/workspace-api";
 import { applyUpdate, checkUpdates } from "./backend/updates";
 import type { AIIntegrationState, AIProviderConfig, OldPrompt } from "./src/types";
@@ -150,6 +151,9 @@ app.post("/api/ai/state", (req, res) => {
   store.write(db);
   res.json({ message: "AI State updated successfully", aiState: publicAIState(db.aiState!) });
 });
+
+// Models of Ollama and LM Studio on this computer. Asked each time, since a model can be pulled or loaded at any moment.
+app.get("/api/ai/local-models", asyncRoute(async (_req, res) => { res.json(await localModels(readDb().aiState!)); }));
 
 app.post("/api/ai/test", asyncRoute(async (req, res) => {
   const { providerId, apiKey, baseUrl, modelName } = req.body;

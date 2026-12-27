@@ -1,6 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { callCli, findCli, isCli } from "./cli-provider";
 import { EFFORTS } from "./cli-provider";
+import { contextFor, LOCAL_DEFAULTS, lmstudioContext, ollamaContext, rootOf } from "./local-models";
+import { estimateTokens } from "../src/agents";
 import type { AIIntegrationState, ModelConfig } from "../src/types";
 
 export interface Usage { input?: number; output?: number; reasoning?: number }
@@ -39,8 +41,12 @@ export function statusError(provider: string, status: number, model: string) {
   return `Provider ${provider} returned HTTP ${status}.`;
 }
 const TIMEOUT = 180000;
-const failed = (provider: string, error: unknown) => (error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError"
-  ? `Provider ${provider} did not answer within ${TIMEOUT / 1000} seconds.` : `Could not reach provider ${provider}. Check the network and the base URL.`;
+/** A model on this computer can be slow, above all without a graphics card. */
+const LOCAL_TIMEOUT = 600000;
+const LOCAL_NAMES: Record<string, string> = { ollama: "Ollama", lmstudio: "LM Studio" };
+const failed = (provider: string, error: unknown, wait = TIMEOUT) => (error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError"
+  ? `Provider ${provider} did not answer within ${wait / 1000} seconds.`
+  : LOCAL_NAMES[provider] ? `Could not reach ${LOCAL_NAMES[provider]} on this computer. Open it and start its server, then try again.` : `Could not reach provider ${provider}. Check the network and the base URL.`;
 // Do not forward provider bodies/errors: they can echo credentials or request headers.
 export async function callProvider(
   version: { modelConfig: ModelConfig; systemInstruction?: string }, content: string, state?: AIIntegrationState,
@@ -76,6 +82,24 @@ export async function callProvider(
         usage: meta && { input: meta.promptTokenCount || 0, output: (meta.candidatesTokenCount || 0) + thoughts, reasoning: thoughts },
         truncated: result.candidates?.[0]?.finishReason === 'MAX_TOKENS' };
     }
+    if (LOCAL_NAMES[provider]) {
+      // A request longer than the model's context is cut without a word, so it is refused here with the numbers.
+      const root = rootOf(settings?.baseUrl || LOCAL_DEFAULTS[provider]), answer = config.maxOutputTokens ?? 4096;
+      const need = estimateTokens(`${version.systemInstruction || ""}${content}`) + answer;
+      const longest = provider === "ollama" ? await ollamaContext(root, model) : await lmstudioContext(root, model);
+      if (longest && need > longest) return fail(`Model ${model} on ${LOCAL_NAMES[provider]} holds ${longest} tokens; this request needs about ${need}. Send fewer differences in each call, or choose a model with a longer context.`);
+      if (provider === "ollama") {
+        // The native route, since the OpenAI-compatible one keeps Ollama's short default context.
+        const response = await fetch(`${root}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(LOCAL_TIMEOUT),
+          body: JSON.stringify({ model, stream: false, messages: [...(version.systemInstruction ? [{ role: "system", content: version.systemInstruction }] : []), { role: "user", content }],
+            options: { num_ctx: contextFor(need, longest), num_predict: answer, ...(config.temperature !== undefined ? { temperature: config.temperature } : {}), ...(config.topP !== undefined ? { top_p: config.topP } : {}) } }) });
+        if (!response.ok) return fail(statusError(provider, response.status, model));
+        const data: any = await response.json(), text = data?.message?.content;
+        if (typeof text !== "string") return fail("Provider returned no text response.");
+        const usage: Usage | undefined = typeof data.prompt_eval_count === "number" ? { input: data.prompt_eval_count, output: typeof data.eval_count === "number" ? data.eval_count : 0 } : undefined;
+        return { text, success: true, usage, tokensUsed: usage && (usage.input || 0) + (usage.output || 0), actualModel: typeof data.model === "string" ? data.model : undefined, truncated: data.done_reason === "length" };
+      }
+    }
     const defaults: Record<string, string> = {
       openai: "https://api.openai.com/v1", openrouter: "https://openrouter.ai/api/v1",
       lmstudio: "http://localhost:1234/v1", ollama: "http://localhost:11434/v1",
@@ -97,7 +121,7 @@ export async function callProvider(
     // Reasoning models refuse sampling settings, and OpenAI ones take max_completion_tokens.
     const reasoning = !anthropic && !!config.effort;
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/${anthropic ? "messages" : "chat/completions"}`, {
-      method: "POST", headers, signal: AbortSignal.timeout(TIMEOUT),
+      method: "POST", headers, signal: AbortSignal.timeout(LOCAL_NAMES[provider] ? LOCAL_TIMEOUT : TIMEOUT),
       // Current Anthropic models reject sampling parameters with HTTP 400; thinking also counts toward max_tokens.
       body: JSON.stringify({ model, messages,
         ...(anthropic ? { max_tokens: config.maxOutputTokens ?? 16000, system: version.systemInstruction || undefined, ...(config.effort ? { output_config: { effort: config.effort } } : {}) }
@@ -118,7 +142,7 @@ export async function callProvider(
     return { text, success: true, tokensUsed, usage, actualModel: typeof data.model === 'string' ? data.model : undefined,
       truncated: anthropic ? data.stop_reason === "max_tokens" : data.choices?.[0]?.finish_reason === "length" };
   } catch (error) {
-    return fail(failed(provider, error));
+    return fail(failed(provider, error, LOCAL_NAMES[provider] ? LOCAL_TIMEOUT : TIMEOUT));
   }
 }
 

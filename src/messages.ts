@@ -134,6 +134,10 @@ const TABLE: [vi: string, en: string][] = [
   ['Đã dừng công cụ {} vì chạy quá lâu hoặc trả về quá nhiều.', 'Command-line tool {} was stopped because it took too long or wrote too much.'],
   ['Công cụ {} không trả về kết quả dùng được. Hãy chạy nó một lần trong terminal để xem đã cập nhật và đăng nhập chưa.', 'Command-line tool {} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.'],
   ['Đã dừng công cụ {}.', 'Command-line tool {} was stopped.'],
+  // Models on this computer
+  ['HTTP {}', 'HTTP {}'],
+  ['Không kết nối được {} trên máy này. Hãy mở nó và bật server, rồi thử lại.', 'Could not reach {} on this computer. Open it and start its server, then try again.'],
+  ['Mô hình {} trên {} giữ được {} token; yêu cầu này cần khoảng {}. Hãy gửi ít chỗ khác biệt hơn mỗi lần gọi, hoặc chọn mô hình có ngữ cảnh dài hơn.', 'Model {} on {} holds {} tokens; this request needs about {}. Send fewer differences in each call, or choose a model with a longer context.'],
   ['Công cụ {} dừng mà không trả lời: nó định chạy một lệnh, mà lần chạy không có người duyệt thì không cho phép.', 'Command-line tool {} stopped without an answer: it tried to run a command, which a run without approvals does not allow.'],
   ['Công cụ dòng lệnh của {} không chạy được test hành vi.', 'Command-line tool for {} cannot run behaviour tests.'],
   // Behaviour tests of an AGENTS.md
