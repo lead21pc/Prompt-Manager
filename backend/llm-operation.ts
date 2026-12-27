@@ -1,8 +1,8 @@
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { parseSource } from './document-parser';
 import { callProvider, outputLimit, TRUNCATED_ERROR } from './execution';
-import { EFFORTS } from './cli-provider';
-import { differences } from '../src/differences';
+import { cliCommand, EFFORTS, isCli } from './cli-provider';
+import { differences, PAIRING } from '../src/differences';
 import { estimateTokens, OVERHEAD } from '../src/agents';
 import type { Difference, Meaning, MeaningItem } from '../src/differences';
 import type { AIIntegrationState } from '../src/types';
@@ -56,11 +56,12 @@ export function resolveOperation(store: WorkspaceStore, request: OperationReques
     return { ...resolved, content: normalize(resolved.content) };
   }
   if (request.operation === 'meaning') {
-    const { left, right, leftHash, rightHash, factIds } = request.diff || {};
+    const { left, right, leftHash, rightHash, factIds, pairing = PAIRING.default } = request.diff || {};
+    if (typeof pairing !== 'number' || !(pairing >= PAIRING.min && pairing <= PAIRING.max)) invalid('Ngưỡng ghép câu không hợp lệ.');
     if (!request.diff || request.selections.length || !Array.isArray(factIds) || !factIds.length || new Set(factIds).size !== factIds.length) invalid('Cần chọn vùng thay đổi hợp lệ.');
     const a = resolve(left!, true), b = resolve(right!, true);
     if (a.provenance.contentHash !== leftHash || b.provenance.contentHash !== rightHash) stale();
-    const all = differences(a.content, b.content), picked = factIds.map(id => all.find(d => d.id === id) || invalid('Vùng thay đổi không tồn tại.')).map(({ words: _words, ...d }): Difference => d);
+    const all = differences(a.content, b.content, pairing), picked = factIds.map(id => all.find(d => d.id === id) || invalid('Vùng thay đổi không tồn tại.')).map(({ words: _words, ...d }): Difference => d);
     const result: ResolvedOperation = { selections: [], context: [], diff: { left: a.provenance, right: b.provenance, facts: [] }, differences: picked }, whole = { ...result, texts: { a: a.content, b: b.content } };
     const size = (value: unknown) => JSON.stringify(value).length + (request.userRequest?.length || 0);
     if (size(result) > LIMIT) invalid('Yêu cầu quá lớn (48000 ký tự); hãy hỏi ít chỗ khác biệt hơn mỗi lần.');
@@ -179,7 +180,8 @@ function call(request: OperationRequest, resolved: ResolvedOperation) {
 /** The request as it would be sent, and about how many input tokens it costs, without calling anything. */
 export function previewOperation(store: WorkspaceStore, request: OperationRequest) {
   const sent = call(request, resolveOperation(store, request));
-  return { ...sent, inputTokens: estimateTokens(sent.system) + estimateTokens(sent.content) + (OVERHEAD[request.provider] || 0) };
+  return { ...sent, inputTokens: estimateTokens(sent.system) + estimateTokens(sent.content) + (OVERHEAD[request.provider] || 0),
+    ...(isCli(request.provider) ? { command: cliCommand(request.provider, request.model, request.effort, sent.system) } : {}) };
 }
 export async function runOperation(store: WorkspaceStore, request: OperationRequest, state: AIIntegrationState): Promise<OperationResponse> {
   const resolved = resolveOperation(store, request), sent = call(request, resolved);

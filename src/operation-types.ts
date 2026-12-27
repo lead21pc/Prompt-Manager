@@ -18,7 +18,8 @@ export interface ParityItem {
 export interface OperationRequest {
   contractVersion: 'm2-v1'; workspaceId: string; operation: LlmOperation;
   selections: TextSelection[];
-  diff?: { left: ComparisonSource; right: ComparisonSource; leftHash: string; rightHash: string; factIds: string[] };
+  /** pairing: how alike two sentences must be, from 0.3 to 0.9, to count as one reworded sentence. The same number must be used to list the differences. */
+  diff?: { left: ComparisonSource; right: ComparisonSource; leftHash: string; rightHash: string; factIds: string[]; pairing?: number };
   userRequest?: string; fullDocument?: boolean; provider: string; model: string;
   /** Reasoning level; left out, the tool or provider decides. */
   effort?: string;

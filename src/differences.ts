@@ -54,10 +54,12 @@ function units(text: string): Unit[] {
   }).filter(unit => /[\p{L}\p{N}]/u.test(unit.key));
 }
 
+/** How alike two sentences must be, by shared words, to count as one sentence reworded rather than one lost and one added. */
+export const PAIRING = { min: .3, max: .9, default: .5 } as const;
 /** How many sentences one sentence is compared with at most per word, so long texts stay fast. */
 const NEAR = 150;
 /** Everything that differs between two texts, in reading order. It compares wording only: two sentences with one meaning still count as different. */
-export function differences(oldText: string, newText: string): Difference[] {
+export function differences(oldText: string, newText: string, pairing: number = PAIRING.default): Difference[] {
   const old = units(oldText), next = units(newText), partner: (number | undefined)[] = [], gone: number[] = [], fresh: number[] = [];
   let i = 0, j = 0;
   for (const part of diffArrays(old.map(u => u.key), next.map(u => u.key))) for (let k = 0; k < part.value.length; k++) {
@@ -79,7 +81,7 @@ export function differences(oldText: string, newText: string): Difference[] {
     more = false;
     for (const [a, list] of oldWords) if (!usedOld.has(a)) {
       const found = [...new Set(list)].map(word => posting.get(word) || []).filter(places => places.length), before = scored.length;
-      const score = (places: number[]) => { for (const b of new Set(places)) { const value = similarity(list, words.get(b)!); if (value >= .5) scored.push([value, a, b]); } };
+      const score = (places: number[]) => { for (const b of new Set(places)) { const value = similarity(list, words.get(b)!); if (value >= pairing) scored.push([value, a, b]); } };
       score(found.filter(places => places.length <= NEAR).flat());
       // Only words found nearly everywhere: look at the nearest sentences that share the rarest of them.
       if (scored.length === before && found.length) { const places = found.reduce((x, y) => y.length < x.length ? y : x), after = places.findIndex(b => b >= a), middle = after < 0 ? places.length : after; score(places.slice(Math.max(0, middle - NEAR / 2), middle + NEAR / 2)); if (places.length > NEAR / 2) more = true; }

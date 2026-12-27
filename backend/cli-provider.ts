@@ -76,6 +76,17 @@ export function cause(failure: string): 'sign-in' | 'quota' | 'model' | undefine
 }
 /** Reasoning levels the tools take. Nothing else reaches their command line. */
 export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+/** The arguments of a call. The prompt is not among them: it goes through stdin. own: the app's instructions go in a file of the tool's folder. */
+export function cliArgs(provider: string, model: string, effort?: string, system = '') {
+  const tool = TOOLS[provider], named = model === TOOL_DEFAULT ? [] : [tool.modelFlag, tool.slug ? tool.slug(model, effort) : model];
+  const own = !!(system && tool.system);
+  return { own, args: [...tool.args, ...named, ...(effort ? tool.effort(effort) : []), ...(own ? tool.system! : []), ...(tool.last || [])] };
+}
+/** The call as a person would type it, for the Technical view. */
+export function cliCommand(provider: string, model: string, effort?: string, system = '') {
+  const tool = TOOLS[provider], { own, args } = cliArgs(provider, model, effort, system), quote = (a: string) => /^[\w.:/=-]+$/.test(a) ? a : JSON.stringify(a);
+  return { line: [tool.command, ...args].map(quote).join(' '), systemFile: own ? SYSTEM_FILE : undefined, env: Object.keys(tool.env || {}), stdin: tool.input ? 'stream-json' : 'text' };
+}
 export async function callCli(provider: string, model: string, prompt: string, timeout = 300000, effort?: string, system = ''): Promise<ProviderResult> {
   const tool = TOOLS[provider], fail = (error: string): ProviderResult => ({ text: '', success: false, error });
   const file = findCli(provider);
@@ -83,8 +94,7 @@ export async function callCli(provider: string, model: string, prompt: string, t
   // The model is the only argument a person can type, and Windows runs .cmd files through a shell.
   if (model !== TOOL_DEFAULT && !/^[A-Za-z0-9][\w.:/-]*$/.test(model)) return fail(`Model name for ${tool.command} contains characters that are not allowed.`);
   if (effort && (!EFFORTS.includes(effort) || (tool.levels && !tool.levels.includes(effort)))) return fail(`Reasoning level ${effort} is not allowed.`);
-  const named = model === TOOL_DEFAULT ? [] : [tool.modelFlag, tool.slug ? tool.slug(model, effort) : model];
-  const own = !!(system && tool.system), args = [...tool.args, ...named, ...(effort ? tool.effort(effort) : []), ...(own ? tool.system! : []), ...(tool.last || [])];
+  const { own, args } = cliArgs(provider, model, effort, system);
   // An empty folder, so the tool does not pick up any project's instructions or files.
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-cli-'));
   try {

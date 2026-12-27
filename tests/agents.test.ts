@@ -108,6 +108,14 @@ test('preview: the exact request and an input estimate that includes what the to
     assert.equal(sent.inputTokens, estimateTokens(sent.system) + estimateTokens(sent.content) + OVERHEAD['codex-cli']);
     assert.equal(previewOperation(store, { ...request, provider: 'anthropic' }).inputTokens, sent.inputTokens - OVERHEAD['codex-cli']);
     assert.throws(() => previewOperation(store, { ...request, effort: 'ultra' }), /reasoning/);
+    // The command a tool would run, for the Technical view: no prompt in it, the app's instructions in a file.
+    assert.match(sent.command!.line, /^codex exec .*gpt-6\.2-sol.*model_instructions_file=system\.md -$/); assert.equal(sent.command!.systemFile, 'system.md'); assert.equal(sent.command!.stdin, 'text');
+    assert.ok(!sent.command!.line.includes('unless told')); assert.equal(previewOperation(store, { ...request, provider: 'anthropic' }).command, undefined);
+    // A stricter pairing lists the reworded rule as lost and added; the server numbers the list with the same threshold.
+    const strict = differences(a, b, .9); assert.deepEqual(strict.map(d => d.kind), ['lost', 'added']);
+    const paired = previewOperation(store, { ...request, diff: { ...request.diff, factIds: strict.map(d => d.id), pairing: .9 } });
+    assert.deepEqual(JSON.parse(paired.content).source.differences.map((d: any) => d.kind), ['lost', 'added']);
+    assert.throws(() => previewOperation(store, { ...request, diff: { ...request.diff, pairing: .95 } }), /Ngưỡng ghép câu/);
   } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
 });
 
