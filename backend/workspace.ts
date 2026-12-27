@@ -4,11 +4,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parseSource } from './document-parser';
 import { documentDiff } from './document-diff';
-import type { Workspace, WorkspaceDocument, Revision, OpenDocument, SearchHit, ComparisonSource, ComparisonProvenance, DocumentComparison } from '../src/workspace-types';
+import { guessKind, isKind } from '../src/document-kind';
+import type { DocumentKind } from '../src/document-kind';
+import type { Draft, RecoveryCopy, Workspace, WorkspaceDocument, Revision, FileStats, OpenDocument, SearchHit, ComparisonSource, ComparisonProvenance, DocumentComparison } from '../src/workspace-types';
 
 export class WorkspaceError extends Error { constructor(message: string, public status = 400) { super(message); } }
+/** Recovery copies: one every five minutes while the text changes, kept for seven days. */
+const COPY_EVERY = 5 * 60_000, COPY_KEPT = 7 * 24 * 3600_000;
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const types: Record<string, WorkspaceDocument['type']> = { '.txt': 'text', '.md': 'markdown', '.yaml': 'yaml', '.yml': 'yaml' };
+const types: Record<string, WorkspaceDocument['type']> = { '.txt': 'text', '.md': 'markdown', '.mdc': 'markdown', '.yaml': 'yaml', '.yml': 'yaml' };
 function decode(bytes: Buffer) {
   try {
     const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -18,6 +22,12 @@ function decode(bytes: Buffer) {
     const crlf = text.includes('\r\n'), other = /(?<!\r)\n|\r(?!\n)/.test(text);
     return { content: text, bom, lineEnding: (crlf && other || /\r(?!\n)/.test(text) ? 'mixed' : crlf ? 'CRLF' : 'LF') as OpenDocument['lineEnding'] };
   } catch { throw new WorkspaceError('Không hỗ trợ encoding này; chỉ mở/lưu UTF-8. File gốc không bị thay đổi.'); }
+}
+export function fileStats(bytes: Buffer): FileStats {
+  const { content, bom, lineEnding } = decode(bytes);
+  return { chars: content.length, pasteChars: content.replace(/\r\n/g, '\n').length, bytes: bytes.length,
+    lineBreaks: (content.match(/\r\n|\r|\n/g) || []).length, lineEnding, finalNewline: /[\r\n]$/.test(content),
+    trailingWhitespaceLines: content.split(/\r\n|\r|\n/).filter(line => /[ \t]$/.test(line)).length, bom, sha256: hash(bytes) };
 }
 
 export class WorkspaceStore {
@@ -30,7 +40,7 @@ export class WorkspaceStore {
     try {
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
       const version = (this.db.prepare('PRAGMA user_version').get() as any).user_version;
-      if (version > 2) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
+      if (version > 4) throw new Error('Schema mới hơn phiên bản ứng dụng; từ chối ghi.');
       if (version === 0) this.transaction(() => this.db.exec(`
         CREATE TABLE workspaces (id TEXT PRIMARY KEY, rootPath TEXT NOT NULL UNIQUE, createdAt TEXT NOT NULL, lastOpenedAt TEXT NOT NULL);
         CREATE TABLE documents (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), relativePath TEXT NOT NULL, type TEXT NOT NULL, currentHash TEXT NOT NULL, missing INTEGER NOT NULL DEFAULT 0, fileKey TEXT NOT NULL DEFAULT '', UNIQUE(workspaceId, relativePath));
@@ -48,6 +58,21 @@ export class WorkspaceStore {
         CREATE TABLE changelog_entries (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), status TEXT NOT NULL CHECK(status IN ('proposed','accepted','rejected')), origin TEXT NOT NULL CHECK(origin IN ('manual','llm')), text TEXT NOT NULL, entryCreatedAt TEXT NOT NULL, acceptedAt TEXT, metadata TEXT NOT NULL);
         CREATE TABLE changelog_evidence (entryId TEXT NOT NULL REFERENCES changelog_entries(id), changeId TEXT NOT NULL REFERENCES changes(id), PRIMARY KEY(entryId, changeId));
         PRAGMA user_version = 2;
+      `));
+      if (version < 3) this.transaction(() => this.db.exec(`
+        CREATE TABLE instruction_versions (id TEXT PRIMARY KEY, workspaceId TEXT NOT NULL REFERENCES workspaces(id), documentId TEXT NOT NULL REFERENCES documents(id), revisionId TEXT NOT NULL REFERENCES revisions(id), label TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('major','patch')), target TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('experiment','active','archived','rejected')), parentId TEXT REFERENCES instruction_versions(id), relation TEXT NOT NULL CHECK(relation IN ('succeeds','distilled')), parentBasis TEXT NOT NULL CHECK(parentBasis IN ('suggested','confirmed')), note TEXT NOT NULL, createdAt TEXT NOT NULL, deployedAt TEXT, UNIQUE(workspaceId, target, label));
+        CREATE UNIQUE INDEX one_active_version ON instruction_versions(workspaceId, target) WHERE status='active';
+        PRAGMA user_version = 3;
+      `));
+      // Drafts live here too: a power cut or a cleared browser store then costs a second of typing, not the draft.
+      if (version < 4) this.transaction(() => this.db.exec(`
+        ALTER TABLE documents ADD COLUMN kind TEXT;
+        ALTER TABLE documents ADD COLUMN kindBasis TEXT NOT NULL DEFAULT 'guessed';
+        ALTER TABLE instruction_versions ADD COLUMN coreId TEXT REFERENCES instruction_versions(id);
+        CREATE TABLE drafts (documentId TEXT PRIMARY KEY REFERENCES documents(id), content TEXT NOT NULL, expectedHash TEXT NOT NULL, updatedAt TEXT NOT NULL);
+        CREATE TABLE recovery (id TEXT PRIMARY KEY, documentId TEXT NOT NULL REFERENCES documents(id), content TEXT NOT NULL, createdAt TEXT NOT NULL);
+        CREATE INDEX recovery_by_document ON recovery(documentId, createdAt);
+        PRAGMA user_version = 4;
       `));
       this.db.prepare('SELECT id FROM revisions LIMIT 1').get();
       fs.mkdirSync(this.snapshots, { recursive: true });
@@ -111,9 +136,19 @@ export class WorkspaceStore {
   }
   private snapshot(bytes: Buffer) {
     const digest = hash(bytes), target = path.join(this.snapshots, digest);
-    try { fs.writeFileSync(target, bytes, { flag: 'wx', mode: 0o400 }); }
-    catch (error: any) { if (error.code !== 'EEXIST') throw error; }
-    if (hash(fs.readFileSync(target)) !== digest) throw new Error('Snapshot hỏng; từ chối ghi nhận revision.');
+    const intact = () => hash(fs.readFileSync(target)) === digest;
+    try { if (intact()) return digest; } catch (error: any) { if (error.code !== 'ENOENT') throw error; }
+    // Write aside, flush, then rename: a crash can never leave a partial file under the content hash.
+    // A damaged snapshot is replaced only here, where these bytes are proven to match its name.
+    const temporary = path.join(this.snapshots, `.${digest}.${randomUUID()}.tmp`);
+    try {
+      const fd = fs.openSync(temporary, 'wx', 0o600);
+      try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      if (fs.existsSync(target)) fs.chmodSync(target, 0o600); // Windows refuses to rename over a read-only file.
+      fs.renameSync(temporary, target);
+      fs.chmodSync(target, 0o400);
+    } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+    if (!intact()) throw new Error('Snapshot hỏng; từ chối ghi nhận revision.');
     return digest;
   }
   private observe(workspaceId: string, relativePath: string, bytes: Buffer) {
@@ -131,14 +166,16 @@ export class WorkspaceStore {
         }
       }
       if (!doc) {
-        doc = { id: randomUUID(), workspaceId, relativePath, type: types[path.extname(relativePath).toLowerCase()], currentHash: '', missing: 0 };
+        doc = { id: randomUUID(), workspaceId, relativePath, type: types[path.extname(relativePath).toLowerCase()], currentHash: '', missing: 0, kind: null, kindBasis: 'guessed' };
         this.db.prepare('INSERT INTO documents (id, workspaceId, relativePath, type, currentHash, missing) VALUES (?, ?, ?, ?, ?, 0)').run(doc.id, workspaceId, relativePath, doc.type, '');
       }
       if (doc.currentHash !== digest) {
         this.db.prepare('INSERT INTO revisions VALUES (?, ?, ?, ?, ?)').run(randomUUID(), doc.id, digest, digest, new Date().toISOString());
       }
-      this.db.prepare('UPDATE documents SET currentHash=?, missing=0, fileKey=? WHERE id=?').run(digest, fileKey, doc.id);
-      return { ...doc, currentHash: digest, missing: 0 };
+      let { kind } = doc;
+      if (doc.kindBasis === 'guessed') { try { kind = guessKind(relativePath, decode(bytes).content); } catch { kind = guessKind(relativePath); } }
+      this.db.prepare('UPDATE documents SET currentHash=?, missing=0, fileKey=?, kind=? WHERE id=?').run(digest, fileKey, kind, doc.id);
+      return { ...doc, currentHash: digest, missing: 0, kind };
     });
   }
   scan(id: string) {
@@ -178,7 +215,7 @@ export class WorkspaceStore {
     const bytes = fs.readFileSync(this.file(previous.workspaceId, previous.relativePath));
     const decoded = decode(bytes);
     const document = this.observe(previous.workspaceId, previous.relativePath, bytes);
-    return { document, ...decoded, hash: hash(bytes), parsed: parseSource(decoded.content, document.type), revisions: this.revisions(id) };
+    return { document, ...decoded, hash: hash(bytes), parsed: parseSource(decoded.content, document.type), revisions: this.revisions(id), stats: fileStats(bytes) };
   }
   save(id: string, content: string, expectedHash: string) {
     if (typeof content !== 'string' || typeof expectedHash !== 'string') throw new WorkspaceError('Thiếu nội dung hoặc hash gốc.');
@@ -210,19 +247,91 @@ export class WorkspaceStore {
       throw error;
     } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
   }
+  /** null hands the choice back to the guess. The file itself is never marked. */
+  setKind(id: string, kind: DocumentKind | null) {
+    if (kind !== null && !isKind(kind)) throw new WorkspaceError('Loại file không hợp lệ.');
+    this.document(id);
+    this.db.prepare('UPDATE documents SET kind=?, kindBasis=? WHERE id=?').run(kind, kind ? 'set' : 'guessed', id);
+    if (!kind) this.open(id);
+    return this.document(id);
+  }
+  /** Creates an empty or given text file. It never replaces a file and never creates folders outside the root. */
+  create(workspaceId: string, relativePath: string, content = '', kind?: DocumentKind) {
+    const root = this.workspace(workspaceId).rootPath;
+    if (typeof relativePath !== 'string' || typeof content !== 'string') throw new WorkspaceError('Tên file không hợp lệ.');
+    const parts = relativePath.trim().split(/[\\/]/), name = parts.at(-1)!;
+    // Windows names: no reserved characters or devices, no trailing dot or space.
+    if (parts.some(p => !p || /[<>:"|?*\u0000-\u001f]/.test(p) || /[. ]$/.test(p) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p) || ['.git', 'node_modules'].includes(p.toLowerCase()))) throw new WorkspaceError('Tên file không hợp lệ.');
+    if (!types[path.extname(name).toLowerCase()]) throw new WorkspaceError('Tên file cần đuôi .md, .txt, .mdc, .yaml hoặc .yml.');
+    if (kind !== undefined && !isKind(kind)) throw new WorkspaceError('Loại file không hợp lệ.');
+    if (fs.realpathSync(root) !== root) throw new WorkspaceError('Workspace root đã bị thay thế.');
+    let folder = root;
+    for (const part of parts.slice(0, -1)) {
+      folder = path.join(folder, part);
+      if (!fs.existsSync(folder)) { if (this.within(this.directory, folder)) break; fs.mkdirSync(folder); }
+      const stat = fs.lstatSync(folder);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new WorkspaceError('Không mở symlink/junction.');
+    }
+    const target = path.join(folder, name), relative = path.relative(root, target);
+    if (this.within(this.directory, target)) throw new WorkspaceError('Đường dẫn nằm ngoài workspace hoặc thuộc metadata.');
+    try {
+      const fd = fs.openSync(target, 'wx');
+      try { fs.writeFileSync(fd, content.replace(/\r\n/g, '\n')); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    } catch (error: any) {
+      if (error.code === 'EEXIST') throw new WorkspaceError('Đã có file cùng tên; không ghi đè.', 409);
+      throw error;
+    }
+    const document = this.observe(workspaceId, relative, fs.readFileSync(target));
+    return kind && kind !== document.kind ? this.setKind(document.id, kind) : document;
+  }
+  drafts(workspaceId: string) {
+    return this.db.prepare('SELECT d.* FROM drafts d JOIN documents o ON o.id=d.documentId WHERE o.workspaceId=? ORDER BY d.updatedAt DESC').all(workspaceId) as unknown as Draft[];
+  }
+  draft(id: string) { return this.db.prepare('SELECT * FROM drafts WHERE documentId=?').get(id) as unknown as Draft | undefined; }
+  private keepCopy(id: string, content: string, now: number) {
+    const last = this.db.prepare('SELECT content FROM recovery WHERE documentId=? ORDER BY createdAt DESC, rowid DESC LIMIT 1').get(id) as { content: string } | undefined;
+    if (last?.content !== content) this.db.prepare('INSERT INTO recovery VALUES (?, ?, ?, ?)').run(randomUUID(), id, content, new Date(now).toISOString());
+  }
+  /** Stores the unsaved text, plus a recovery copy at most every five minutes. The file on disk is not touched. */
+  saveDraft(id: string, content: string, expectedHash: string, now = Date.now()) {
+    if (typeof content !== 'string' || typeof expectedHash !== 'string') throw new WorkspaceError('Thiếu nội dung hoặc hash gốc.');
+    this.document(id);
+    this.transaction(() => {
+      this.db.prepare('INSERT INTO drafts VALUES (?, ?, ?, ?) ON CONFLICT(documentId) DO UPDATE SET content=excluded.content, expectedHash=excluded.expectedHash, updatedAt=excluded.updatedAt').run(id, content, expectedHash, new Date(now).toISOString());
+      const last = this.db.prepare('SELECT MAX(createdAt) AS at FROM recovery WHERE documentId=?').get(id) as { at: string | null };
+      if (!last.at || now - Date.parse(last.at) >= COPY_EVERY) this.keepCopy(id, content, now);
+      this.db.prepare('DELETE FROM recovery WHERE createdAt<?').run(new Date(now - COPY_KEPT).toISOString());
+    });
+    return this.draft(id)!;
+  }
+  /** Saved or discarded: the draft goes, its last text stays among the recovery copies. */
+  dropDraft(id: string, now = Date.now()) {
+    const draft = this.draft(id);
+    if (draft) this.transaction(() => { this.keepCopy(id, draft.content, now); this.db.prepare('DELETE FROM drafts WHERE documentId=?').run(id); });
+    return this.recovery(id);
+  }
+  recovery(id: string) {
+    this.document(id);
+    return this.db.prepare('SELECT * FROM recovery WHERE documentId=? ORDER BY createdAt DESC, rowid DESC').all(id) as unknown as RecoveryCopy[];
+  }
   revision(id: string) {
     const revision = this.db.prepare('SELECT * FROM revisions WHERE id=?').get(id) as unknown as Revision;
     if (!revision) throw new WorkspaceError('Revision không tồn tại.', 404);
     if (!/^[a-f0-9]{64}$/.test(revision.snapshotRef)) throw new Error('Snapshot reference không hợp lệ.');
     const bytes = fs.readFileSync(path.join(this.snapshots, revision.snapshotRef));
     if (hash(bytes) !== revision.contentHash) throw new Error('Snapshot hỏng.');
-    return { revision, ...decode(bytes) };
+    return { revision, ...decode(bytes), stats: fileStats(bytes) };
   }
   diff(oldId: string, newId: string) {
     return this.compare({ kind: 'revision', revisionId: oldId }, { kind: 'revision', revisionId: newId });
   }
   comparisonSource(source: ComparisonSource) {
     if (!source || typeof source !== 'object') throw new WorkspaceError('Nguồn so sánh không hợp lệ.');
+    if (source.kind === 'text') {
+      if (typeof source.text !== 'string' || !source.text.trim()) throw new WorkspaceError('Văn bản dán vào đang trống.');
+      const provenance: ComparisonProvenance = { kind: 'text', documentId: '', contentHash: hash(Buffer.from(source.text)), relativePath: '', type: 'markdown' };
+      return { content: source.text, provenance };
+    }
     let content: string, document: WorkspaceDocument, contentHash: string, revisionId: string | undefined;
     if (source.kind === 'current' && typeof source.documentId === 'string' && source.documentId) {
       const opened = this.open(source.documentId);
@@ -240,9 +349,8 @@ export class WorkspaceStore {
   compare(left: ComparisonSource, right: ComparisonSource): DocumentComparison {
     const old = this.comparisonSource(left);
     // Resolve identical sources once so CURRENT vs itself always compares the same read.
-    const same = left.kind === right?.kind && (left.kind === 'current'
-      ? left.documentId === (right as { documentId: string }).documentId
-      : left.revisionId === (right as { revisionId: string }).revisionId);
+    const same = left.kind === 'current' && right?.kind === 'current' ? left.documentId === right.documentId
+      : left.kind === 'revision' && right?.kind === 'revision' && left.revisionId === right.revisionId;
     const next = same ? old : this.comparisonSource(right);
     return { ...documentDiff(old.content, next.content, old.provenance.revisionId, next.provenance.revisionId),
       left: old.provenance, right: next.provenance,

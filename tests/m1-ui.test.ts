@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
+import { addFolder, goHistory, goTab } from './ui-helpers';
 
 test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline offline; failed saves keep draft', async () => {
   const require = createRequire(import.meta.url);
@@ -28,8 +29,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     const editor = page.getByRole('textbox', { name: 'Nội dung tài liệu', exact: true });
     const openFile = () => page.getByRole('button', { name: /Tài liệu.md markdown/ }).click();
     await page.goto('http://127.0.0.1:3000');
-    await page.getByLabel('Đường dẫn workspace').fill(root);
-    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await addFolder(page, root);
     await openFile();
     assert.equal(await editor.inputValue(), original.replace(/\r\n/g, '\n'));
     const changed = '# Heading\nTiếng Việt changed\nthird line\nnew line\n';
@@ -37,7 +37,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'Lưu file', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
     assert.equal(fs.readFileSync(file, 'utf8'), '\uFEFF' + changed.replace(/\n/g, '\r\n'));
-    await page.getByRole('button', { name: 'Mở lại file', exact: true }).click();
+    await openFile(); // Reads the file from disk again.
     await page.waitForFunction(() => document.querySelector('textarea')?.value.includes('changed'));
     await page.reload();
     await openFile(); assert.equal(await editor.inputValue(), changed);
@@ -45,7 +45,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'Tìm', exact: true }).click();
     await page.getByRole('button', { name: /Tài liệu.md:3/ }).click();
     await page.waitForFunction(() => { const a = document.querySelector('textarea'); return a?.value.slice(a.selectionStart, a.selectionEnd) === 'third line'; });
-    await page.getByRole('button', { name: 'So sánh', exact: true }).click();
+    await goHistory(page); await page.getByRole('region', { name: 'Lịch sử revision' }).getByRole('button', { name: 'So sánh', exact: true }).click();
     const diff = page.getByTestId('physical-diff'); await diff.waitFor();
     assert.equal(await diff.getAttribute('data-layout'), 'split');
     const splitIds = await diff.getByTestId('diff-old-pane').locator('[data-change]').evaluateAll((elements: Element[]) => elements.map(e => e.getAttribute('data-change')));
@@ -58,7 +58,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('button', { name: 'Đọc snapshot cũ', exact: true }).click();
     assert.equal(await page.getByTestId('snapshot-content').textContent(), original);
     if (process.env.M1_SCREENSHOT) await page.screenshot({ path: process.env.M1_SCREENSHOT, fullPage: true });
-    await editor.fill(changed + 'retained draft');
+    await goTab(page, 'edit'); await editor.fill(changed + 'retained draft');
     // SIMULATED DEPENDENCY: HTTP failure tests UI draft persistence independently from backend filesystem failures.
     await page.route('**/api/local/documents/*', (route: any) => route.request().method() === 'PUT'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'SIMULATED DEPENDENCY: save failure' }) }) : route.continue());

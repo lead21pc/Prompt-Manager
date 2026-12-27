@@ -1,359 +1,62 @@
-import React, { useState, useEffect } from "react";
-import { Cpu, CheckCircle2, AlertTriangle, Key, Link2, Shield, Settings, Zap, ArrowRight, Play, RefreshCw, Eye, EyeOff } from "lucide-react";
-import { AIIntegrationState, AIProviderConfig } from "../types";
+import React, { useEffect, useState } from 'react';
+import type { AIIntegrationState, AIProviderConfig } from '../types';
+import { request } from '../api';
+import { toMessage, useUi } from '../settings';
+import type { Message, Pair } from '../settings';
 
+const LOCAL = ['lmstudio', 'ollama'], CLI = ['claude-cli', 'codex-cli', 'gemini-cli'];
+/** Enabled and set up far enough to be worth trying. */
+export const isUsable = (p: AIProviderConfig) => p.enabled && (LOCAL.includes(p.id) || !!(CLI.includes(p.id) ? p.installed : p.hasApiKey));
+/** Provider keys and models. Keys are write-only: the server never sends a stored key back. */
 export default function PromptAIIntegration() {
+  const { L, say, adv } = useUi();
   const [state, setState] = useState<AIIntegrationState | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-
-  // Handshake testing states
-  const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, { success: boolean; message: string }>>({});
-
-  // Password visibility
-  const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    fetchAIState();
-  }, []);
-
-  const fetchAIState = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch("/api/ai/state");
-      if (res.ok) {
-        const data = await res.json();
-        setState(data);
-      }
-    } catch (err) {
-      console.error("Failed to fetch AI Integration state:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleToggleProvider = (providerId: string) => {
-    if (!state) return;
-    setState({
-      ...state,
-      providers: {
-        ...state.providers,
-        [providerId]: {
-          ...state.providers[providerId],
-          enabled: !state.providers[providerId].enabled
-        }
-      }
-    });
-  };
-
-  const handleFieldChange = (providerId: string, field: keyof AIProviderConfig, value: string) => {
-    if (!state) return;
-    setState({
-      ...state,
-      providers: {
-        ...state.providers,
-        [providerId]: {
-          ...state.providers[providerId],
-          [field]: value
-        }
-      }
-    });
-  };
-
-  const handleSaveState = async () => {
-    if (!state) return;
-    try {
-      setSaving(true);
-      setSaveSuccess(false);
-      const res = await fetch("/api/ai/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providers: state.providers })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setState(data.aiState);
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
-      }
-    } catch (err) {
-      console.error("Failed to save AI Integration state:", err);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleTestHandshake = async (providerId: string) => {
-    if (!state) return;
-    const provider = state.providers[providerId];
-
-    try {
-      setTestingId(providerId);
-      // Temporary clear
-      setTestResults(prev => {
-        const copy = { ...prev };
-        delete copy[providerId];
-        return copy;
-      });
-
-      const res = await fetch("/api/ai/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          providerId,
-          apiKey: provider.apiKey,
-          baseUrl: provider.baseUrl,
-          modelName: provider.defaultModel
-        })
-      });
-
-      const result = await res.json();
-      setTestResults(prev => ({
-        ...prev,
-        [providerId]: {
-          success: result.success,
-          message: result.message
-        }
-      }));
-    } catch (err: any) {
-      setTestResults(prev => ({
-        ...prev,
-        [providerId]: {
-          success: false,
-          message: `Connection attempt aborted: ${err.message || err}`
-        }
-      }));
-    } finally {
-      setTestingId(null);
-    }
-  };
-
-  const toggleKeyVisibility = (id: string) => {
-    setShowKeys(prev => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  if (loading) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center h-full p-8 bg-gray-50 text-gray-500" id="ai-loading-view">
-        <RefreshCw className="h-8 w-8 animate-spin text-blue-600 mb-4" />
-        <span className="text-sm font-semibold font-mono">Syncing AI Gateway Channels...</span>
-      </div>
-    );
+  const [error, setError] = useState<Message>(''), [saved, setSaved] = useState(false), [busy, setBusy] = useState('');
+  const [results, setResults] = useState<Record<string, { success: boolean; message: Message }>>({});
+  useEffect(() => { request<AIIntegrationState>('/api/ai/state').then(setState, e => setError(toMessage(e))); }, []);
+  function change(id: string, patch: Partial<AIProviderConfig>) {
+    setSaved(false); setResults(({ [id]: _, ...rest }) => rest);
+    setState(previous => previous && { ...previous, providers: { ...previous.providers, [id]: { ...previous.providers[id], ...patch } } });
   }
-
-  if (!state) {
-    return (
-      <div className="flex-1 p-8 bg-gray-50 text-gray-500" id="ai-error-view">
-        <div className="max-w-md mx-auto text-center py-12">
-          <AlertTriangle className="h-12 w-12 text-yellow-500 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-gray-800">Connection Failure</h3>
-          <p className="text-sm mt-1">Unable to initialize the global AI Provider configurations.</p>
-        </div>
-      </div>
-    );
+  async function save() {
+    setBusy('save'); setError(''); setSaved(false);
+    try { setState((await request<{ aiState: AIIntegrationState }>('/api/ai/state', { providers: state!.providers })).aiState); setSaved(true); }
+    catch (e) { setError(toMessage(e)); } finally { setBusy(''); }
   }
-
-  return (
-    <div className="flex-1 flex flex-col h-full bg-gray-50 overflow-y-auto" id="ai-integration-container">
-      {/* AstroTech Sub-Header Panel */}
-      <div className="bg-white border-b border-gray-200 px-8 py-6 flex items-center justify-between shadow-sm shrink-0" id="ai-integration-header">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-blue-500/10 text-blue-600 rounded-lg">
-              <Cpu className="h-5 w-5" />
-            </span>
-            <h2 className="text-lg font-bold text-gray-900 tracking-tight font-sans">Multi-Provider AI Gateway</h2>
-          </div>
-          <p className="text-xs text-gray-500 font-mono">
-            Register secret keys, endpoints, and configure automatic provider-switching fallback chains.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {saveSuccess && (
-            <span className="text-xs text-green-600 font-bold flex items-center gap-1 bg-green-50 px-2.5 py-1.5 rounded-lg border border-green-200">
-              <CheckCircle2 className="h-3.5 w-3.5" /> Configurations Saved Successfully!
-            </span>
-          )}
-          <button
-            onClick={handleSaveState}
-            disabled={saving}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-bold text-xs rounded-lg transition-colors shadow-sm flex items-center gap-1.5 font-mono"
-            id="btn-save-ai-settings"
-          >
-            {saving ? "Saving Changes..." : "Commit Settings"}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Grid View */}
-      <div className="p-8 max-w-7xl mx-auto w-full space-y-6" id="ai-providers-grid-wrapper">
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-start gap-3 text-blue-800" id="ai-info-banner">
-          <Shield className="h-5 w-5 shrink-0 text-blue-600 mt-0.5" />
-          <div className="text-xs space-y-1">
-            <span className="font-bold block">Lưu trữ API key cục bộ</span>
-            <p>
-              API key được giữ ở backend và không được trả về trình duyệt. Key hiện được lưu trong JSON cục bộ,
-              chưa được mã hóa bằng kho bí mật của hệ điều hành. Thiếu cấu hình sẽ báo lỗi execution.
-              Để trống ô key khi lưu để giữ key hiện có.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" id="providers-grid">
-          {Object.values(state.providers).map((provider) => {
-            const isEnabled = provider.enabled;
-            const hasTestResult = testResults[provider.id] !== undefined;
-            const testResult = testResults[provider.id];
-            const isTesting = testingId === provider.id;
-
-            return (
-              <div
-                key={provider.id}
-                className={`bg-white border rounded-xl shadow-sm transition-all overflow-hidden flex flex-col justify-between ${
-                  isEnabled ? "border-blue-500/30 ring-1 ring-blue-500/5" : "border-gray-200 opacity-80"
-                }`}
-                id={`provider-card-${provider.id}`}
-              >
-                {/* Provider Card Header */}
-                <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-                  <div className="flex items-center gap-2.5">
-                    <span className={`p-2 rounded-lg text-xs font-bold font-mono ${
-                      isEnabled ? "bg-blue-50 text-blue-600" : "bg-gray-200 text-gray-500"
-                    }`}>
-                      {provider.id.toUpperCase()}
-                    </span>
-                    <div>
-                      <h3 className="font-bold text-sm text-gray-900 font-sans">{provider.name}</h3>
-                      <span className="text-[10px] text-gray-400 block font-mono">ID: {provider.id}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isEnabled}
-                        onChange={() => handleToggleProvider(provider.id)}
-                        className="sr-only peer"
-                      />
-                      <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
-                  </div>
-                </div>
-
-                {/* Form Fields */}
-                <div className="p-5 space-y-4 flex-1">
-                  {/* API Key */}
-                  {provider.id !== "lmstudio" && provider.id !== "ollama" && (
-                    <div>
-                      <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1 font-mono">
-                        <Key className="h-3 w-3" /> API Credentials Secret Key
-                      </label>
-                      <div className="relative flex items-center">
-                        <input
-                          type={showKeys[provider.id] ? "text" : "password"}
-                          value={provider.apiKey || ""}
-                          onChange={(e) => handleFieldChange(provider.id, "apiKey", e.target.value)}
-                          placeholder={provider.hasApiKey ? "Đã cấu hình key; để trống để giữ nguyên" : "Chưa cấu hình key"}
-                          className="w-full pl-3 pr-10 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => toggleKeyVisibility(provider.id)}
-                          className="absolute right-3 text-gray-400 hover:text-gray-600 focus:outline-none"
-                        >
-                          {showKeys[provider.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Base URL */}
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1 font-mono">
-                      <Link2 className="h-3 w-3" /> Connection Endpoint URL
-                    </label>
-                    <input
-                      type="text"
-                      value={provider.baseUrl}
-                      onChange={(e) => handleFieldChange(provider.id, "baseUrl", e.target.value)}
-                      placeholder={
-                        provider.id === "openai" ? "https://api.openai.com/v1" :
-                        provider.id === "anthropic" ? "https://api.anthropic.com/v1" :
-                        provider.id === "openrouter" ? "https://openrouter.ai/api/v1" :
-                        provider.id === "lmstudio" ? "http://localhost:1234/v1" :
-                        provider.id === "ollama" ? "http://localhost:11434/v1" : "Custom https endpoint URL"
-                      }
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
-                    />
-                  </div>
-
-                  {/* Default Model */}
-                  <div>
-                    <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1 font-mono">
-                      <Settings className="h-3 w-3" /> Standard Model Name Identifier
-                    </label>
-                    <input
-                      type="text"
-                      value={provider.defaultModel}
-                      onChange={(e) => handleFieldChange(provider.id, "defaultModel", e.target.value)}
-                      placeholder="e.g., gpt-4o, claude-3-5-sonnet, llama3"
-                      className="w-full px-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* Handshake Result Box */}
-                {hasTestResult && (
-                  <div className={`mx-5 mb-4 p-3.5 border rounded-lg text-xs font-mono space-y-1 ${
-                    testResult?.success
-                      ? "bg-green-50 border-green-200 text-green-800"
-                      : "bg-red-50 border-red-200 text-red-800"
-                  }`}>
-                    <div className="flex items-center gap-1.5 font-bold">
-                      {testResult?.success ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
-                      ) : (
-                        <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
-                      )}
-                      <span>{testResult?.success ? "Handshake Verification Passed" : "Handshake Failed"}</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed break-words">{testResult?.message}</p>
-                  </div>
-                )}
-
-                {/* Test Action */}
-                <div className="p-5 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
-                  <div className="text-[10px] text-gray-400 font-medium font-mono">
-                    {isEnabled ? "Channel is online & switchable" : "Channel is deactivated"}
-                  </div>
-                  <button
-                    onClick={() => handleTestHandshake(provider.id)}
-                    disabled={isTesting || (!provider.apiKey && provider.id !== "lmstudio" && provider.id !== "ollama" && provider.id !== "gemini")}
-                    className="px-3.5 py-1.5 bg-white border border-gray-200 hover:border-gray-300 rounded-lg text-xs font-bold text-gray-700 shadow-sm transition-all hover:bg-gray-50 flex items-center gap-1.5 font-mono disabled:opacity-40"
-                    id={`btn-test-${provider.id}`}
-                  >
-                    {isTesting ? (
-                      <>
-                        <RefreshCw className="h-3 w-3 animate-spin text-blue-600" />
-                        Verifying...
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3 w-3 text-blue-600" />
-                        Run Connection Handshake
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+  async function test(p: AIProviderConfig) {
+    setBusy(p.id); setResults(({ [p.id]: _, ...rest }) => rest);
+    let result: { success: boolean; message: Message };
+    try { result = await request('/api/ai/test', { providerId: p.id, apiKey: p.apiKey, baseUrl: p.baseUrl, modelName: p.defaultModel }); }
+    catch (e) { result = { success: false, message: toMessage(e) }; }
+    setResults(previous => ({ ...previous, [p.id]: result })); setBusy('');
+  }
+  return <section className="box" aria-label={L('Kết nối AI', 'AI connection')}>
+    <div className="head"><h2>{L('Kết nối AI', 'AI connection')}</h2>
+      {saved && <span role="status">{L('Đã lưu kết nối.', 'Connection saved.')}</span>}
+      <button type="button" className="go" disabled={!state || !!busy} onClick={() => void save()}>{L('Lưu kết nối', 'Save connection')}</button></div>
+    <div className="pad">
+      <p>{L('Chỉ cần một trong ba cách dưới đây. Không có cách nào cũng được: soạn, so sánh, ghi nhật ký và tự kiểm tra bằng tay đều không cần AI.', 'Any one of the three ways below is enough. None is fine too: writing, comparing, the changelog and checking by hand need no AI.')}</p>
+      <p><small>{L('Key nằm trên máy này, trong file dữ liệu của app và chưa được mã hóa. Để trống ô key để giữ key đang có.', 'Keys stay on this computer in the app’s data file and are not encrypted. Leave a key box empty to keep the stored key.')}</small></p>
+      {error && <p role="alert" className="note bad">{say(error)}</p>}
     </div>
-  );
+    {state && ([['Model chạy trên máy', 'Models on this computer'], ['Công cụ dòng lệnh đã cài', 'Installed command-line tools'], ['API', 'API']] as Pair[]).map((title, group) => <React.Fragment key={group}>
+      <div className="group"><h3>{say(title)}</h3><small>{[L('Văn bản không rời khỏi máy khi địa chỉ là localhost. Mở LM Studio hoặc Ollama trước.', 'Text stays on this computer when the address is localhost. Start LM Studio or Ollama first.'),
+        L('Dùng tài khoản bạn đã đăng nhập trong công cụ đó. App chạy nó trong một thư mục trống và không cho sửa file.', 'Uses the account you are signed in to in that tool. The app runs it in an empty folder and does not let it change files.'),
+        L('Văn bản được gửi tới nhà cung cấp và tính phí theo key của bạn.', 'Text is sent to the provider and billed to your key.')][group]}</small></div>
+      {Object.values(state.providers).filter(p => (LOCAL.includes(p.id) ? 0 : CLI.includes(p.id) ? 1 : 2) === group).map(p => {
+      const result = results[p.id], needsKey = group === 2;
+      return <details key={p.id} id={`provider-card-${p.id}`}>
+        <summary>{p.name} <span className={`tag ${p.enabled ? 'ok' : ''}`}>{p.enabled ? L('Đang bật', 'On') : L('Đang tắt', 'Off')}</span>
+          {group === 1 && <small>{p.installed ? L('đã thấy trên máy', 'found on this computer') : L('chưa thấy trên máy', 'not found on this computer')}</small>}
+          {needsKey && <small>{p.hasApiKey ? L('đã có key', 'key stored') : L('chưa có key', 'no key')}</small>}</summary>
+        <div className="fields">
+          <label className="check"><input type="checkbox" checked={p.enabled} onChange={e => change(p.id, { enabled: e.target.checked })} />{L('Cho phép dùng', 'Allow use')}</label>
+          {needsKey && <label>API key<input type="password" autoComplete="off" value={p.apiKey || ''} placeholder={p.hasApiKey ? L('Đã có key; để trống để giữ nguyên', 'Key stored; leave empty to keep it') : L('Chưa có key', 'No key yet')} onChange={e => change(p.id, { apiKey: e.target.value })} /></label>}
+          <label>{group === 1 ? L('Model (để “default” nếu dùng model của công cụ)', 'Model (“default” uses the tool’s own model)') : 'Model'}<input value={p.defaultModel} onChange={e => change(p.id, { defaultModel: e.target.value })} /></label>
+          {(group === 0 || (adv && needsKey)) && <label>{L('Địa chỉ kết nối', 'Base URL')}<input value={p.baseUrl} onChange={e => change(p.id, { baseUrl: e.target.value })} /></label>}
+          <div><button type="button" disabled={!!busy || (needsKey && !p.apiKey && !p.hasApiKey)} onClick={() => void test(p)}>{busy === p.id ? L('Đang thử…', 'Trying…') : L('Thử kết nối', 'Test connection')}</button></div>
+          {result && <p role={result.success ? 'status' : 'alert'} className={`note ${result.success ? '' : 'bad'}`}>{say(result.message)}</p>}
+        </div></details>;
+      })}</React.Fragment>)}
+  </section>;
 }

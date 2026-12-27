@@ -1,0 +1,81 @@
+import React from 'react';
+import PromptAIIntegration from './PromptAIIntegration';
+import { PhysicalDiff } from './PhysicalDiff';
+import { api } from '../api';
+import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, resetLook, setSettings, toMessage, useUi } from '../settings';
+import type { Message, Pair, Settings, Tab } from '../settings';
+import type { DocumentDiff } from '../workspace-types';
+
+const TAB_NAMES: Partial<Record<Tab, Pair>> = { diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'], ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'] };
+
+function Segmented<K extends keyof Settings>({ name, legend, options }: { name: K; legend: string; options: [Settings[K], string][] }) {
+  const value = useUi()[name];
+  return <fieldset><legend>{legend}</legend><div className="seg">{options.map(([option, label]) =>
+    <button key={String(option)} type="button" aria-pressed={value === option} onClick={() => setSettings({ [name]: option } as Partial<Settings>)}>{label}</button>)}</div></fieldset>;
+}
+
+/** The library of versions before 0.2 lives in the app's data file. Writing it out as files is the way to go on using it. */
+function OldPrompts() {
+  const { L, say, n } = useUi();
+  const [count, setCount] = React.useState(0), [folder, setFolder] = React.useState<{ id: string; rootPath: string }>(), [note, setNote] = React.useState<Message>(''), [error, setError] = React.useState<Message>(''), [busy, setBusy] = React.useState(false);
+  const load = async () => {
+    const [old, list] = await Promise.all([api<{ prompts: number }>('/old-prompts'), api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces')]);
+    setCount(old.prompts); setFolder(list.workspaces.find(w => w.id === list.activeWorkspaceId));
+  };
+  React.useEffect(() => { void load().catch(() => {}); }, []);
+  async function save() {
+    setBusy(true); setError(''); setNote('');
+    try {
+      const { workspaces, activeWorkspaceId } = await api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces'), target = workspaces.find(w => w.id === activeWorkspaceId); setFolder(target);
+      if (!target) { setError(['Hãy mở một thư mục ở Trang đầu trước.', 'Open a folder on the Home page first.']); return; }
+      const done = await api<{ folder: string; created: number; skipped: number }>(`/workspaces/${target.id}/old-prompts`, {}), at = `${target.rootPath} › ${done.folder}`;
+      setNote([`Đã ghi ${done.created} file vào ${at}.${done.skipped ? ` Bỏ qua ${done.skipped} file đã có.` : ''}`, `${done.created} files written to ${at}.${done.skipped ? ` ${done.skipped} existing files were left alone.` : ''}`]);
+    } catch (e) { setError(toMessage(e)); } finally { setBusy(false); }
+  }
+  if (!count) return null;
+  return <section className="box pad" aria-label={L('Prompt từ bản cũ', 'Prompts from the old version')}><h2>{L('Prompt từ bản cũ', 'Prompts from the old version')}</h2>
+    <p>{L(`Thư viện prompt của bản 0.1 đã được gỡ. ${n(count)} prompt trong đó vẫn còn nguyên trong dữ liệu của app; xuất chúng ra file để dùng tiếp ở khu Prompt.`, `The prompt library of version 0.1 is gone. Its ${n(count)} prompts are still untouched in the app data; write them out as files to go on using them in the Prompt area.`)}</p>
+    <div className="row"><button type="button" disabled={busy} onClick={() => void save()}>{L('Xuất ra thư mục đang mở', 'Write to the open folder')}</button>{folder && <small>{folder.rootPath}</small>}</div>
+    {note && <p role="status" className="note">{say(note)}</p>}{error && <p role="alert" className="note bad">{say(error)}</p>}</section>;
+}
+
+export default function SettingsPanel() {
+  const { L, say, brand, del, add, strength, fontSize, hide, lang } = useUi();
+  const sample = React.useMemo<DocumentDiff>(() => {
+    const [before, after] = lang === 'en' ? [['Always open with a ', 'summary.'], ['Open with the ', 'conclusion.']] : [['Luôn mở đầu bằng ', 'tóm tắt.'], ['Mở đầu bằng ', 'kết luận.']];
+    const same = lang === 'en' ? 'Do not invent sources or figures.' : 'Không bịa nguồn hay số liệu.', extra = lang === 'en' ? 'If you do not know, say so.' : 'Không biết thì nói không biết.';
+    return { facts: [{ id: 's1', type: 'modified' }, { id: 's2', type: 'added' }], rows: [
+      { type: 'unchanged', oldLine: 1, newLine: 1, oldText: same, newText: same },
+      { type: 'modified', oldLine: 2, newLine: 2, factId: 's1', oldText: before.join(''), newText: after.join(''),
+        words: [{ value: before[0], removed: true }, { value: after[0], added: true }, { value: before[1], removed: true }, { value: after[1], added: true }] },
+      { type: 'added', newLine: 3, newText: extra, factId: 's2' }] };
+  }, [lang]);
+  return <div className="stack" data-testid="settings">
+    <div className="two">
+      <section className="box set" aria-label={L('Giao diện', 'Appearance')}>
+        <Segmented name="theme" legend={L('Nền', 'Background')} options={[['auto', L('Theo máy', 'System')], ['light', L('Sáng', 'Light')], ['dark', L('Tối', 'Dark')]]} />
+        <fieldset><legend>{L('Màu chủ đạo', 'Main colour')}</legend><div className="swatches">{BRANDS.map(b =>
+          <button key={b.id} type="button" aria-pressed={brand === b.id} onClick={() => setSettings({ brand: b.id })}><span style={{ background: `linear-gradient(135deg,${b.main} 60%,${b.mark} 60%)` }} />{say(b.name)}</button>)}</div></fieldset>
+        <label className="range">{L('Cỡ chữ', 'Text size')}: {fontSize} px<input type="range" aria-label={L('Cỡ chữ', 'Text size')} min={14} max={21} value={fontSize} onChange={e => setSettings({ fontSize: Number(e.target.value) })} /></label>
+        <Segmented name="scale" legend={L('Cỡ giao diện', 'Interface scale')} options={SCALES.map(s => [s, s ? `${Math.round(s * 100)}%` : L('Theo màn hình', 'Fit screen')])} />
+        <Segmented name="dense" legend={L('Mật độ', 'Density')} options={[[false, L('Thoáng', 'Roomy')], [true, L('Gọn', 'Compact')]]} />
+        <fieldset><legend>{L('Tab hiển thị', 'Visible tabs')}</legend><div className="checks">{HIDEABLE.map(t => <label key={t}><input type="checkbox" checked={!hide.includes(t)}
+          onChange={e => setSettings({ hide: e.target.checked ? hide.filter(x => x !== t) : [...hide, t] })} />{say(TAB_NAMES[t]!)}</label>)}</div></fieldset>
+        <div><button type="button" onClick={resetLook}>{L('Về giao diện mặc định', 'Reset the look')}</button></div>
+      </section>
+      <section className="box" aria-label={L('Màu so sánh', 'Diff colours')}>
+        <div className="set">
+          <fieldset><legend>{L('Màu so sánh', 'Diff colours')}</legend><div className="swatches">{DIFF_COLORS.map(d =>
+            <button key={d.del} type="button" aria-pressed={del === d.del && add === d.add} onClick={() => setSettings({ del: d.del, add: d.add })}><span style={{ background: `linear-gradient(90deg,${d.del} 50%,${d.add} 50%)` }} />{say(d.name)}</button>)}</div></fieldset>
+          <div className="checks"><label><input type="color" value={del} onChange={e => setSettings({ del: e.target.value })} />{L('Phần bỏ', 'Removed')}</label>
+            <label><input type="color" value={add} onChange={e => setSettings({ add: e.target.value })} />{L('Phần thêm', 'Added')}</label></div>
+          <label className="range">{L('Độ đậm', 'Strength')}: {strength}%<input type="range" aria-label={L('Độ đậm', 'Strength')} min={8} max={40} value={strength} onChange={e => setSettings({ strength: Number(e.target.value) })} /></label>
+        </div>
+        <div className="head"><h2>{L('Xem thử', 'Sample')}</h2></div>
+        <PhysicalDiff diff={sample} sample />
+      </section>
+    </div>
+    <PromptAIIntegration />
+    <OldPrompts />
+  </div>;
+}

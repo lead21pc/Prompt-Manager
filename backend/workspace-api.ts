@@ -1,11 +1,13 @@
 import express, { Router } from 'express';
 import path from 'node:path';
-import type { AIIntegrationState } from '../src/types';
+import type { AIIntegrationState, OldPrompt } from '../src/types';
+import { exportOldPrompts } from './old-prompts';
 import { runOperation, resolveOperation } from './llm-operation';
 import { ChangelogStore } from './changelog';
+import { VersionStore } from './versions';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
-export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} })) {
+export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} }), oldPrompts: () => OldPrompt[] = () => []) {
   const router = Router() as Router & { close: () => void };
   router.use(express.json({ limit: '16mb' }));
   let store: WorkspaceStore;
@@ -38,12 +40,31 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/changelog/propose', (req, res, next) => {
     void new ChangelogStore(store).propose(req.body, aiState()).then(entry => res.status(201).json(entry)).catch(next);
   });
+  router.get('/versions', (req, res) => res.json(new VersionStore(store).list(String(req.query.workspaceId || ''))));
+  router.get('/versions/all', (_req, res) => res.json(new VersionStore(store).names()));
+  router.get('/versions/:id/core', (req, res) => res.json(new VersionStore(store).core(String(req.query.workspaceId || ''), req.params.id)));
+  router.post('/versions', (req, res) => res.status(201).json(new VersionStore(store).register(req.body)));
+  router.patch('/versions/:id', (req, res) => res.json(new VersionStore(store).patch(req.body?.workspaceId, req.params.id, req.body)));
+  router.post('/versions/:id/deployed', (req, res) => res.json(new VersionStore(store).deployed(req.body?.workspaceId, req.params.id)));
+  router.delete('/versions/:id', (req, res) => res.json(new VersionStore(store).remove(req.body?.workspaceId, req.params.id)));
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath)));
   router.post('/workspaces/:id/scan', (req, res) => res.json(store.scan(req.params.id)));
   router.get('/workspaces/:id/search', (req, res) => res.json(store.search(req.params.id, String(req.query.q || ''))));
   router.get('/documents/:id', (req, res) => res.json(store.open(req.params.id)));
-  router.put('/documents/:id', (req, res) => res.json(store.save(req.params.id, req.body.content, req.body.expectedHash)));
+  router.put('/documents/:id', (req, res) => {
+    const saved = store.save(req.params.id, req.body.content, req.body.expectedHash);
+    store.dropDraft(req.params.id); res.json(saved);
+  });
+  router.patch('/documents/:id', (req, res) => res.json(store.setKind(req.params.id, req.body?.kind ?? null)));
+  router.post('/workspaces/:id/files', (req, res) => res.status(201).json(store.create(req.params.id, req.body?.relativePath, req.body?.content, req.body?.kind)));
+  router.get('/old-prompts', (_req, res) => res.json({ prompts: oldPrompts().length }));
+  router.post('/workspaces/:id/old-prompts', (req, res) => res.status(201).json(exportOldPrompts(store, req.params.id, oldPrompts())));
+  router.get('/workspaces/:id/drafts', (req, res) => res.json(store.drafts(req.params.id)));
+  router.get('/documents/:id/draft', (req, res) => res.json(store.draft(req.params.id) ?? null));
+  router.put('/documents/:id/draft', (req, res) => res.json(store.saveDraft(req.params.id, req.body?.content, req.body?.expectedHash)));
+  router.delete('/documents/:id/draft', (req, res) => res.json(store.dropDraft(req.params.id)));
+  router.get('/documents/:id/recovery', (req, res) => res.json(store.recovery(req.params.id)));
   router.get('/documents/:id/revisions', (req, res) => res.json(store.revisions(req.params.id)));
   router.get('/revisions/:id', (req, res) => res.json(store.revision(req.params.id)));
   router.get('/diff', (req, res) => res.json(store.diff(String(req.query.old || ''), String(req.query.new || ''))));

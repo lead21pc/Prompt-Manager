@@ -12,7 +12,7 @@ cd Prompt-Manager
 npm ci
 ```
 
-Electron downloads its runtime during installation. If your npm policy blocks its install script, review and allow that dependency's installation before continuing. Do not use the archived package files for the current application.
+Electron downloads its runtime the first time it is used. Do not use the archived package files for the current application.
 
 The current offline workflow needs no environment file. The existing `.env.example` contains older AI Studio deployment notes; it is not required setup for the document workspace. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
 
@@ -75,8 +75,9 @@ npm run test:desktop
 
 | Command | Scope and prerequisites |
 | --- | --- |
+| `node desktop/launch.mjs --check` | Installs and builds when needed, as `Prompt Manager.bat` does, without opening the window. |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
-| `npm test` | Backend M0-M3 tests: persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
+| `npm test` | Backend tests, including documents, versions, sections, and messages: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
@@ -86,21 +87,18 @@ UI and desktop suites use temporary app data. Provider-backed tests use loopback
 
 M3 tests cover migration/reopen, immutable CURRENT evidence, multiple documents, acceptance/rejection, explicit reopening, date proposals, provider errors, stale responses, and evidence loss. Its Electron test closes and restarts the app. Passing these tests does not establish behavior for every real document or provider.
 
-The `PROMPT_MANAGER_TEST_EXE` override in `tests/desktop.test.ts` targets that host/lifecycle suite. The M2 and M3 desktop suites currently launch the source-checkout Electron app directly, so the override must not be described as testing all milestones against a packaged executable.
-
 For a manual native-picker check, start the desktop app with a temporary data directory, open its workspace picker, select a fixture folder in the actual Windows dialog, edit and save a file, then close and reopen the app. Confirm the disk contents, revision history, and expected app-data location. Automated dialog fixtures do not replace this check.
 
-## Windows packaging
+## Launcher
 
-```powershell
-npm run desktop:build
-```
+The app is distributed as source; there is no `.exe` build. `Prompt Manager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
 
-The command builds production assets and Electron bundles, then uses electron-builder to create a Windows x64 portable ZIP under `release/`. The current filename pattern is `Prompt-Manager-<package-version>-win-x64.zip`. The package version comes from `package.json`; it is not a count of implemented milestones.
+- compares the content of `package-lock.json` with `node_modules/.prompt-manager` and runs `npm ci` when they differ;
+- compares the content of the source files with `desktop-dist/.source` and runs both builds when they differ;
+- refuses to do either while port 43127 is in use, because Windows locks the files of a running app;
+- starts Electron with this folder and exits.
 
-Extract the complete ZIP before running `Prompt Manager.exe`. The packaged backend uses Electron's runtime and bundled dependencies, so the receiving machine does not need Node.js or npm. Code signing, an installer target, automatic updates, and publication are not configured. Creating a local ZIP does not create a GitHub Release.
-
-The M3 source-checkout production Electron flow has been exercised; its packaged executable has not been qualified. Validate the actual extracted artifact separately before making a release claim.
+A marker is written only after its step succeeded. Edits under `src/`, `backend/`, `desktop/`, or the configuration files are therefore picked up by opening the `.bat` file again. The `.bat` file stays ASCII with CRLF line endings; the messages with Vietnamese letters are in the launcher.
 
 ## Architecture and repository layout
 
@@ -108,31 +106,46 @@ The application uses React and TypeScript for the UI, Express for its local API,
 
 | Path | Responsibility |
 | --- | --- |
+| `src/App.tsx`, `src/shell.css` | Tabbed shell; all shell styles are scoped under `#pm`. |
+| `src/settings.ts` | Interface settings, language, and `useUi()`. |
+| `src/messages.ts` | Vietnamese/English table for server messages; add an entry with each new message. |
+| `src/document-kind.ts` | The three areas, the guess for a file, and `{{variables}}`. |
+| `src/sections.ts` | Splitting text at headings, parts for the audit, and similar rules. |
+| `src/library.ts` | Text of the guides, FAQ, and project analysis. |
+| `src/components/Home.tsx` | Front page with the three areas. |
+| `src/components/PromptTools.tsx` | Panel beside the editor: variables, trial run, outline, preview. |
+| `src/components/VersionPanel.tsx` | Version tree and core report. |
+| `src/components/SectionAudit.tsx` | Audit part by part through the ordinary audit operation. |
 | `src/components/DocumentWorkspace.tsx` | Document editor, revision views, comparison controls, and workspace integration. |
+| `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
+| `src/verification.ts` | Wording for measured structure, behavioral evidence, and changelog export. |
+| `src/components/InstructionPreview.tsx` | Read-only platform preview of the current draft. |
 | `src/components/OperationPanel.tsx` | Selection-based AI operation review and draft application. |
 | `src/components/ChangelogPanel.tsx` | Recorded Changes, Entry review, and evidence display. |
 | `backend/workspace.ts` | Workspace identity, file access/save, snapshots, revisions, and SQLite initialization/migration. |
+| `backend/versions.ts` | Named versions, their lines, and the core comparison. |
+| `backend/old-prompts.ts` | Writes prompts of version 0.1 out as files. |
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
 | `backend/llm-operation.ts` | Selection validation, context assembly, and structured M2 results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
-| `backend/execution.ts` | Shared provider calls used by workspace operations and older execution features. |
+| `backend/execution.ts` | Shared provider calls for workspace operations and trial runs. |
 | `backend/workspace-api.ts` | Local document-workspace HTTP endpoints. |
-| `server.ts` | Express host and retained older prompt-library API. |
-| `desktop/` | Electron host, preload, utility backend, build, and packaging scripts. |
+| `server.ts` | Express host, provider settings, and trial runs. |
+| `desktop/` | Electron host, preload, utility backend, build script, and launcher. |
 | `tests/` | Backend, browser, and desktop verification. |
 | `legacy/`, `legacy_demo/` | Historical source archives, excluded from current entry points. |
 
 Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, Changes, and changelog Entries. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
-SQLite schema version is 2. Its tables are `workspaces`, `documents`, `revisions`, `state`, `changes`, `changelog_entries`, and `changelog_evidence`. The last three are added transactionally when upgrading version 1. A Change references existing snapshot revisions; changelog storage does not duplicate full document contents. The older JSON library remains separate and is not automatically imported.
+SQLite schema version is 4. Upgrades add tables and columns in one transaction and never rewrite revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
 
-The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions and Host/Origin checks are implemented for the desktop origin. These controls do not turn the application into an internet-facing or multi-user service.
+The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions are implemented for the desktop origin. Host/Origin checks apply to both desktop and browser modes; browser mode accepts only loopback hostnames. These controls do not turn the application into an internet-facing or multi-user service.
 
 ## Configuration and troubleshooting
 
 | Setting | Applies to | Purpose |
 | --- | --- | --- |
-| `PROMPT_MANAGER_DB_PATH` | Browser/source backend | Override the older library/provider JSON location. |
+| `PROMPT_MANAGER_DB_PATH` | Browser/source backend | Override the provider settings JSON location. |
 | `PROMPT_MANAGER_WORKSPACE_DATA` | Browser/source backend | Override the workspace SQLite/snapshot directory. |
 | `PROMPT_MANAGER_USER_DATA` | Electron | Select a separate desktop user-data directory. Use an absolute path. |
 | `GEMINI_API_KEY` | Provider transport | Optional Gemini key fallback if the saved provider configuration has no key. |

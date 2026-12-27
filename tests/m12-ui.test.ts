@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
+import { addFolder, goTab } from './ui-helpers';
 
 test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigation, async races, stale and draft isolation', { timeout: 120000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-m12-ui-'));
@@ -17,8 +18,7 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
     const base = `http://127.0.0.1:${(server.address() as any).port}`;
-    await page.goto(base); await page.getByLabel('Đường dẫn workspace').fill(root);
-    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await page.goto(base); await addFolder(page, root);
     const { comparison, a, b, aid, bid, filter } = await basicComparisonFlow(page);
     const sourceA = comparison.getByLabel('Nguồn A'), sourceB = comparison.getByLabel('Nguồn B');
     const compare = () => comparison.getByRole('button', { name: 'So sánh A/B', exact: true }).click();
@@ -33,12 +33,13 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     await sourceA.selectOption({ index: 1 }); await compare(); await comparison.getByTestId('physical-diff').waitFor();
     assert.doesNotMatch(await comparison.getByTestId('comparison-provenance').innerText(), /CURRENT/);
     await sourceB.selectOption(''); await compare(); await comparison.getByTestId('physical-diff').waitFor();
-    assert.match(await comparison.getByTestId('comparison-provenance').innerText(), /B: .*CURRENT/);
+    assert.match(await comparison.getByTestId('diff-new-head').innerText(), /CURRENT/); assert.doesNotMatch(await comparison.getByTestId('diff-old-head').innerText(), /CURRENT/);
 
     // Candidate controls do not open an editor. Opening/editing a file must not alter the pair.
     assert.equal(await page.getByLabel('Nội dung tài liệu', { exact: true }).count(), 0);
-    await page.getByRole('button', { name: /FTH_CI_v3.3.md markdown/ }).click();
+    await goTab(page, 'edit'); await page.getByRole('button', { name: /FTH_CI_v3.3.md markdown/ }).click();
     const editor = page.getByLabel('Nội dung tài liệu', { exact: true }); await editor.fill('UNSAVED DRAFT');
+    await goTab(page, 'diff');
     await sourceA.selectOption(''); await compare(); await comparison.getByTestId('physical-diff').waitFor();
     assert.equal(await editor.inputValue(), 'UNSAVED DRAFT');
     assert.doesNotMatch(await comparison.getByTestId('physical-diff').innerText(), /UNSAVED DRAFT/);
@@ -89,8 +90,8 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     assert.equal(await comparison.getByRole('button', { name: 'So sánh A/B', exact: true }).isDisabled(), true);
     await page.getByRole('checkbox', { name: /ci_rules.yaml/ }).check();
     const other = path.join(directory, 'other'); fs.mkdirSync(other);
-    await page.getByLabel('Đường dẫn workspace').fill(other);
-    await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
+    await addFolder(page, other);
+    await comparison.getByText('Đã chọn 0').waitFor(); // Registration is asynchronous.
     assert.equal(await a.inputValue(), ''); assert.equal(await b.inputValue(), '');
     assert.match(await comparison.innerText(), /Đã chọn 0/); assert.equal(await filter.inputValue(), '');
     // Selecting the previous registered workspace also resets comparison state.
