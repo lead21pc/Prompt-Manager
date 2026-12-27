@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
 import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
-import { addFolder, goHistory, goTab } from './ui-helpers';
+import { addFolder, classicCompareNow, goHistory, goTab } from './ui-helpers';
 
 const repo = path.resolve('.');
 const url = 'http://127.0.0.1:43127';
@@ -110,7 +110,7 @@ test('M1.2 desktop: offline filter, candidates, pair comparison, independent pan
   let app: ElectronApplication | undefined;
   try {
     app = await launch(path.join(directory, 'data'));
-    const page = await pageOf(app);
+    const page = await pageOf(app); await classicCompareNow(page);
     await addFolder(page, root);
     await basicComparisonFlow(page);
     await app.close(); app = undefined; await assertClosed();

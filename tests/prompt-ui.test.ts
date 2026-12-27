@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, goTab } from './ui-helpers';
+import { addFolder, classicCompare, goTab } from './ui-helpers';
 import { fakeCli } from './fake-cli';
 
 test('Prompts from outside: pasted into Compare, checked by hand without AI, then by an installed command-line tool', { timeout: 90000 }, async () => {
@@ -17,7 +17,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
   const server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`;
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); context.setDefaultTimeout(8000);
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); context.setDefaultTimeout(8000); await classicCompare(context);
     const page = await context.newPage(), errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     await page.goto(base); await goTab(page, 'diff');
 

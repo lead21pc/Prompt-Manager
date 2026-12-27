@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import AutomaticDiff from './AutomaticDiff';
+import CompareDashboard from './CompareDashboard';
 import { FILE_DRAG } from './FileTree';
 import { PhysicalDiff } from './PhysicalDiff';
 import { api } from '../api';
@@ -39,7 +39,7 @@ export function tick(c: ComparisonSelection, id: string): ComparisonSelection {
 /** Pairs of files compared lately, newest first, so one click brings a pair back. */
 type PairSide = { workspaceId: string; documentId: string; revisionId: string; path: string };
 type RecentPair = { left: PairSide; right: PairSide };
-const PAIRS = 'pm-pairs';
+const PAIRS = 'pm-pairs', PICKER = 'pm-picker';
 const isSide = (v: any) => !!v && ['workspaceId', 'documentId', 'revisionId', 'path'].every(key => typeof v[key] === 'string');
 const recentPairs = () => { const list = stored<any>(PAIRS, []); return (Array.isArray(list) ? list.filter(p => p && isSide(p.left) && isSide(p.right)) : []) as RecentPair[]; };
 const pairKey = (p: RecentPair) => [p.left, p.right].map(s => `${s.documentId}/${s.revisionId}`).join(' ');
@@ -74,7 +74,8 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
   const [error, setError] = useState<Message>('');
   const [stale, setStale] = useState(false);
   const [comparing, setComparing] = useState(false);
-  const [auto, setAuto] = useState(false), [asking, setAsking] = useState(false), [over, setOver] = useState<SideName | ''>(''), [pairs, setPairs] = useState(recentPairs);
+  // picking: the file picker stays open over a result. The choice is kept: who picks often keeps it open.
+  const [picking, setPicking] = useState(() => stored<string>(PICKER, '') === 'open'), [over, setOver] = useState<SideName | ''>(''), [pairs, setPairs] = useState(recentPairs);
   const generation = useRef(0), opening = useRef(0);
   const file = (side: SideName) => documents.find(d => d.id === selection[side].documentId);
   // Only a change to one of the two files matters here; opening another folder must not disturb a comparison.
@@ -154,13 +155,19 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
   </React.Fragment>) as [React.ReactNode, React.ReactNode] | null;
   const diff = result && { left: source(result.left), right: source(result.right), leftHash: result.left.contentHash, rightHash: result.right.contentHash };
   const actions = result && <>
-    <button onClick={() => { setAuto(!auto); setAsking(false); }}>{auto ? L('Xem cả bài', 'Show the whole text') : 'Automatic Diff'}</button>
-    <button className={auto && !asking ? 'go' : ''} aria-expanded={auto && asking} onClick={() => { setAsking(!auto || !asking); setAuto(true); }}>{auto && asking ? L('Ẩn trả lời', 'Hide the answers') : 'Ask Agents'}</button>
     {!pasted && (recorded ? <><span role="status">{L('Đã ghi thay đổi.', 'Change recorded.')}{across && ` ${L('Nằm ở thư mục', 'It is in folder')} ${folder(recorded)}.`}</span><button onClick={() => openLog(recorded)}>{L('Mở Nhật ký', 'Open Changelog')}</button></>
       : <button disabled={comparing || !result.facts.length} onClick={() => record(result)}>{L('Ghi Change', 'Record change')}</button>)}
   </>;
-  // The file list, the two sides, the splitter and the result are cells of one grid (.work.pair).
+  const swap = () => { generation.current++; const again = !!result; setSelection(previous => ({ ...previous, left: previous.right, right: previous.left, run: previous.run + (again ? 1 : 0) })); };
+  const strip = result && <div className="box strip" data-folded={!picking || undefined} aria-label={L('Cặp đang so', 'The pair being compared')} role="group">
+    {[result.left, result.right].map((s, i) => <React.Fragment key={i}>{i === 1 && <button onClick={swap} title={L('Đổi A/B', 'Swap A/B')}>⇄ {L('Đổi', 'Swap')}</button>}
+      <div><b>{i ? 'B' : 'A'}</b><span><strong title={s.relativePath || undefined}>{s.kind === 'text' ? L('Văn bản dán', 'Pasted text') : s.relativePath.split(/[\\/]/).at(-1)}</strong>
+        <small>{s.kind === 'text' ? '' : `${folder(owner(s.documentId))}${s.kind === 'revision' ? ` · ${L('bản lưu', 'revision')} ${s.revisionId!.slice(0, 8)}` : ''}`}</small></span></div></React.Fragment>)}
+    <button aria-expanded={picking} onClick={() => { setPicking(!picking); keep(PICKER, picking ? 'folded' : 'open'); }}>{picking ? L('Thu gọn khung chọn', 'Fold the picker') : L('Chọn file khác', 'Pick other files')}</button>
+  </div>;
+  // The pair strip, the file list, the two sides, the splitter and the result are cells of one grid (.work.pair).
   return <section aria-label={L('So sánh tài liệu', 'Compare documents')}>
+    {strip}
     <div className="sides">
       {SIDES.map(side => {
         const value = selection[side], label = LABEL[side], doc = file(side);
@@ -186,9 +193,7 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
       })}
       <div className="row">
         <button className="go" disabled={comparing || !ready} onClick={() => void compare()}>{comparing ? L('Đang so sánh…', 'Comparing…') : L('So sánh A/B', 'Compare A/B')}</button>
-        <button disabled={!ready} onClick={() => {
-          generation.current++; const again = !!result; setSelection(previous => ({ ...previous, left: previous.right, right: previous.left, run: previous.run + (again ? 1 : 0) }));
-        }}>{L('Đổi A/B', 'Swap A/B')}</button>
+        <button disabled={!ready} onClick={swap}>{L('Đổi A/B', 'Swap A/B')}</button>
         {!!pairs.length && <select aria-label={L('Cặp gần đây', 'Recent pairs')} value="" onChange={e => { const pair = pairs.find(p => pairKey(p) === e.target.value); if (pair) void openPair(pair); }}>
           <option value="">{L('Cặp gần đây', 'Recent pairs')} ({n(pairs.length)})</option>{pairs.map(p => <option key={pairKey(p)} value={pairKey(p)}>{pairName(p)}</option>)}</select>}
       </div>
@@ -200,8 +205,8 @@ export default function ComparisonPanel({ selection, setSelection, documents, fo
       {!result || !diff || !heads ? <div className="pad">
         <p>{ready ? L('Bấm So sánh A/B để xem thay đổi ở đây.', 'Press Compare A/B to see the changes here.') : L('Chọn đủ hai bản để so sánh. Hai file có thể nằm ở hai thư mục khác nhau.', 'Pick two versions to compare. The two files may come from different folders.')} <small>{L('Đã chọn', 'Selected')} {n(selection.candidates.length)} file. {L('File được đọc từ đĩa, không dùng bản nháp chưa lưu.', 'Files are read from disk, not from your unsaved draft.')}</small></p>
         {!!pairs.length && !comparing && <div className="recent"><strong>{L('Cặp gần đây', 'Recent pairs')}</strong>{pairs.slice(0, 5).map(p => <button key={pairKey(p)} onClick={() => void openPair(p)}>{pairName(p)}</button>)}</div>}
-      </div> : auto ? <AutomaticDiff key={`${result.left.contentHash} ${result.right.contentHash}`} result={result} diff={diff} workspaceId={workspaceId} heads={heads} actions={actions} asking={asking} />
-        : <PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined} onFact={id => onFact({ ...diff, factIds: [id] })} heads={heads} actions={actions} />}
+      </div> : <CompareDashboard key={`${result.left.contentHash} ${result.right.contentHash}`} result={result} diff={diff} workspaceId={workspaceId} heads={heads} record={actions}
+        whole={<PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined} onFact={id => onFact({ ...diff, factIds: [id] })} heads={heads} actions={<></>} />} />}
     </div>
   </section>;
 }

@@ -1,0 +1,72 @@
+import { createTwoFilesPatch } from 'diff';
+import { DIFFERENCE_KINDS } from './differences';
+import type { Difference, DifferenceKind, Meaning, MeaningItem } from './differences';
+import type { Pair } from './settings';
+
+export type Counts = Record<DifferenceKind, number>;
+export const count = (list: Difference[]): Counts => Object.fromEntries(DIFFERENCE_KINDS.map(kind => [kind, list.filter(d => d.kind === kind).length])) as Counts;
+/** The heading a difference sits under: in A for a lost sentence, in B for the rest. '' before the first heading. */
+export const sectionOf = (d: Difference) => (d.kind === 'lost' ? d.oldSection : d.newSection ?? d.oldSection) || '';
+
+export type SectionRow = { name: string; counts: Counts; total: number; other?: boolean };
+/** Differences per section, most first. Past the first few, the rest share one row. */
+export function bySection(list: Difference[], keep = 6): SectionRow[] {
+  const groups = new Map<string, Difference[]>();
+  for (const d of list) { const name = sectionOf(d); groups.set(name, [...(groups.get(name) || []), d]); }
+  const rows = [...groups].map(([name, items]) => ({ name, counts: count(items), total: items.length })).sort((x, y) => y.total - x.total);
+  if (rows.length <= keep) return rows;
+  const rest = rows.slice(keep - 1).flatMap(row => list.filter(d => sectionOf(d) === row.name));
+  return [...rows.slice(0, keep - 1), { name: '', counts: count(rest), total: rest.length, other: true }];
+}
+
+/** Words that make a rule absolute or narrow. Losing or changing one often changes what a rule guarantees. */
+const STRONG = /(?<![\p{L}\p{N}])(never|always|must(?: not)?|do not|don't|only|every|any|all|none|required?|forbidden|không bao giờ|luôn(?: luôn)?|phải|không được|chỉ|mọi|tất cả|bắt buộc|cấm)(?![\p{L}\p{N}])/giu;
+const strong = (text = '') => [...text.matchAll(STRONG)].map(m => m[1].toLowerCase());
+const short = (text: string) => { const t = text.trim(); return t.length > 28 ? `${t.slice(0, 27)}…` : t; };
+
+export type Review = { difference: Difference; reason: Pair };
+/** What a person should read first: rules gone or reworded around a word such as "never", "only" or "must", then other lost and reworded rules. */
+export function reviewFirst(list: Difference[], keep = 5): Review[] {
+  const scored = list.flatMap((d, index) => {
+    if (d.kind === 'lost') { const word = strong(d.oldText)[0]; return [{ d, index, score: word ? 3 : 2, reason: (word ? [`Mất · có “${word}”`, `Lost · says “${word}”`] : ['Mất', 'Lost']) as Pair }]; }
+    if (d.kind === 'changed') {
+      // Parts that are not next to each other are joined with an ellipsis.
+      const parts = (pick: (p: { added?: boolean; removed?: boolean }) => boolean) => {
+        const runs: string[] = []; let run = '';
+        for (const p of d.words || []) { if (pick(p)) run += p.value; else if (!(p.added || p.removed) && !/^\s*$/.test(p.value)) { if (run.trim()) runs.push(run.trim().replace(/\s+/g, ' ')); run = ''; } else if (!(p.added || p.removed)) run += p.value; }
+        if (run.trim()) runs.push(run.trim().replace(/\s+/g, ' '));
+        return runs.join(' … ');
+      };
+      const removed = parts(p => !!p.removed), added = parts(p => !!p.added);
+      const touched = strong(removed).length + strong(added).length > 0, from = short(removed), to = short(added);
+      const reason: Pair = from && to ? [`Đổi · “${from}” thành “${to}”`, `Changed · “${from}” to “${to}”`] : from ? [`Đổi · bỏ “${from}”`, `Changed · drops “${from}”`] : [`Đổi · thêm “${to}”`, `Changed · adds “${to}”`];
+      return [{ d, index, score: touched ? 3 : 1, reason }];
+    }
+    if (d.kind === 'added') { const word = strong(d.newText)[0]; return word ? [{ d, index, score: 1, reason: [`Thêm · có “${word}”`, `Added · says “${word}”`] as Pair }] : []; }
+    return [];
+  });
+  return scored.sort((x, y) => y.score - x.score || x.index - y.index).slice(0, keep).map(s => ({ difference: s.d, reason: s.reason }));
+}
+
+/** One sentence that says what matters most, in both languages. n formats a number. */
+export function headline(list: Difference[], n: (value: number) => string): Pair {
+  const c = count(list), top = (kind: DifferenceKind) => { const rows = bySection(list.filter(d => d.kind === kind), 99); return rows.length > 1 && rows[0].name ? rows[0].name : ''; };
+  const where = (kind: DifferenceKind): Pair => { const name = top(kind); return name ? [`, nhiều nhất ở phần ${name}`, `, most of them under ${name}`] : ['', '']; };
+  const join = (a: Pair, b: Pair): Pair => [a[0] + b[0], a[1] + b[1]];
+  if (!list.length) return ['Câu chữ hai bản giống nhau.', 'The wording of the two versions is the same.'];
+  if (c.lost) return join([`${n(c.lost)} câu của A không còn trong B`, `${n(c.lost)} ${c.lost === 1 ? 'sentence' : 'sentences'} of A ${c.lost === 1 ? 'is' : 'are'} not in B`], where('lost'));
+  if (c.changed) return join([`${n(c.changed)} câu được viết lại`, `${n(c.changed)} ${c.changed === 1 ? 'sentence was' : 'sentences were'} reworded`], where('changed'));
+  if (c.added) return join([`B có thêm ${n(c.added)} câu mới`, `B adds ${n(c.added)} new ${c.added === 1 ? 'sentence' : 'sentences'}`], where('added'));
+  return [`Chỉ có ${n(c.moved)} câu đổi chỗ; câu chữ vẫn vậy`, `Only ${n(c.moved)} ${c.moved === 1 ? 'sentence' : 'sentences'} moved; the wording is the same`];
+}
+
+export const MEANING_ORDER: Meaning[] = ['lost', 'weaker', 'different', 'unclear', 'same', 'stronger', 'new'];
+/** How many answers say each meaning, and how many lost sentences the agent found kept elsewhere, with a quote the app checked. */
+export function opinions(list: Difference[], answers: Record<string, MeaningItem>) {
+  const asked = list.filter(d => answers[d.id]), by = Object.fromEntries(MEANING_ORDER.map(m => [m, asked.filter(d => answers[d.id].meaning === m).length])) as Record<Meaning, number>;
+  const kept = asked.filter(d => d.kind === 'lost' && answers[d.id].meaning !== 'lost' && answers[d.id].quote && answers[d.id].quoteVerified).length;
+  return { asked: asked.length, by, kept };
+}
+
+/** A unified diff that git apply and patch read. */
+export const patchText = (a: string, b: string, nameA: string, nameB: string) => createTwoFilesPatch(`a/${nameA}`, `b/${nameB}`, a.endsWith('\n') || !a ? a : `${a}\n`, b.endsWith('\n') || !b ? b : `${b}\n`, '', '', { context: 3 });

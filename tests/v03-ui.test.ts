@@ -32,67 +32,90 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     const chosen = async () => Promise.all([a, b].map(s => s.evaluate((el: HTMLSelectElement) => el.selectedOptions[0].text.split(' · ')[0])));
 
     // A file dragged from each folder: the pair is compared without another click, and the draft in Write is untouched.
+    const dash = page.getByRole('region', { name: 'Kết quả so sánh' }), strip = page.getByRole('group', { name: 'Cặp đang so' }), view = (name: string) => dash.getByRole('button', { name, exact: true }).click();
+    const unfold = async () => { const button = strip.getByRole('button', { name: 'Chọn file khác' }); if (await button.count()) await button.click(); };
     await addFolder(page, project); await row('FTH v3.4').waitFor();
-    await row('Global v8.9').dragTo(side('A')); await row('FTH v3.4').dragTo(side('B')); await page.getByTestId('physical-diff').waitFor();
+    await row('Global v8.9').dragTo(side('A')); await row('FTH v3.4').dragTo(side('B')); await dash.waitFor();
     assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']); assert.equal(await editor.inputValue(), 'bản nháp');
-    assert.deepEqual(await page.locator('.tree label > b').allInnerTexts(), ['A', 'B']); assert.match(await page.getByTestId('diff-old-head').innerText(), /global › Global v8\.9\.md/);
+    // The picker folds into one line with the folder of each side, and the overview comes first.
+    assert.match(await strip.innerText(), /A\s+Global v8\.9\.md\s+global[\s\S]*B\s+FTH v3\.4\.md\s+project/); assert.equal(await row('Global v8.9').isVisible(), false);
+    const overview = dash.getByTestId('overview'); assert.match(await overview.innerText(), /^1 câu của A không còn trong B\n/);
+    assert.match(await overview.innerText(), /Mất · có “every”\s+Mark every claim that was not checked\./); assert.match(await overview.innerText(), /A 184 \/ 5\.000 ký tự/);
+    await unfold(); assert.deepEqual(await page.locator('.tree label > b').allInnerTexts(), ['A', 'B']);
+    await view('Cả bài'); assert.match(await page.getByTestId('diff-old-head').innerText(), /global › Global v8\.9\.md/);
     // Dropping a file on the other side makes the two change places.
-    await row('FTH v3.4').dragTo(side('A')); assert.deepEqual(await chosen(), ['FTH v3.4.md', 'Global v8.9.md']); await row('Global v8.9').dragTo(side('A')); await page.getByTestId('physical-diff').waitFor();
+    await row('FTH v3.4').dragTo(side('A')); assert.deepEqual(await chosen(), ['FTH v3.4.md', 'Global v8.9.md']); await page.getByTestId('physical-diff').waitFor();
+    // An open picker stays open for the next pair, until it is folded again.
+    await row('Global v8.9').dragTo(side('A')); await page.getByTestId('physical-diff').waitFor(); assert.equal(await row('Global v8.9').isVisible(), true);
+    await strip.getByRole('button', { name: 'Thu gọn khung chọn' }).click(); assert.equal(await row('Global v8.9').isVisible(), false);
 
-    // Only the differences, by kind.
-    const auto = page.getByRole('region', { name: 'Automatic Diff' }), rows = auto.locator('article');
-    await page.getByRole('button', { name: 'Automatic Diff', exact: true }).click();
-    assert.deepEqual((await auto.locator('.chips button').allInnerTexts()).map(t => t.trim()), ['Đổi 1', 'Mất 1', 'Thêm 1', 'Dời chỗ 1']); assert.equal(await rows.count(), 4);
-    await auto.getByRole('button', { name: 'Mất 1' }).click(); assert.equal(await rows.count(), 1); assert.match(await rows.innerText(), /dòng 3 · Scope\s+Mark every claim/);
+    // Only the differences, by kind, filtered from the ring.
+    const rows = dash.locator('article'), legend = dash.getByRole('group', { name: 'Lọc theo loại khác biệt' });
+    await view('Khác biệt'); assert.deepEqual((await legend.locator('button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')), ['Đổi 1', 'Mất 1', 'Thêm 1', 'Dời chỗ 1']); assert.equal(await rows.count(), 4);
+    await legend.getByRole('button', { name: 'Mất 1' }).click(); assert.equal(await rows.count(), 1); assert.match(await rows.innerText(), /dòng 3 · Scope\s+Mark every claim/);
     // Without an AI the question can still be taken elsewhere, with only what is listed.
-    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); await auto.getByText('Chưa kết nối agent nào').waitFor(); await auto.getByRole('button', { name: 'Sao chép câu hỏi' }).click(); await auto.getByRole('status').waitFor();
+    await dash.getByText('Chưa kết nối agent nào').waitFor(); await dash.getByRole('button', { name: 'Sao chép câu hỏi' }).click(); await dash.getByRole('status').filter({ hasText: 'Đã sao chép câu hỏi' }).waitFor();
     const question = await page.evaluate(() => navigator.clipboard.readText()); assert.match(question, /\[d\d\] Chỉ có ở A/); assert.doesNotMatch(question, /\] Đổi/); assert.match(question, /List the files touched/);
 
     assert.ok((await page.request.post(base + '/api/ai/state', { data: { providers: { openai: { enabled: true, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}/v1`, defaultModel: 'fixture' } } } })).ok());
-    await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click();
+    await goTab(page, 'set'); await goTab(page, 'diff');
     // ChatGPT through its key, at the quickest level, with an estimate before anything is sent.
-    const agent = auto.getByRole('complementary', { name: 'Agent' });
+    const agent = dash.getByRole('complementary', { name: 'Agent' });
     await agent.getByRole('radio', { name: /ChatGPT/, checked: true }).waitFor(); assert.equal(await agent.getByRole('radio', { name: /Claude/ }).isDisabled(), true);
     await agent.getByText(/Instant/).waitFor(); await agent.getByText(/≈ \d+/).waitFor(); assert.equal(asked.length, 0);
-    await auto.getByRole('button', { name: 'Hỏi về 1 chỗ' }).click(); await auto.locator('[data-meaning]').waitFor();
+    await dash.getByRole('button', { name: 'Hỏi về 1 chỗ' }).click(); await dash.locator('[data-meaning]').waitFor();
     assert.equal(askedBodies[0].reasoning_effort, 'low'); await agent.getByText('Đã dùng').waitFor();
     assert.deepEqual(asked[0].source.differences.map((d: any) => d.kind), ['lost']); assert.match(asked[0].source.texts.b, /risky/);
     assert.match(await rows.innerText(), /Giữ nguyên\. Vẫn còn\.\s*AI chưa dẫn được nguyên văn/); assert.doesNotMatch(await rows.innerText(), /tự nghĩ ra/);
-    await auto.getByRole('button', { name: 'Mất 1' }).click(); await auto.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
-    assert.deepEqual(asked[1].source.differences.map((d: any) => d.kind).sort(), ['added', 'changed', 'moved']); assert.match(await auto.locator('article[data-kind=changed]').innerText(), /Yếu đi\. Chỉ còn hỏi khi rủi ro/);
+    await legend.getByRole('button', { name: 'Mất 1' }).click(); await dash.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
+    assert.deepEqual(asked[1].source.differences.map((d: any) => d.kind).sort(), ['added', 'changed', 'moved']); assert.match(await dash.locator('article[data-kind=changed]').innerText(), /Yếu đi\. Chỉ còn hỏi khi rủi ro/);
+    // The overview counts what the agent said.
+    await view('Tổng quan'); assert.match(await overview.innerText(), /Ý kiến của agent\s+Yếu đi\s+1\s+Giữ nguyên\s+2\s+Mới\s+1\s+Đã hỏi 4 \/ 4 chỗ\./);
     // Advanced: the route, the reasoning level and the size of each call are the person's to set, and the choice sends nothing by itself.
     await advanced(page); await agent.getByRole('radio', { name: 'API', exact: true, checked: true }).waitFor(); assert.equal(await agent.getByRole('radio', { name: 'CLI', exact: true }).isDisabled(), true);
     await agent.getByRole('radio', { name: 'Cao', exact: true }).click(); await agent.getByRole('radio', { name: 'Cao', exact: true, checked: true }).waitFor(); await agent.getByLabel(/Mỗi lần gọi/).fill('5'); await agent.getByText('tối đa 5 chỗ').waitFor(); assert.equal(askedBodies.length, 2);
-    await auto.getByRole('button', { name: 'Hỏi về 4 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
-    assert.deepEqual([askedBodies.length, askedBodies[2].reasoning_effort, askedBodies[2].temperature], [3, 'high', undefined]); await advanced(page);
+    // The Technical view shows the exact request, pairs sentences at the chosen threshold and filters with a regex; all of it reaches the agent.
+    await view('Kỹ thuật'); const tech = dash.getByTestId('technical');
+    await tech.getByLabel('Chỉ dẫn hệ thống').waitFor(); assert.match(await tech.getByLabel('Nội dung request').innerText(), /Mark every claim that was not checked/);
+    await tech.getByLabel('Lời dặn thêm cho agent').fill('Trả lời ngắn.'); await page.waitForFunction(() => /Trả lời ngắn\./.test(document.querySelector('[aria-label="Nội dung request"]')?.textContent || ''));
+    await tech.getByLabel('Lọc bằng regex').fill('(never'); await tech.getByRole('alert').waitFor(); await tech.getByLabel('Lọc bằng regex').fill('claim|tested|touched'); await tech.getByText('Khớp 3 / 4 chỗ').waitFor();
+    await dash.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 3); assert.deepEqual([askedBodies.length, askedBodies[2].reasoning_effort, askedBodies[2].temperature], [3, 'high', undefined]);
+    assert.match(JSON.parse(askedBodies[2].messages.at(-1).content).userRequest, /Trả lời ngắn\./); assert.match(await tech.locator('table tbody tr').first().innerText(), /openai\/fixture\s+high\s+3/);
+    await tech.getByLabel('Lọc bằng regex').fill('');
+    // A threshold of 90% no longer pairs the reworded rule, and the agent is asked about the same list.
+    await tech.getByLabel(/Ngưỡng giống nhau/).fill('90'); await legend.getByRole('button', { name: 'Mất 2' }).waitFor(); await legend.getByRole('button', { name: 'Thêm 2' }).waitFor();
+    await dash.getByRole('button', { name: 'Hỏi về 5 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 4);
+    assert.equal(asked.at(-1).source.differences.filter((d: any) => d.kind === 'lost').length, 2);
+    const [download] = await Promise.all([page.waitForEvent('download'), tech.getByRole('button', { name: 'Xuất .patch' }).click()]); assert.equal(download.suggestedFilename(), 'Global v8.9-vs-FTH v3.4.patch');
+    assert.match(fs.readFileSync((await download.path())!, 'utf8'), /^=+\n--- a\/Global v8\.9\.md\n\+\+\+ b\/FTH v3\.4\.md\n@@[\s\S]*\n-- Ask before any change to a file\./m);
+    await tech.getByLabel(/Ngưỡng giống nhau/).fill('50'); await advanced(page);
 
     // The change belongs to the folder of B, and its changelog opens from here.
-    await auto.getByRole('button', { name: 'Ghi Change', exact: true }).click(); await auto.getByRole('status').filter({ hasText: 'Nằm ở thư mục project' }).waitFor(); await auto.getByRole('button', { name: 'Mở Nhật ký' }).click();
+    await dash.getByRole('button', { name: 'Ghi Change', exact: true }).click(); await dash.getByRole('status').filter({ hasText: 'Nằm ở thư mục project' }).waitFor(); await dash.getByRole('button', { name: 'Mở Nhật ký' }).click();
     await page.getByRole('region', { name: 'Changelog', exact: true }).getByText('Change đã ghi (1)').waitFor();
 
     // Drag the splitter; the height, the open folders and the pair come back after a restart.
-    await goTab(page, 'diff'); const height = () => side('A').evaluate(el => el.closest('.sides')!.clientHeight), before = await height(), bar = (await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).boundingBox())!;
+    await goTab(page, 'diff'); await unfold(); const height = () => side('A').evaluate(el => el.closest('.sides')!.clientHeight), before = await height(), bar = (await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).boundingBox())!;
     await page.mouse.move(bar.x + 300, bar.y + 8); await page.mouse.down(); await page.mouse.move(bar.x + 300, bar.y - 72, { steps: 4 }); await page.mouse.up(); assert.ok(Math.abs(before - await height() - 80) <= 2, `${before} ${await height()}`);
     const small = await height(); await page.reload(); await row('FTH v3.4').waitFor(); await row('Global v8.9').waitFor(); assert.ok(Math.abs(await height() - small) <= 1);
-    await page.locator('.recent button').first().click(); await page.getByTestId('physical-diff').waitFor(); assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']);
+    await page.locator('.recent button').first().click(); await dash.waitFor(); await unfold(); assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']);
     await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).focus(); await page.keyboard.press('ArrowDown'); assert.ok(Math.abs(await height() - small - 24) <= 1);
     // The pair can be reopened even when its folder is not on the list.
     await page.getByRole('button', { name: 'Đóng thư mục project' }).click(); await page.reload(); await row('Global v8.9').waitFor(); assert.equal(await row('FTH v3.4').count(), 0);
-    await page.locator('.recent button').first().click(); await page.getByTestId('physical-diff').waitFor(); await row('FTH v3.4').waitFor();
+    await page.locator('.recent button').first().click(); await dash.waitFor(); await unfold(); await row('FTH v3.4').waitFor();
 
     // Leaving the tab from inside a lifted panel closes it, so the next page takes clicks.
-    await page.getByRole('button', { name: 'Automatic Diff', exact: true }).click(); await page.getByRole('button', { name: 'Phóng to khung khác biệt' }).click(); await page.getByRole('button', { name: 'Ghi Change' }).click(); await page.getByRole('button', { name: 'Mở Nhật ký' }).click();
+    await page.getByRole('button', { name: 'Phóng to kết quả so sánh' }).click(); await page.getByRole('button', { name: 'Ghi Change' }).click(); await page.getByRole('button', { name: 'Mở Nhật ký' }).click();
     assert.equal(await page.locator(':popover-open').count(), 0); await goTab(page, 'diff'); assert.equal(await page.locator(':popover-open').count(), 0);
 
     // An agent without a saved model cannot be asked, and no other agent's model is taken over.
     const anthropic = (enabled: boolean) => page.request.post(base + '/api/ai/state', { data: { providers: { anthropic: { enabled, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}`, defaultModel: '' } } } }); await anthropic(true);
-    await auto.getByRole('button', { name: 'Ask Agents', exact: true }).click(); const box = auto.getByRole('complementary', { name: 'Agent' }); await box.getByRole('radio', { name: /Claude/ }).click();
-    await box.getByRole('radio', { name: /Claude/, checked: true }).waitFor(); await auto.getByRole('button', { name: /^Hỏi về/, disabled: true }).waitFor();
-    await box.getByRole('radio', { name: /ChatGPT/ }).click(); await auto.getByRole('button', { name: /^Hỏi về/, disabled: false }).waitFor();
-    await auto.getByRole('button', { name: 'Ẩn trả lời' }).click(); await anthropic(false);
+    await goTab(page, 'set'); await goTab(page, 'diff'); await agent.getByRole('radio', { name: /Claude/ }).click();
+    await agent.getByRole('radio', { name: /Claude/, checked: true }).waitFor(); await dash.getByRole('button', { name: /^Hỏi về/, disabled: true }).waitFor();
+    await agent.getByRole('radio', { name: /ChatGPT/ }).click(); await dash.getByRole('button', { name: /^Hỏi về/, disabled: false }).waitFor(); await anthropic(false);
 
     // A slow folder does not replace what was picked meanwhile.
-    await row('Global v8.9').dragTo(side('B')); await page.getByTestId('differences').waitFor(); assert.equal(await page.getByLabel('Cặp gần đây').locator('option').count(), 3);
+    await unfold(); await row('Global v8.9').dragTo(side('B')); await dash.waitFor(); await unfold(); assert.equal(await page.getByLabel('Cặp gần đây').locator('option').count(), 3);
     await page.getByRole('button', { name: 'Đóng thư mục global' }).click(); await page.reload(); await page.locator('.files fieldset:enabled').waitFor(); await row('FTH v3.4').waitFor(); assert.equal(await row('Global v8.9').count(), 0);
     await page.route('**/scan', async route => { await new Promise(r => setTimeout(r, 700)); await route.continue(); });
     const forward = page.getByLabel('Cặp gần đây').locator('option', { hasText: /Global.*→.*FTH/ }); await page.getByLabel('Cặp gần đây').selectOption((await forward.getAttribute('value'))!);

@@ -1,6 +1,16 @@
-import type { Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 
 export type Tab = 'home' | 'edit' | 'diff' | 'audit' | 'log' | 'ver' | 'lib' | 'set';
+/** Tests written before 0.4 see Compare as it was: the picker open over the result and the whole text first. Set before the page loads; a choice made in the page stays. */
+export const classicCompare = (context: BrowserContext) => context.addInitScript(() => {
+  if (!localStorage.getItem('pm-picker')) localStorage.setItem('pm-picker', '"open"');
+  if (!localStorage.getItem('pm-compare-view')) localStorage.setItem('pm-compare-view', '"full"');
+});
+/** The same for a window that is already open, such as Electron's first window: set, then reload. */
+export async function classicCompareNow(page: Page) {
+  await page.evaluate(() => { localStorage.setItem('pm-picker', '"open"'); localStorage.setItem('pm-compare-view', '"full"'); });
+  await page.reload(); await page.locator('#rail').waitFor();
+}
 export const goTab = (page: Page, tab: Tab) => page.locator(`#rail [data-tab=${tab}]`).click();
 /** The save history of one file sits behind the second half of the Versions tab. */
 export async function goHistory(page: Page) { await goTab(page, 'ver'); await page.getByRole('button', { name: 'Lịch sử lưu của file', exact: true }).click(); }

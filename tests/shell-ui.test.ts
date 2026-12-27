@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
-import { addFolder, advanced, goTab } from './ui-helpers';
+import { addFolder, advanced, classicCompare, goTab } from './ui-helpers';
 import type { Tab } from './ui-helpers';
 
 test('Shell browser: instant VI/EN with an open draft and a visible error, remembered settings, hidden tabs, AI settings, every desktop size', { timeout: 90000 }, async () => {
@@ -18,7 +18,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
   const server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`;
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); await classicCompare(context);
     context.setDefaultTimeout(8000);
     const page = await context.newPage(), errors: string[] = [], outside: string[] = [];
     page.on('pageerror', e => errors.push(e.message)); context.on('request', r => { if (!r.url().startsWith(base)) outside.push(r.url()); });

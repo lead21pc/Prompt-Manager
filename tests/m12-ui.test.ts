@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
-import { addFolder, goTab } from './ui-helpers';
+import { addFolder, classicCompare, goTab } from './ui-helpers';
 
 test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigation, async races, stale and draft isolation', { timeout: 120000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-m12-ui-'));
@@ -14,7 +14,7 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
   process.env.PROMPT_MANAGER_NO_LISTEN = '1'; process.env.NODE_ENV = 'production'; delete process.env.GEMINI_API_KEY;
   const { startServer } = await import('../server'); const server = await startServer({ port: 0 });
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); await classicCompare(page.context());
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   try {
     const base = `http://127.0.0.1:${(server.address() as any).port}`;

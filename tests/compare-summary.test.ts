@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { differences } from '../src/differences';
+import { bySection, count, headline, opinions, patchText, reviewFirst, sectionOf } from '../src/compare-summary';
+import type { MeaningItem } from '../src/differences';
+
+const a = `# Scope
+- Never delete a file without asking.
+- Ask before any change to a file.
+- Keep the scope of the request.
+
+# Report
+- Say plainly what failed.
+- Report what was not tested.
+`;
+const b = `# Scope
+- Ask only before a risky change to a file.
+- Keep the scope of the request.
+- Report what was not tested.
+
+# Report
+- Say plainly what failed.
+- Always name the files you touched.
+`;
+const n = (v: number) => v.toLocaleString('vi-VN');
+
+test('the overview: differences per section, a headline and what to read first', () => {
+  const list = differences(a, b);
+  assert.deepEqual(count(list), { changed: 1, lost: 1, added: 1, moved: 1 });
+  // A lost sentence sits under its heading in A; a moved one under its heading in B.
+  assert.deepEqual(list.map(d => [d.kind, sectionOf(d)]), [['lost', 'Scope'], ['changed', 'Scope'], ['moved', 'Scope'], ['added', 'Report']]);
+  assert.deepEqual(bySection(list).map(r => [r.name, r.total]), [['Scope', 3], ['Report', 1]]);
+  assert.deepEqual(headline(list, n), ['1 câu của A không còn trong B', '1 sentence of A is not in B']);
+  assert.deepEqual(headline([], n)[1], 'The wording of the two versions is the same.');
+  assert.deepEqual(headline(list.filter(d => d.kind !== 'lost'), n), ['1 câu được viết lại', '1 sentence was reworded']);
+  // A rule that loses "never" or changes around "only" comes before a new rule that says "always".
+  assert.deepEqual(reviewFirst(list).map(r => r.reason[1]), ['Lost · says “never”', 'Changed · “any” to “only … a risky”', 'Added · says “always”']);
+});
+
+test('the overview: past five sections the rest share one row, and the headline names the busiest section', () => {
+  const many = Array.from({ length: 8 }, (_, i) => `# Part ${i}\n- Rule ${i} one.\n${i < 2 ? `- Rule ${i} two.\n- Rule ${i} three.\n` : ''}`).join('\n');
+  const list = differences(many, '# Part 0\n- Something else entirely.\n');
+  const rows = bySection(list);
+  // Each heading of A that is gone counts as a lost sentence too.
+  assert.equal(rows.length, 6); assert.deepEqual(rows.slice(0, 2).map(r => [r.name, r.total]), [['Part 0', 4], ['Part 1', 4]]);
+  assert.deepEqual([rows[5].other, rows[5].total], [true, 6]); assert.equal(rows.reduce((sum, r) => sum + r.total, 0), list.length);
+  assert.match(headline(list, n)[1], /^19 sentences of A are not in B, most of them under Part 1$/);
+});
+
+test('what the agent said, counted, and lost rules it found kept elsewhere with a checked quote', () => {
+  const list = differences(a, b), [lost, changed] = list;
+  const answers: Record<string, MeaningItem> = { [lost.id]: { id: lost.id, meaning: 'same', explanation: '', quote: 'Ask only before a risky change to a file.', quoteVerified: true }, [changed.id]: { id: changed.id, meaning: 'weaker', explanation: '', quote: '', quoteVerified: true } };
+  const told = opinions(list, answers);
+  assert.deepEqual([told.asked, told.by.same, told.by.weaker, told.by.lost, told.kept], [2, 1, 1, 0, 1]);
+  assert.equal(opinions(list, { ...answers, [lost.id]: { ...answers[lost.id], quoteVerified: false } }).kept, 0);
+});
+
+test('a .patch that git reads, with a final newline on both sides', () => {
+  const patch = patchText('one\ntwo', 'one\nthree', 'x/A.md', 'B.md');
+  assert.match(patch, /^=+\n--- a\/x\/A\.md\n\+\+\+ b\/B\.md\n@@ -1,2 \+1,2 @@\n one\n-two\n\+three\n$/);
+});

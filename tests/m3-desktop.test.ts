@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
-import { goTab } from './ui-helpers';
+import { goTab, classicCompareNow } from './ui-helpers';
 import { m3Flow, m3Provider } from './m3-workflow';
 
 test('M3 Electron production: full manual/LLM flow and accepted evidence after actual app restart', { timeout: 120000 }, async () => {
@@ -13,7 +13,7 @@ test('M3 Electron production: full manual/LLM flow and accepted evidence after a
   const provider = await m3Provider(); let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
   try {
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
-    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor();
+    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor(); await classicCompareNow(page);
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await m3Flow(page, 'http://127.0.0.1:43127', root, provider.baseUrl); assert.deepEqual(errors, []);
     await app.close(); app = undefined;
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
