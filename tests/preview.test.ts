@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLATFORMS, countLines, detectPlatform, inspectInstruction, splitFrontmatter } from '../src/instruction-platforms';
+import { PLATFORMS, countLines, detectPlatform, inspectInstruction, splitFrontmatter, targetLimit, withLimits } from '../src/instruction-platforms';
 import { parseSource } from '../backend/document-parser';
 
 const platform = (id: string) => PLATFORMS.find(p => p.id === id)!;
@@ -15,7 +15,15 @@ test('Preview limits: exact boundary, each plan separately, advice is a warning 
   assert.match(problems('gemini-gem', 'a'.repeat(4001)), /khuyến nghị.*chưa có nguồn chính thức/);
   assert.deepEqual(levels('claude-code', 'x\n'.repeat(200)), ['ok']);
   assert.deepEqual(levels('claude-code', 'x\n'.repeat(201)), ['warn']);
-  assert.deepEqual(levels('claude-project', 'a'.repeat(9000)), ['info']);
+  for (const [id, max] of [['chatgpt-project', 8000], ['claude-project', 32768]] as const) {
+    assert.deepEqual(levels(id, 'a'.repeat(max)), ['ok']); assert.deepEqual(levels(id, 'a'.repeat(max + 1)), ['error']);
+    assert.match(problems(id, 'a'.repeat(max + 1)), /vượt giới hạn 1 \(thấy trong app, hãng không công bố\)/);
+  }
+  const mine = withLimits(platform('claude-project'), { 'claude-project': 100, 'chatgpt:free': 5 });
+  assert.match(inspectInstruction(mine, 'a'.repeat(101))[0].text, /101\/100 ký tự, vượt giới hạn 1 \(số của bạn\)/);
+  assert.equal(targetLimit('chatgpt:free', { 'chatgpt:free': 5 })?.max, 5); assert.equal(targetLimit('chatgpt:paid', { 'chatgpt:free': 5 })?.max, 5000);
+  assert.equal(platform('claude-project').limits[0].max, 32768);
+  assert.deepEqual(levels('agents-md', 'a'.repeat(9000), 'AGENTS.md'), ['info']);
   assert.match(problems('chatgpt', 'Tiếng Việt'.normalize('NFD')), /NFD/);
   assert.equal(countLines(''), 0); assert.equal(countLines('a'), 1); assert.equal(countLines('a\r\nb\r\n'), 2); assert.equal(countLines('a\n\n'), 2);
   for (const p of PLATFORMS) for (const l of p.limits) if (l.official) assert.match(p.source!, /^https:/);

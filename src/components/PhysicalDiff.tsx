@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { copyText } from './clipboard';
+import { ExpandButton, usePopout } from './popout';
 import { toMessage, useUi } from '../settings';
 import type { Message } from '../settings';
 import type { DiffRow, DocumentDiff } from '../workspace-types';
@@ -11,15 +12,15 @@ export function PhysicalDiff({ diff, onFact, onUse, sample, heads, actions }: { 
   const [change, setChange] = useState(0);
   const leftPane = useRef<HTMLDivElement>(null), rightPane = useRef<HTMLDivElement>(null), inlinePane = useRef<HTMLDivElement>(null);
   useEffect(() => { setChange(0); }, [diff]);
-  /** Which part fills the tab. The first row in view stays in view, because a wider pane wraps differently. */
-  const [zoom, setZoom] = useState<'' | 'both' | 'old' | 'new'>(''), top = useRef<number[]>([]);
+  /** Which part is lifted out over the page. The first row in view stays in view, because a wider pane wraps differently. */
+  const [zoom, setZoom] = useState<'' | 'both' | 'old' | 'new'>(''), top = useRef<number[]>([]), shell = usePopout<HTMLElement>(!!zoom, () => expand(''));
   const [note, setNote] = useState<Message>('');
   useEffect(() => { setNote(''); }, [diff]);
   function expand(next: typeof zoom) {
     const panes = [leftPane.current, rightPane.current].map(pane => !pane?.clientHeight ? -1 : [...pane.children].findIndex(row => (row as HTMLElement).offsetTop + (row as HTMLElement).offsetHeight > pane.scrollTop + 2));
     top.current = panes.map((row, i) => row < 0 ? panes[1 - i] : row);
     if (next === 'old' || next === 'new') setLayout('split');
-    setZoom(next === zoom ? '' : next);
+    setZoom(next);
   }
   useLayoutEffect(() => {
     [leftPane.current, rightPane.current].forEach((pane, i) => { const row = pane?.children[top.current[i]] as HTMLElement | undefined; if (pane && row) pane.scrollTop = row.offsetTop; });
@@ -28,11 +29,7 @@ export function PhysicalDiff({ diff, onFact, onUse, sample, heads, actions }: { 
     const name = side === 'old' ? 'A' : 'B', text = diff.rows.map(row => side === 'old' ? row.oldText : row.newText).filter(line => line !== undefined).join('\n');
     void copyText(text).then(() => setNote([`Đã sao chép ${name}.`, `${name} copied.`]), e => setNote(toMessage(e)));
   }
-  const toggle = (part: 'both' | 'old' | 'new', name: string) => {
-    const label = zoom === part ? L('Thu nhỏ lại', 'Restore the layout') : `${L('Phóng to', 'Expand')} ${name}`;
-    return <button className="icon" aria-pressed={zoom === part} aria-label={label} title={label} onClick={() => expand(part)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={zoom === part ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg></button>;
-  };
+  const toggle = (part: 'both' | 'old' | 'new', name: string) => <ExpandButton open={zoom === part} name={name} toggle={() => expand(zoom === part ? '' : part)} />;
   function jump(index: number) {
     if (!diff.facts.length) return;
     const next = (index + diff.facts.length) % diff.facts.length, id = diff.facts[next].id;
@@ -52,7 +49,7 @@ export function PhysicalDiff({ diff, onFact, onUse, sample, heads, actions }: { 
       <span>{row.words && text !== undefined ? row.words.filter(p => side === 'old' ? !p.added : !p.removed).map((p, i) => p.added || p.removed ? <mark key={i}>{p.value}</mark> : p.value) : text}</span>
     </div>;
   }
-  return <section className={zoom ? `wide only-${zoom}` : undefined} aria-label={sample ? L('Xem thử màu so sánh', 'Diff colour sample') : L('Các dòng thay đổi', 'Changed lines')}>
+  return <section ref={shell} className={zoom ? `only-${zoom}` : undefined} aria-label={sample ? L('Xem thử màu so sánh', 'Diff colour sample') : L('Các dòng thay đổi', 'Changed lines')}>
     {!sample && <div className="bar">
       <div className="seg"><button aria-pressed={layout === 'split'} onClick={() => setLayout('split')}>{L('Hai cột', 'Side by side')}</button>
         <button aria-pressed={layout === 'inline'} onClick={() => { setLayout('inline'); if (zoom === 'old' || zoom === 'new') setZoom('both'); }}>{L('Liền dòng', 'Inline')}</button></div>

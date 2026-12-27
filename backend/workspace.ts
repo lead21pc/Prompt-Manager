@@ -91,7 +91,8 @@ export class WorkspaceStore {
     if (!value) throw new WorkspaceError('Workspace không tồn tại.', 404);
     return value;
   }
-  register(rootPath: string) {
+  /** Several folders can be on screen at once; only the one being worked in is active. */
+  register(rootPath: string, activate = true) {
     if (typeof rootPath !== 'string' || !path.isAbsolute(rootPath)) throw new WorkspaceError('Cần đường dẫn thư mục tuyệt đối.');
     const root = fs.realpathSync(rootPath);
     if (!fs.statSync(root).isDirectory()) throw new WorkspaceError('Workspace phải là thư mục.');
@@ -99,7 +100,7 @@ export class WorkspaceStore {
     const now = new Date().toISOString();
     this.db.prepare('INSERT INTO workspaces VALUES (?, ?, ?, ?) ON CONFLICT(rootPath) DO UPDATE SET lastOpenedAt=excluded.lastOpenedAt').run(randomUUID(), root, now, now);
     const workspace = this.list().find(w => w.rootPath === root)!;
-    this.activate(workspace.id);
+    if (activate) this.activate(workspace.id);
     return workspace;
   }
   activate(id: string) {
@@ -178,8 +179,8 @@ export class WorkspaceStore {
       return { ...doc, currentHash: digest, missing: 0, kind };
     });
   }
-  scan(id: string) {
-    const workspace = this.activate(id), seen = new Set<string>(), errors: string[] = [];
+  scan(id: string, activate = true) {
+    const workspace = activate ? this.activate(id) : this.workspace(id), seen = new Set<string>(), errors: string[] = [];
     const structures = new Map<string, WorkspaceDocument['structure']>();
     const metadata = path.resolve(this.directory);
     const walk = (directory: string) => {

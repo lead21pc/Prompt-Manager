@@ -41,7 +41,8 @@ export class ChangelogStore {
     required(request.leftHash, 'Hash A', 64); required(request.rightHash, 'Hash B', 64);
     if ([request.left, request.right].some(s => s?.kind === 'text')) throw new WorkspaceError('Chỉ ghi được thay đổi giữa hai file hoặc bản đã lưu, không ghi được văn bản dán.');
     const comparison = this.store.compare(request.left, request.right);
-    if ([comparison.left, comparison.right].some(s => this.store.document(s.documentId).workspaceId !== request.workspaceId)) throw new WorkspaceError('Nguồn không thuộc workspace.');
+    // The older side may come from another folder, such as a global rule set next to a project. The change belongs to the folder of the newer one.
+    if (this.store.document(comparison.right.documentId).workspaceId !== request.workspaceId) throw new WorkspaceError('Nguồn không thuộc workspace.');
     if (comparison.left.contentHash !== request.leftHash || comparison.right.contentHash !== request.rightHash) throw new WorkspaceError('So sánh đã cũ; hãy so sánh lại trước khi ghi.', 409);
     if (!comparison.facts.length) throw new WorkspaceError('Không có thay đổi để ghi.');
     const value: RecordedChange = { id: randomUUID(), workspaceId: request.workspaceId, observedAt: new Date().toISOString(), left: this.frozen(comparison.left), right: this.frozen(comparison.right) };
@@ -60,9 +61,9 @@ export class ChangelogStore {
   }
   resolve(change: RecordedChange): ChangeEvidence {
     try {
-      const content = [change.left, change.right].map(source => {
+      const content = [change.left, change.right].map((source, side) => {
         const snapshot = this.store.revision(source.snapshotRevisionId);
-        if (snapshot.revision.documentId !== source.documentId || snapshot.revision.contentHash !== source.contentHash || this.store.document(source.documentId).workspaceId !== change.workspaceId || (source.kind === 'revision' && source.revisionId !== snapshot.revision.id)) throw new Error('Snapshot không khớp nguồn đã ghi.');
+        if (snapshot.revision.documentId !== source.documentId || snapshot.revision.contentHash !== source.contentHash || (side === 1 && this.store.document(source.documentId).workspaceId !== change.workspaceId) || (source.kind === 'revision' && source.revisionId !== snapshot.revision.id)) throw new Error('Snapshot không khớp nguồn đã ghi.');
         return snapshot;
       });
       return { change, available: true, stats: { left: content[0].stats, right: content[1].stats },

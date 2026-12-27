@@ -1,4 +1,5 @@
 import type { ComparisonSource, ComparisonProvenance, DiffFact } from './workspace-types';
+import type { Difference, MeaningItem } from './differences';
 
 // Offsets are UTF-16 code units in LF-normalized decoded text; hashes identify original bytes.
 export interface TextRange { start: number; end: number }
@@ -7,7 +8,8 @@ export interface TextSelection {
   range: TextRange; selectedText: string;
 }
 export interface ContextSlice extends TextSelection { reason: string; truncated?: boolean }
-export type LlmOperation = 'explain' | 'audit' | 'improve' | 'predict' | 'parity';
+/** meaning: diff names the two texts and factIds the differences (see differences.ts) to ask about. */
+export type LlmOperation = 'explain' | 'audit' | 'improve' | 'predict' | 'parity' | 'meaning';
 export type ParityStatus = 'kept' | 'weakened' | 'missing' | 'unclear';
 /** One guarantee of selection A looked up in selection B. Wording parity only; behavior needs the same tests on both. */
 export interface ParityItem {
@@ -31,10 +33,13 @@ export type OperationResult =
   | { operation: 'explain'; summary: string; details: string[]; uncertainties: string[] }
   | { operation: 'audit'; findings: AuditFinding[] }
   | { operation: 'parity'; guarantees: ParityItem[]; additions: string[] }
+  | { operation: 'meaning'; items: MeaningItem[] }
   | { operation: 'improve'; replacement: string; rationale: string; preservedConstraints: string[] }
   | { operation: 'predict'; observedChanges: string[]; semanticEffects: string[]; predictedEffects: string[]; uncertainties: string[] };
 export interface ResolvedOperation {
   selections: TextSelection[]; context: ContextSlice[];
+  /** Only for meaning. texts is absent when both whole texts are too long to send. */
+  differences?: Difference[]; texts?: { a: string; b: string };
   diff?: { left: ComparisonProvenance; right: ComparisonProvenance;
     facts: (DiffFact & { oldText: string; newText: string })[] };
 }

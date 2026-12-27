@@ -127,6 +127,7 @@ const TABLE: [vi: string, en: string][] = [
   ['Không đọc được dữ liệu của app; chưa có gì bị reset.', 'Database unreadable; no data was reset.'],
   ['Dữ liệu của app bị hỏng hoặc sai định dạng; chưa có gì bị reset.', 'Database corrupt or invalid; no data was reset.'],
   ['Từ chối ghi vì dữ liệu sai định dạng.', 'Refusing invalid database write.'],
+  ['Yêu cầu quá lớn (48000 ký tự); hãy hỏi ít chỗ khác biệt hơn mỗi lần.', 'The request is too large (48,000 characters); ask about fewer differences at a time.'],
   // Labels in the platform data
   ['Phần thân', 'Body'],
   ['<tên-skill>/SKILL.md', '<skill-name>/SKILL.md'],

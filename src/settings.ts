@@ -3,6 +3,8 @@ import { translate } from './messages';
 import type { Lang } from './messages';
 import { KINDS } from './document-kind';
 import type { DocumentKind } from './document-kind';
+import { PLATFORMS, limitKey } from './instruction-platforms';
+import type { OwnLimits } from './instruction-platforms';
 
 export type { Lang };
 export const TABS = ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as const;
@@ -27,23 +29,28 @@ export interface Settings {
   lang: Lang; tab: Tab; area: DocumentKind; adv: boolean; files: boolean;
   theme: 'auto' | 'light' | 'dark'; brand: string; del: string; add: string; strength: number;
   fontSize: number; scale: number; dense: boolean; hide: Tab[];
+  /** Height of the picker above the comparison (0: follow the window), and platform limits the person corrected. */
+  split: number; limits: OwnLimits;
 }
 export const DEFAULTS: Settings = {
   lang: 'vi', tab: 'home', area: 'ci', adv: false, files: true,
   theme: 'auto', brand: 'ink', del: '#e0322b', add: '#0f9d58', strength: 26,
-  fontSize: 16, scale: 0, dense: false, hide: [],
+  fontSize: 16, scale: 0, dense: false, hide: [], split: 0, limits: {},
 };
 /** Where you are and how you read stay put when the look is reset. */
-const LOOK = ['theme', 'brand', 'del', 'add', 'strength', 'fontSize', 'scale', 'dense', 'hide'] as const;
+const LOOK = ['theme', 'brand', 'del', 'add', 'strength', 'fontSize', 'scale', 'dense', 'hide', 'split'] as const;
 const KEY = 'pm-settings';
 
 const between = (min: number, max: number) => (v: unknown) => typeof v === 'number' && v >= min && v <= max;
 const oneOf = (values: readonly unknown[]) => (v: unknown) => values.includes(v);
 const flag = oneOf([true, false]), color = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const LIMIT_KEYS = PLATFORMS.flatMap(p => p.limits.map(l => limitKey(p, l)));
+export const isLimit = (v: unknown): v is number => Number.isInteger(v) && between(1, 10_000_000)(v);
 const valid: Record<keyof Settings, (v: unknown) => boolean> = {
   lang: oneOf(['vi', 'en']), tab: oneOf(TABS), area: oneOf(KINDS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
   brand: oneOf(BRANDS.map(b => b.id)), del: color, add: color, strength: between(8, 40), fontSize: between(14, 21),
   scale: oneOf(SCALES), dense: flag, hide: v => Array.isArray(v) && v.every(t => HIDEABLE.includes(t)),
+  split: v => v === 0 || between(150, 4000)(v), limits: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([key, max]) => LIMIT_KEYS.includes(key) && isLimit(max)),
 };
 /** Keeps every usable value and falls back per field, so one damaged value never resets the rest. */
 export function readSettings(raw: string | null): Settings {

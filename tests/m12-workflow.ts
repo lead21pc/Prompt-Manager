@@ -33,8 +33,8 @@ export async function verifyPanes(page: Page, comparison: Locator) {
   await page.waitForTimeout(150);
   assert.ok(await right.evaluate(el => el.scrollTop) > 0);
   assert.equal(await left.evaluate(el => el.scrollTop), leftTop);
-  assert.equal(await comparison.getByRole('separator').isVisible(), true);
-  const divider = await comparison.getByRole('separator').evaluate(el => ({ width: el.getBoundingClientRect().width, css: getComputedStyle(el).width }));
+  assert.equal(await comparison.getByRole('separator', { name: 'Vạch chia hai bản' }).isVisible(), true);
+  const divider = await comparison.getByRole('separator', { name: 'Vạch chia hai bản' }).evaluate(el => ({ width: el.getBoundingClientRect().width, css: getComputedStyle(el).width }));
   // Electron can round the nominal 4 CSS pixels to 3.99943 at Windows display scaling.
   assert.ok(divider.width >= 3.99, JSON.stringify(divider));
   const change = comparison.getByLabel('Chọn vùng thay đổi');

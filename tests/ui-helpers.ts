@@ -12,7 +12,7 @@ export async function addFolder(page: Page, folder: string) {
   if (await page.getByTestId('home').isVisible()) await goTab(page, 'edit');
   await page.getByRole('complementary', { name: 'Danh sách file' }).locator('summary', { hasText: 'Thêm thư mục' }).waitFor();
   // The registered folders arrive after the first paint and can fold the form; wait for that answer before looking.
-  await page.locator('#document-workspace select[aria-label="Workspace đã đăng ký"]:enabled').waitFor();
+  await page.locator('.files fieldset:enabled').waitFor({ state: 'attached' });
   if (!await input.isVisible()) await page.locator('.files summary', { hasText: 'Thêm thư mục' }).click();
   await input.fill(folder); await page.getByRole('button', { name: 'Đăng ký thư mục', exact: true }).click();
 }
