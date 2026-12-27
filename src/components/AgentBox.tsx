@@ -68,7 +68,7 @@ export default function AgentBox({ onChoice, estimate, calls, used, active, chil
     </div>
     {!family && state && <p>{L('Chưa kết nối agent nào. Bật Claude Code, Codex hoặc Antigravity đã cài, hoặc thêm API key, trong Cài đặt.', 'No agent is connected. Turn on an installed Claude Code, Codex or Antigravity, or add an API key, in Settings.')}
       <button onClick={() => setSettings({ tab: 'set' })}>{L('Mở Cài đặt', 'Open Settings')}</button></p>}
-    {choice && !adv && <p className="pick"><b>{choice.label}</b><small>{choice.effort ? L('Instant: mức suy nghĩ thấp nhất, nhanh nhất', 'Instant: the lowest, quickest reasoning level') : ''}</small></p>}
+    {choice && !adv && <p className="pick"><b>{choice.label}</b><small>{choice.effort ? L('Instant: mức suy nghĩ thấp nhất, nhanh nhất', 'Instant: the lowest, quickest reasoning level') : L('Mô hình bạn tự nhập: không gửi mức suy nghĩ, vì mô hình cũ có thể từ chối.', 'A model you typed: no reasoning level is sent, since an older model may refuse one.')}</small></p>}
     {choice && adv && <div className="fields">
       {a && <div role="radiogroup" aria-label={L('Cách gọi', 'How to call')} className="steps">{(['cli', 'api'] as Route[]).map(r =>
         <button key={r} role="radio" aria-checked={route === r} disabled={!routes(a.family).includes(r)} onClick={() => save({ route: r, model: undefined, custom: false, effort: undefined })}>{say(ROUTES[r])}</button>)}</div>}

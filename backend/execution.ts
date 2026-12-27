@@ -17,7 +17,8 @@ export interface ProviderResult {
 }
 
 // Thinking counts toward the limit on these providers; small local/OpenAI-compatible models reject a large one.
-export const outputLimit = (provider: string) => ['anthropic', 'gemini', 'openai'].includes(provider) ? 16000 : 4096;
+/** Room for the answer and, where the model reasons, its thinking. OpenAI gets it only with a level, since older models allow 4096. */
+export const outputLimit = (provider: string, effort?: string) => ['anthropic', 'gemini'].includes(provider) || (provider === 'openai' && !!effort) ? 16000 : 4096;
 export const TRUNCATED_ERROR = 'Model dừng vì hết giới hạn token đầu ra; kết quả chưa đủ. Hãy chọn vùng nhỏ hơn.';
 
 export function publicAIState(state: AIIntegrationState): AIIntegrationState {

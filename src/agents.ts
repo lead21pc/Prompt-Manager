@@ -30,8 +30,11 @@ export function efforts(family: Family, route: Route, model: string) {
   const a = agent(family), levels = (a.models.find(m => m.id === model) || a.models[0]).efforts;
   return family === 'gemini' && route === 'cli' ? levels.filter(level => level !== 'minimal') : levels;
 }
-/** Simple mode answers at the lowest level: quick, and enough for the answers measured on the sample pairs. */
-export const instant = (family: Family, route: Route, model: string) => efforts(family, route, model)[0];
+/** Whether the model is one listed above; Antigravity adds the level to the name, as in gemini-helium-low. */
+export const knows = (family: Family, model: string) => agent(family).models.some(m => m.id === model || model.startsWith(`${m.id}-`));
+/** Simple mode answers at the lowest level: quick, and enough for the answers measured on the sample pairs.
+ * A model the person typed gets no level, since an older or compatible model may refuse one. */
+export const instant = (family: Family, route: Route, model: string) => knows(family, model) ? efforts(family, route, model)[0] : undefined;
 
 /** Input tokens a tool adds to every call on its own, measured on 2026-12-27 with its instructions kept out where it allows. */
 export const OVERHEAD: Record<string, number> = { 'claude-cli': 200, 'codex-cli': 14500, 'agy-cli': 15400 };

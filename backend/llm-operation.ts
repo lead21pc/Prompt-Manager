@@ -193,7 +193,7 @@ export async function runOperation(store: WorkspaceStore, request: OperationRequ
   const resolved = resolveOperation(store, request), sent = call(request, resolved);
   const start = performance.now();
   const response = await callProvider({ systemInstruction: sent.system,
-    modelConfig: { provider: request.provider, modelName: request.model, temperature: 0.2, maxOutputTokens: outputLimit(request.provider), effort: request.effort } }, sent.content, state);
+    modelConfig: { provider: request.provider, modelName: request.model, temperature: 0.2, maxOutputTokens: outputLimit(request.provider, request.effort), effort: request.effort } }, sent.content, state);
   const execution: OperationResponse['execution'] = { requestedProvider: request.provider, requestedModel: request.model, actualProvider: request.provider,
     actualModel: response.actualModel, success: response.success, error: response.error, latencyMs: Math.round(performance.now() - start), tokensUsed: response.tokensUsed, usage: response.usage };
   if (!response.success) return { ...resolved, operation: request.operation, execution };

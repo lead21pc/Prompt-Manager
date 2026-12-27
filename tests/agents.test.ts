@@ -22,6 +22,8 @@ test('the agents: three families, each on a tool and an API, answering at the lo
   assert.deepEqual(efforts('gemini', 'cli', 'gemini-4-carbon'), ['low', 'medium', 'high']);
   // A typed model gets the levels of the agent's everyday model.
   assert.deepEqual(efforts('claude', 'api', 'claude-something-new'), efforts('claude', 'api', 'claude-sonnet-5-6'));
+  // A model the person typed, older or from a compatible endpoint, gets no reasoning level unless one is chosen in Advanced mode.
+  assert.deepEqual([instant('chatgpt', 'api', 'gpt-4o-mini'), instant('claude', 'api', 'claude-something-new'), instant('gemini', 'cli', 'gemini-helium-high')], [undefined, undefined, 'low']);
   assert.equal(estimateTokens('abcd'.repeat(100)), 100); assert.equal(estimateTokens('ăâ'.repeat(10)), 10);
 });
 

@@ -57,7 +57,7 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await dash.getByText('Chưa kết nối agent nào').waitFor(); await dash.getByRole('button', { name: 'Sao chép câu hỏi' }).click(); await dash.getByRole('status').filter({ hasText: 'Đã sao chép câu hỏi' }).waitFor();
     const question = await page.evaluate(() => navigator.clipboard.readText()); assert.match(question, /\[d\d\] Chỉ có ở A/); assert.doesNotMatch(question, /\] Đổi/); assert.match(question, /List the files touched/);
 
-    assert.ok((await page.request.post(base + '/api/ai/state', { data: { providers: { openai: { enabled: true, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}/v1`, defaultModel: 'fixture' } } } })).ok());
+    assert.ok((await page.request.post(base + '/api/ai/state', { data: { providers: { openai: { enabled: true, apiKey: 'fixture-key', baseUrl: `http://127.0.0.1:${(provider.address() as any).port}/v1`, defaultModel: 'gpt-6.2-sol' } } } })).ok());
     await goTab(page, 'set'); await goTab(page, 'diff');
     // ChatGPT through its key, at the quickest level, with an estimate before anything is sent.
     const agent = dash.getByRole('complementary', { name: 'Agent' });

@@ -161,8 +161,8 @@ app.post("/api/ai/test", asyncRoute(async (req, res) => {
     defaultModel: modelName || existing.defaultModel,
   };
   // Agents with reasoning get their lowest level and room to think; a five-token limit would cut them off.
-  const model = modelName || existing.defaultModel, family = familyOf(providerId);
-  const result = await runText({ provider: providerId, model, text: "Respond with exactly the word 'OK'", ...(family ? { effort: instant(family, routeOf(providerId)!, model) } : { maxOutputTokens: 5, temperature: 0 }) }, state);
+  const model = modelName || existing.defaultModel, family = familyOf(providerId), effort = family && instant(family, routeOf(providerId)!, model);
+  const result = await runText({ provider: providerId, model, text: "Respond with exactly the word 'OK'", ...(effort ? { effort } : { maxOutputTokens: 5, temperature: 0 }) }, state);
   res.status(result.success ? 200 : 400).json({ success: result.success,
     message: result.success ? "Provider connection verified." : result.error });
 }));
