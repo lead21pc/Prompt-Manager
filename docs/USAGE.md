@@ -8,23 +8,30 @@ This guide covers the document workspace in the repository root. The interface i
 
 | Tab | Use it to |
 | --- | --- |
-| Write | Open a folder, edit a file, and preview it for a platform. |
+| Home | Choose an area, go on with a recent file or unsaved draft, add a folder, or create a file. |
+| Write | Edit a file with its preview, variables, trial runs, or outline beside it. |
 | Compare | Pick two files or revisions and read the coloured diff. |
-| Audit | Send a kept passage or change to a model. |
+| Audit | Check a text by hand or with a model, whole or part by part. |
 | Changelog | Turn recorded Changes into reviewed Entries. |
-| Versions | Read or compare earlier revisions of the open file. |
-| Library | Read why changelogs, audits, and rationales exist and how to write them. |
+| Versions | Name and compare versions, follow the core of a project, and read the save history of a file. |
+| Library | Read how to write changelogs, rationales, and audits, copy an outline, and see three project instructions compared. |
 | Settings | Change the look, choose visible tabs, and connect AI providers. |
 
-The language switch at the bottom left applies at once, including to an error already on screen, and keeps unsaved text. **Simple** hides measurements and rarely used controls; **Advanced** adds sources, revisions in comparisons, SHA-256 hashes, ranges, the structure check, dates, and the older prompt library. Error and safety messages appear in both.
+The language switch at the bottom left applies at once, including to an error already on screen, and keeps unsaved text. **Simple** hides measurements and rarely used controls; **Advanced** adds sources, revisions in comparisons, SHA-256 hashes, ranges, the structure check, and dates. Error and safety messages appear in both.
 
 Settings are stored in localStorage for the browser profile or desktop app. By default the interface scale follows the window size.
+
+## Areas
+
+Custom Instruction holds text for the instruction box of an app. Prompt / Megaprompt holds text sent as a message. AGENTS.md holds rule files that coding tools read from a project, including `CLAUDE.md`, `SKILL.md`, Cursor, and Copilot files.
+
+The app guesses the area from the file name, its folders, and whether the text has `{{variables}}`. A file it cannot place appears in every area. Change the area with the selector above the editor; the choice is stored in the app data, never in the file. Files of the other areas are folded under **Other areas** in the file list, and Compare lists everything.
 
 ## Open and edit documents
 
 1. Start the application using the [README instructions](../README.md#getting-started).
-2. Register an existing folder by entering its absolute path. The desktop app also provides a native folder picker.
-3. Open a `.txt`, `.md`, `.mdc`, `.yaml`, or `.yml` file from the folder tree.
+2. Add an existing folder on Home or in Write by entering its absolute path. The desktop app also provides a native folder picker.
+3. Open a `.txt`, `.md`, `.mdc`, `.yaml`, or `.yml` file, or type a name to create one in the open folder. A name may include subfolders; without an extension it becomes `.md`. Creating never replaces an existing file.
 4. Edit its raw text and explicitly save when ready.
 
 Files stay in their original folder. The app does not copy the working documents into its data directory. Symlinks and junctions are not followed; `.git`, `node_modules`, and the workspace metadata directory are skipped during scanning.
@@ -44,13 +51,36 @@ The preview beside the editor follows the current draft, including unsaved edits
 
 Characters are counted as UTF-16 units; a platform may count some emoji differently. Platform limits change, so the panel shows when they were last checked.
 
+## Fill and try a prompt
+
+These panels appear beside the editor in the Prompt / Megaprompt area. Values and answers are stored on this computer for that file and never go into it.
+
+- **Fill blanks** shows a box for each `{{name}}` in the draft and the finished text below. Keep several sets of values. Copy puts the finished text on the clipboard; blanks left empty stay visible as written.
+- **Trial run** sends the finished text to a connected provider and keeps the answer in A or B, then compares the two. Without a provider, paste answers from elsewhere. List what an answer must contain to have both checked for it. Two answers are two samples, not a measurement of the prompt.
+- **Outline** (also in the other areas) lists the sections with their sizes and the rules that share most of their words. Select one to go to it.
+
 ## Drafts and save conflicts
 
-Drafts are kept in localStorage for the same application origin and browser profile. Editing a draft does not change the file on disk. Local draft storage can fail, for example when its quota is exhausted; the UI reports the failure.
+Every keystroke is kept in the app's browser storage at once, and about a second later in the data folder on disk. Editing a draft does not change your file; only **Save file** does. When the app opens again it returns to the last file, its draft, and the cursor position. If the browser storage is cleared or damaged, the draft is taken from the data folder.
 
-If the file changes externally, saving is blocked and the draft is retained. Reopening the file can restore that draft with its original hash. Copy or compare unsaved text before explicitly discarding the draft and reloading disk content.
+While you write, a recovery copy is kept every 5 minutes for 7 days. **Recovery copies** above the editor compares one with the current draft and brings it back as the draft. A discarded draft stays among the copies.
+
+If the file changes externally, saving is blocked and the draft is retained. Reopening the file restores that draft with its original hash.
 
 Revision snapshots are immutable. If a snapshot is found damaged while its exact original bytes are being read again, it is rewritten from those bytes; otherwise it is reported as unavailable. If snapshot storage is unavailable, saving is blocked before the file is written. If the file is written but metadata cannot be confirmed, the app reports that discrepancy and retains the draft; scan or reopen after storage is restored to recover the observed state.
+
+## Versions and core
+
+A version is a name on the exact text of a file at one moment. The app keeps that text, so later edits to the file do not change the version.
+
+1. In Versions, record a version: choose the file, its name such as `v1.2`, where it is used, and an optional project or set name. A prompt needs a name.
+2. Each place of use and project name is one line. Marking a version as in use replaces the previous one in that line only.
+3. The app suggests which version came before from the numbers. Confirm or change it.
+4. Tick two versions to compare them, in any order and from any line of the area.
+
+A project instruction often starts from a general one. Record the general one as a version, in any folder, then choose it under **Core taken from**. The app shows how many sentences of that core are present word for word, which are not, and, when the general line has a newer version in use, what was added since. It compares wording only and changes nothing.
+
+Removing a version removes its name, not the kept text or the file. A version whose core was borrowed by another cannot be removed.
 
 ## Revision history and comparison
 
@@ -87,9 +117,13 @@ Select text from a saved CURRENT document or a historical snapshot, then keep on
 | Improve | Propose a replacement for selection A, using B as optional reference material. |
 | Predict | Separate observed changes, semantic interpretations, and uncertain predicted effects. |
 
-The panel shows the source/context sent with the operation. Context is derived from nearby text or enclosing Markdown/YAML structure; it is bounded unless the full-document option is explicitly selected. Requests exceeding the 48,000-character limit are rejected.
+The panel shows the source/context sent with the operation. Context is derived from nearby text or enclosing Markdown/YAML structure; it is bounded unless the full-document option is explicitly selected. Requests exceeding the 48,000-character limit are rejected; use the check below for longer text.
 
 Audit reads wording, so it never confirms a behavioral failure. The application checks every quote against the material it sent and flags those that do not match. A lost guarantee can only be reported when two versions or a diff were supplied; otherwise the finding is shown as a regression risk.
+
+### Check a long text part by part
+
+Choose **Take the whole open file**, or keep a long passage. When it is longer than one part (about 12,000 characters), a separate panel splits it at its headings and audits the parts in order, one model call each. You can stop after the current part and continue later, and only failed parts are run again. The names of all parts are sent with each one, but not their text, so two clashing rules in different parts can be missed; check those passages together as A and B.
 
 For Improve, preview the replacement before applying it. Applying changes only the current editor draft; save the file separately. Historical selections can receive suggestions but cannot be applied directly to CURRENT. Stale responses do not become applicable replacements. M2 operation results are session-only, unlike the persistent changelog records below.
 
@@ -150,17 +184,18 @@ A missing historical date remains unknown. A date proposal stays proposed and un
 | --- | --- | --- |
 | Workspace metadata, revisions, Changes, Entries, evidence links | `data/workspace/workspace.sqlite` | `%APPDATA%\Prompt Manager\workspace\workspace.sqlite` |
 | Immutable original bytes | `data/workspace/snapshots/<sha256>` | `%APPDATA%\Prompt Manager\workspace\snapshots/<sha256>` |
-| Older prompt library and provider settings | `data/db.json` | `%APPDATA%\Prompt Manager\db.json` |
-| Drafts and interface settings | Browser localStorage at the current origin | Electron localStorage in its user-data directory |
+| Provider settings, and prompts left from version 0.1 | `data/db.json` | `%APPDATA%\Prompt Manager\db.json` |
+| Areas, versions, drafts, and recovery copies | In `workspace.sqlite` above | In `workspace.sqlite` above |
+| Newest draft, prompt values and answers, interface settings | Browser localStorage at the current origin | Electron localStorage in its user-data directory |
 | Desktop diagnostics | Not applicable | `%APPDATA%\Prompt Manager\desktop.log` |
 
 The document files themselves remain in the folders you registered. API keys in `db.json` are unencrypted. Protect backups and omit credentials and private content from issue reports.
 
-SQLite schema version is currently **3**. Migrations from versions 1 and 2 only add tables and do not replace revision storage. Newer or damaged databases are refused rather than reset, so an older application version cannot open a database that a newer one has upgraded.
+SQLite schema version is currently **4**. Migrations from earlier versions only add tables and columns and do not replace revision storage. Newer or damaged databases are refused rather than reset, so an older application version cannot open a database that a newer one has upgraded.
 
 For browser/source runs, `PROMPT_MANAGER_DB_PATH` changes the JSON path and `PROMPT_MANAGER_WORKSPACE_DATA` changes the workspace metadata directory. Without the latter override, workspace metadata defaults to a `workspace/` directory beside the configured JSON file. Desktop sets these paths from Electron user data instead; use an absolute `PROMPT_MANAGER_USER_DATA` path to select a different desktop data directory.
 
-Before backing up or copying app data, close the application and stop its backend. Back up the entire workspace metadata directory, including snapshots, alongside the original document folders. Copy `db.json` separately if you need provider settings or the older library. Browser and Electron drafts belong to their respective profiles and are not automatically migrated.
+Before backing up or copying app data, close the application and stop its backend. Back up the entire workspace metadata directory, including snapshots, alongside the original document folders. Copy `db.json` separately if you need provider settings or prompts from version 0.1.
 
 To move browser app data into a fresh desktop profile, back up the source, close both modes, and copy `db.json` plus the complete `workspace/` directory into a destination that has neither. Do not overwrite existing destination data. Registered workspace paths still point to the original document folders.
 
@@ -171,6 +206,7 @@ If storage is damaged, retain the original files for recovery. Re-registering do
 - The desktop backend uses `127.0.0.1:43127`. If that port is occupied, the app reports an error and exits; close the conflicting process before retrying.
 - An unavailable user-data directory or backend failure produces an error dialog. Inspect `desktop.log` in the selected user-data directory.
 - A backend crash is not automatically restarted. Close and reopen the app after resolving the cause.
-- Extract the entire portable package. Keeping only the executable omits required runtime files.
+- If `Prompt Manager.bat` stops, its window stays open with the reason: Node.js missing or too old, no connection for the first download, a build error, or the app being open while its source changed.
+- To force a clean start, close the app, delete `node_modules`, `dist`, and `desktop-dist` in the source folder, and open the `.bat` file again. Your data is not in that folder.
 
 For unresolved problems, open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with sanitized reproduction details.
