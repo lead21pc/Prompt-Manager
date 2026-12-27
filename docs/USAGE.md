@@ -10,12 +10,12 @@ This guide covers the document workspace in the repository root. The interface i
 | --- | --- |
 | Home | Choose an area, go on with a recent file or unsaved draft, add a folder, or create a file. |
 | Write | Edit a file with its preview, variables, trial runs, or outline beside it. |
-| Compare | Pick two files, from any folder, and read the coloured diff or only the differences. |
+| Compare | Pick two files, from any folder, and read an overview, the differences one by one, or the whole coloured diff. |
 | Audit | Check a text by hand or with a model, whole or part by part. |
 | Changelog | Turn recorded Changes into reviewed Entries. |
 | Versions | Name and compare versions, follow the core of a project, and read the save history of a file. |
 | Library | Read how to write changelogs, rationales, and audits, copy an outline, and see three project instructions compared. |
-| Settings | Change the look, choose visible tabs, and connect AI providers. |
+| Settings | Change the look, choose visible tabs, connect AI providers, and update the app. |
 
 The language switch at the bottom left applies at once, including to an error already on screen, and keeps unsaved text. **Simple** hides measurements and rarely used controls; **Advanced** adds sources, revisions in comparisons, SHA-256 hashes, ranges, the structure check, and dates. Error and safety messages appear in both.
 
@@ -96,11 +96,46 @@ To compare documents:
 
 Drag the bar above the result to change the height of the picker; double-click it to reset. **Recent pairs** brings back one of the last eight pairs of files in one click, including its folders.
 
-### Only the differences
+### The dashboard
 
-**Automatic Diff** splits both texts into sentences and list items and shows only those that differ: changed, lost, added, or moved to another place. Select a kind to see it alone. **Show the whole text** returns to the full diff. This is done by comparing words, without AI, so a rule that was fully reworded appears as one lost and one added. Differences in bullets, spacing or line breaks appear only in the full diff.
+Once a pair is chosen, the picker folds into one line with both file names, **Swap** and **Pick other files**, and the result fills the page. It has four views:
 
-**Ask Agents** sends the differences now listed to the chosen provider and shows an answer under each: same, weaker, stronger, different, lost, new, or unclear. Both whole texts go along when they fit, so that the model can find a rule that lives elsewhere; otherwise the panel says that only the list was sent. Long lists take several calls, and the number is shown before you ask. When the model says that a missing rule is still kept, it must quote the sentence that keeps it; the app checks the quote and warns when it is not in the text. The answers are an opinion about wording and are not stored. Without a provider, copy the question and paste it into any chat.
+| View | What it shows |
+| --- | --- |
+| Overview | A one-line summary, a bar for each section of A with the kinds of difference in it, the length of A and B against a platform limit you choose, the sentences to read first, what the agent said, and the rules that may only be reworded. |
+| Differences | Each sentence or list item that differs, with its line in A and B and its words marked. |
+| Whole text | The full line and word diff, split or inline. |
+| Technical | In Advanced mode only. See below. |
+
+The **Distribution** ring beside every view counts changed, lost, added and moved sentences. Press a kind to show only that kind; press a section bar in the Overview to open the Differences of that section.
+
+The differences are found by comparing words, without AI. Two texts are split into sentences and list items; a sentence found in both, elsewhere, is Moved, and two sentences that share at least half their words are one Changed sentence. Differences in bullets, spacing or line breaks appear only in the whole text.
+
+### Rules that were only reworded
+
+A rule rewritten in other words shares too few words to count as Changed, so it appears as one Lost and one Added. Under **Perhaps only reworded**, the app suggests such pairs: a lost and an added sentence that share at least a quarter of their words, or an added sentence the agent quoted as keeping the lost rule. Each pair shows both sentences and why it was suggested.
+
+- **Join as one reworded sentence** turns the pair into one Changed sentence. It then counts as Changed everywhere, including what is sent to the agent, and carries the label *joined by you*.
+- **Not the same rule** removes the suggestion; **Show the turned-down pairs again** brings them back.
+- **Split them again**, on a joined sentence in Differences, undoes the join.
+
+The app remembers these choices for each pair of texts, up to the last 100 pairs. If either text changes, its sentences are new and the choices start again.
+
+### Ask an agent
+
+The box beside the result sends the differences now listed to the agent you choose and shows an answer under each: same, weaker, stronger, different, lost, new, or unclear. Choose Claude, ChatGPT or Gemini, then **CLI** to use a command-line tool you are signed in to or **API** to use a key saved in Settings. In Simple mode the agent answers at its quickest level; Advanced mode adds the model and the reasoning level, and the number of differences sent in each call.
+
+Before you ask, the box estimates the input tokens; after, it shows the tokens the provider reported. Both whole texts go along when they fit, so that the model can find a rule that lives elsewhere; otherwise the box says that only the list was sent. Long lists take several calls, and the number is shown before you ask. When the model says that a missing rule is still kept, it must quote the sentence that keeps it; the app checks the quote and warns when it is not in the text. The answers are an opinion about wording. They are kept for each sentence while the app is open, so changing the threshold or joining a pair asks only about what has no answer yet. Without a provider, copy the question and paste it into any chat.
+
+### Technical view
+
+For people who want to see and control everything. In Advanced mode:
+
+- **How sentences are paired:** the share of words that makes two sentences one Changed sentence, 50% by default. Sentences you joined are always Changed.
+- **Filter with a regex:** keeps only the differences whose text matches, in the Overview, the Differences and what is sent to the agent.
+- **The request to send:** an extra instruction for the agent, the exact system instruction and request, and, for a command-line tool, the command line the app would start.
+- **AI call log:** each call with its time, level, number of items, tokens in and out, and seconds. It keeps numbers only, never the text of a prompt, and stays on this computer.
+- **Export:** the difference as a `.patch` file that `git apply` reads, and a JSON report with the differences, the pairing threshold, the pairs you joined, the SHA-256 codes and the agent's answers.
 
 To compare a prompt from outside the app, leave a side without a file and paste the text into its box; no folder is needed. Pasted text is kept only while the app is open, and a comparison that uses it cannot be recorded as a Change, because there is no saved source to serve as evidence.
 
@@ -112,7 +147,32 @@ CRLF and LF are equivalent for comparison, while a final newline remains signifi
 
 ## Check by hand
 
-The Audit tab works without AI. Paste a prompt or keep a selection, choose **Check by hand**, and answer each question with fine or problem, adding a note where needed. The app lists what it can measure: length, places that look unfilled, repeated lines, and lines with "always" or "never". Paste a second version to add a question about lost guarantees. Answers are stored on this computer for that exact text, and can be copied as Markdown. The result covers the wording only.
+The Audit tab works without AI. Paste a prompt or keep a selection, choose **Check by hand**, and answer each question with fine or problem, adding a note where needed. The app lists what it can measure: length, places that look unfilled, repeated lines, and lines with "always" or "never". Paste a second version to add a question about lost guarantees. Answers are stored on this computer for that exact text and set of checks, and can be copied as Markdown. The result covers the wording only.
+
+### Your own checks
+
+The questions can come from a file of your own instead of the app's. Any file in an open folder whose name ends in `.checks.md` or `.checks.txt` is offered under **Set of checks**. **Make a sample set** creates one, opens it in Write, and selects it. Edit and save it there; the Audit tab uses the saved file at once.
+
+```markdown
+# House rules
+
+## It says what to do when information is missing
+Look: find the sentence that tells the model to ask back or say it does not know.
+Must have: ask back, do not know, /don.t know/
+
+## It does not talk down to the reader
+Must not have: obviously, simply, just do
+```
+
+- The first `#` heading names the set; each `##` heading is one question.
+- **Look:** (or `Soi:`) explains how to check. Any other plain line is added to it.
+- **Must have:** (or `Phải có:`) lists words of which at least one should appear, so one set can hold the same idea in two languages.
+- **Must not have:** (or `Cấm có:`) lists words that should not appear.
+- Separate words with commas or `|`. A word matches whole and ignores case; write `/…/` for a regular expression.
+
+Under each question the app shows what it found: the line of a wanted word, the list when none of them appears, and the line of each forbidden word. Finding a word is a hint, not an answer: you still decide fine or problem. A set has at most 60 questions; a mistake in the file, such as an invalid regular expression, is shown above the questions.
+
+With **Ask an AI** and the Audit operation, the chosen set goes along with the text, and each question the text fails comes back as a finding owned by that question. A set holds text only and runs no code, so it is safe to share.
 
 ## Optional AI operations
 
@@ -137,7 +197,7 @@ Choose **Take the whole open file**, or keep a long passage. When it is longer t
 
 For Improve, preview the replacement before applying it. Applying changes only the current editor draft; save the file separately. Historical selections can receive suggestions but cannot be applied directly to CURRENT. Stale responses do not become applicable replacements. The results are kept only while the app is open, unlike the persistent changelog records below.
 
-Command-line tools use the account already signed in to that tool. The app starts only `claude`, `codex`, or `gemini` from PATH, sends the text through standard input, runs it in an empty temporary folder, and requests no tools (Claude Code), a read-only sandbox (Codex), or default approvals, which refuse changes when nobody can confirm (Gemini). Leave the model as `default` to use the tool's own model. The text still goes to that tool's provider. Claude Code is started in safe mode, so your own `CLAUDE.md`, plugins and hooks do not influence the answer; Codex and Gemini may still apply the global instructions you set up in them.
+Command-line tools use the account already signed in to that tool. The app starts only `claude` (Claude Code), `codex` (Codex CLI), `agy` (Antigravity, for personal Google accounts) or `gemini` (Gemini CLI, for Google Workspace accounts) from PATH. It sends the text through standard input, runs the tool in an empty temporary folder, and lets it change nothing: Claude Code gets no tools, Codex a read-only sandbox, and Antigravity and Gemini refuse every action that needs approval. The text still goes to that tool's provider. Claude Code and Codex get the app's instruction in place of their own, and your `CLAUDE.md`, Codex configuration, plugins and hooks are left out, so they do not change the answer or cost tokens. Antigravity and Gemini may still apply the global instructions you set up in them, and add their own; the token estimate counts what each tool adds. The Technical view shows the exact command.
 
 Provider settings saved in the app take precedence for keys; Gemini can also use `GEMINI_API_KEY` from the process environment. If that variable is set when `db.json` is first created, the key is saved there unencrypted. Cloud providers require credentials. LM Studio and Ollama adapters can use a reachable local endpoint without a cloud API key. There is no automatic provider fallback for these workspace operations.
 
@@ -210,6 +270,18 @@ Before backing up or copying app data, close the application and stop its backen
 To move browser app data into a fresh desktop profile, back up the source, close both modes, and copy `db.json` plus the complete `workspace/` directory into a destination that has neither. Do not overwrite existing destination data. Registered workspace paths still point to the original document folders.
 
 If storage is damaged, retain the original files for recovery. Re-registering documents in a new metadata directory reconstructs their current state, not the old revision identities or changelog history. Rename recognition is a bounded filesystem-identity/hash heuristic, not a guarantee across moves or replacements.
+
+## Updates
+
+**Settings › Updates** shows the version, commit and branch you run. **Check for a new version** asks GitHub what is new on the branch your copy follows and lists the new commits. By default the app also checks once a day when it opens; untick **Check when the app opens, once a day** to stop that, and the app then contacts GitHub only when you press the button. When something is new, **A new version** appears in the side bar and opens this panel.
+
+**Update** moves your copy forward to GitHub's version with Git, and only forward. It refuses, and says why, when:
+
+- you edited files in the app's source folder that Git tracks: keep or undo your edits first;
+- your copy has commits that GitHub does not: you made your own changes, so merge them yourself;
+- the folder is not a Git checkout, or its branch follows nothing.
+
+After updating, close the app and open `Prompt Manager.bat` again; it installs and builds what changed. Your data is outside the source folder and is not touched. A copy downloaded as a ZIP cannot update itself: the panel shows the newest release on GitHub with a link to download it.
 
 ## Desktop troubleshooting
 

@@ -1,47 +1,61 @@
 # Prompt Manager
 
+**Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Version 0.4.0](https://img.shields.io/badge/version-0.4.0-blue.svg)
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
-Prompt Manager is a desktop app for writing, checking, comparing and versioning custom instructions, prompts and `AGENTS.md` files. It works on the text files you already have, on your own computer. AI is optional.
+Prompt Manager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit lost, which ones it only reworded, and which version is in use. AI can help, but nothing needs it.
 
-![Two rule files from two folders compared. Buttons count what changed, was lost, added and moved; an answer about the meaning stands under each difference.](docs/images/automatic-diff.webp)
+![A demo of Compare: two rule files from two folders, an overview of the differences by section, a lost and an added rule joined as one rewording, an agent's opinion under each difference, the Technical view, and a set of the user's own checks.](docs/images/demo.webp)
 
-*Sample files and sample answers.*
+*The demo uses sample files and a simulated AI.*
 
-[Install](#install) · [Usage](#usage) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Contributing](#contributing)
+[Install](#install) · [Usage](#usage) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [FAQ](#faq) · [Contributing](#contributing)
 
 ## Why
 
-A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still demands the same thing.
+A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still demands the same thing. A plain text diff does not answer that: it marks every reworded sentence as deleted and added.
 
 Prompt Manager treats instructions as something you engineer:
 
-- Every version is kept with its exact text, and you can see which one it came from.
-- A change is described by the rule it affects, with the two texts as evidence.
-- What was measured in the text is kept apart from what a model was seen to do. A diff or an AI opinion never counts as a behavior test.
+- **Every version is kept** with its exact text, and you can see which one it came from.
+- **A change is described by the rule it affects**, with the two texts as evidence.
+- **Measurements stay apart from opinions.** What the app measured in the text, what an AI thinks about the wording, and what a model was seen to do are three different things, and the app never presents one as another.
 
 ## Features
 
-- **Three areas, one set of tools.** Custom Instruction, Prompt / Megaprompt, and AGENTS.md (with `CLAUDE.md`, `SKILL.md`, Cursor and Copilot rules).
-- **Write with a preview.** See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. You can correct a limit in Settings.
-- **Compare across folders.** Open several folders at once, then drag or tick any two files, or paste text from elsewhere.
-- **Automatic Diff.** Lists only what changed, was lost, was added, or moved.
-- **Ask Agents.** Asks a connected AI whether each difference keeps, weakens, strengthens or drops the meaning. Without an AI, copy the question into any chat.
-- **Versions.** Name versions, mark the one in use, and see when a project has fallen behind the core it was built on.
-- **Changelog.** Turn a comparison into an entry with its evidence, then accept or reject it.
-- **Audit.** Check a text by hand with a guided list, or with an AI, whole or part by part.
-- **Prompt tools.** Fill `{{variables}}`, compare two answers, and find repeated rules.
-- **Protection from crashes.** Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days.
-- **Vietnamese and English**, switched instantly. Simple and Advanced modes, light and dark themes.
+| | |
+| --- | --- |
+| **Compare dashboard** | Compare any two files from any folders, or pasted text. An overview gives a one-line summary, the differences per section, the length of both versions against a platform limit, and the rules to read first. A ring of kinds filters by changed, lost, added and moved. |
+| **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down; what is left is really lost. |
+| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
+| **Technical view** | In Advanced mode: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
+| **Your own checks** | A file named `name.checks.md` holds your own questions, with words that must or must not appear. Use it to check by hand or send it with an AI audit. It holds text only, so it can be shared safely. |
+| **Write with a preview** | See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. Correct a limit in Settings. |
+| **Versions** | Name versions, mark the one in use, and see when a project has fallen behind the core it was built on. |
+| **Changelog** | Turn a comparison into an entry with its evidence, then accept or reject it. |
+| **Prompt tools** | Fill `{{variables}}`, compare two answers, find repeated rules, and audit a long text part by part. |
+| **Crash protection** | Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days. |
+| **Updates** | The app tells you when GitHub has a newer version and updates only when none of your own edits would be overwritten. |
+| **Two languages** | Vietnamese and English, switched instantly. Simple and Advanced modes, light and dark themes. |
+
+It covers three kinds of text: custom instructions, prompts and megaprompts, and agent rule files such as `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, Cursor and Copilot rules.
 
 <details>
 <summary>More screenshots</summary>
 
-![The Write tab with the editor on the left and the platform preview on the right](docs/images/write.webp)
+![The overview of a comparison: a summary line, a stacked bar for each section, the length of A and B against the ChatGPT limit, the rules to read first, and a ring of kinds beside it.](docs/images/overview.webp)
 
-![The Compare tab in the dark theme with a side-by-side diff](docs/images/compare-dark.webp)
+![The list of differences with an agent's opinion under each one and a pair of sentences joined by the user.](docs/images/differences.webp)
+
+![The Technical view in the dark theme: the pairing threshold, a regex filter and the exact request.](docs/images/technical-dark.webp)
+
+![The Audit tab checking a pasted prompt by hand against a set of the user's own checks.](docs/images/checks.webp)
+
+![The Write tab with the editor on the left and the platform preview on the right.](docs/images/write.webp)
 
 </details>
 
@@ -50,14 +64,17 @@ Prompt Manager treats instructions as something you engineer:
 - Windows x64. Other operating systems are not supported.
 - [Node.js](https://nodejs.org) 22.13.0 or later, which includes npm.
 - An internet connection for the first start, to download the libraries.
+- Git, if you want the app to update itself.
 
 ## Install
 
-1. Get the source, with Git or with **Code › Download ZIP** on GitHub:
+1. Get the source with Git:
 
    ```powershell
    git clone https://github.com/lead21pc/Prompt-Manager.git
    ```
+
+   Or use **Code › Download ZIP** on GitHub; such a copy can tell you about new releases but cannot update itself.
 
 2. Open the folder and double-click **`Prompt Manager.bat`**.
 
@@ -65,7 +82,7 @@ The first start downloads the libraries and builds the app, which can take a few
 
 There is no `.exe`: the `.bat` file runs the source you have, so you can read it and change it. After you edit the source, open the same file and it rebuilds what changed. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs).
 
-**Update:** close the app, run `git pull` or replace the folder with a new download, then open the `.bat` file again. Your data is in `%APPDATA%\Prompt Manager`, outside the source folder.
+**Update:** in **Settings › Updates**, press **Check for a new version**, then **Update**. The app checks once a day by itself unless you turn that off. It only moves forward to GitHub's version: if you edited the app's code or made commits of your own, it stops and says which. Then close the app and open the `.bat` file again. Your data is in `%APPDATA%\Prompt Manager`, outside the source folder.
 
 **Uninstall:** delete the source folder. Delete `%APPDATA%\Prompt Manager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
 
@@ -73,7 +90,7 @@ There is no `.exe`: the `.bat` file runs the source you have, so you can read it
 
 1. The app starts in Vietnamese; press **EN** at the bottom left for English. On **Home**, add a folder, then choose an area. This opens **Write**, where you open or create a file.
 2. Edit the file and press **Save file**. Nothing is written to your file until you save.
-3. In **Compare**, choose two files. Press **Automatic Diff** to see only the differences.
+3. In **Compare**, drag two files onto A and B. Read the **Overview**, join the rules that were only reworded, and open **Differences** to read each one.
 4. Press **Record change** when a difference is worth documenting, then describe it in **Changelog**.
 5. In **Versions**, name the text you put to use and mark it as in use.
 
@@ -83,23 +100,36 @@ The [user guide](docs/USAGE.md) covers every tab, backups and troubleshooting. *
 
 Everything except the AI functions works without an account or an API key. To use AI, open **Settings › AI connection** and connect one of these:
 
-- a local model through LM Studio or Ollama;
-- an installed command-line tool: Claude Code, Codex CLI or Gemini CLI;
-- an API: Gemini, OpenAI, Anthropic, OpenRouter, or a compatible endpoint of your own.
+- an installed command-line tool you are signed in to: Claude Code, Codex CLI, Antigravity (`agy`), or Gemini CLI for Google Workspace accounts;
+- an API: Anthropic, OpenAI, Gemini, OpenRouter, or a compatible endpoint of your own;
+- a local model through LM Studio or Ollama.
 
 Know this before you connect one:
 
-- The text you ask about is sent to the provider you chose. **Ask Agents** sends the listed differences and, when they fit, both whole texts.
+- The text you ask about is sent to the provider you chose. Asking about differences sends the listed differences and, when they fit, both whole texts. The Technical view shows exactly what is sent.
 - API keys are stored **unencrypted** in `db.json` in the data folder. Do not share that file.
 - The data folder also holds full copies of the files in the folders you add. Treat it as private.
-- Automated tests use a simulated provider. The quality of real AI answers has not been measured.
+- The update check contacts GitHub once a day. Turn it off in **Settings › Updates**.
+- Answers about meaning were measured on sample pairs written for the purpose, not on real instruction sets. An AI answer is an opinion about wording, not a behavior test.
 
 ## Limitations
 
-- Comparisons work on wording. A rule that was fully reworded appears as one lost and one added.
+- Comparisons work on wording. The app suggests rewordings, but only you or an agent can say that two sentences mean the same.
 - The preview shows content and length, not the look of each platform. Limits that a vendor does not publish are labelled.
 - Files changed by another program are noticed when you scan, search, open or compare, not at once.
-- There is no installer, automatic update or plugin system.
+- There is no installer and no plugin system that runs code.
+
+## FAQ
+
+**Is this a prompt library?** No. It manages the files you keep yourself, wherever they are, and focuses on what changed between versions and why.
+
+**Does it need an API key?** No. Writing, comparing, versioning, the changelog and checking by hand all work offline. AI is an option, and a signed-in command-line tool works without a key.
+
+**How is it different from `git diff`?** A text diff compares lines. Prompt Manager compares sentences and list items, ignores bullets and line breaks, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
+
+**Can I use it for `AGENTS.md` or `CLAUDE.md`?** Yes. Agent rule files are one of the three areas, with a preview of how each tool reads them.
+
+**Why Windows only?** It is built and tested on Windows alone, and the launcher, the desktop window and the paths follow Windows conventions.
 
 ## Development
 
@@ -110,9 +140,10 @@ npm run lint         # type check
 npm test             # backend tests
 npm run build
 npm run test:ui      # browser tests, need Microsoft Edge
+npm run test:desktop # Electron tests
 ```
 
-The app uses React, TypeScript, Express, SQLite and Electron. See the [development guide](docs/DEVELOPMENT.md) for the architecture, the desktop tests and the configuration.
+The app uses React, TypeScript, Express, SQLite and Electron. See the [development guide](docs/DEVELOPMENT.md) for the architecture, the tests and the configuration.
 
 `legacy/` and `legacy_demo/` hold earlier versions for reference. They are not part of the app.
 

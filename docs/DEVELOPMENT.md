@@ -118,9 +118,14 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `src/components/SectionAudit.tsx` | Audit part by part through the ordinary audit operation. |
 | `src/components/DocumentWorkspace.tsx` | Document editor, revision views, open folders, and workspace integration. |
 | `src/components/ComparisonPanel.tsx` | Picking A and B, recent pairs, the splitter, and recording a Change. |
-| `src/components/AutomaticDiff.tsx` | The list of differences and Ask Agents. |
+| `src/components/CompareDashboard.tsx` | The four views of a comparison, the Distribution ring, the suggested rewordings and the Technical view. |
+| `src/components/AutomaticDiff.tsx`, `src/components/AgentBox.tsx` | The list of differences, and the box that asks an agent about them. |
+| `src/compare-summary.ts` | The summary line, differences per section, what to read first, and suggested rewordings. |
+| `src/agents.ts` | The three agents, their models and reasoning levels, and the token estimate. |
+| `src/check-sets.ts`, `src/components/CheckSets.tsx` | Reading `.checks.md` files, matching their words, and choosing a set. |
+| `src/components/Updates.tsx`, `backend/updates.ts` | Checking GitHub for a newer version and updating by fast-forward only. |
 | `src/components/FileTree.tsx`, `src/components/popout.tsx` | Draggable file list; panels lifted above the page with the browser's popover. |
-| `src/differences.ts` | Splits two texts into sentences and finds what changed, was lost, added, or moved. Shared by the interface and the server. |
+| `src/differences.ts` | Splits two texts into sentences and finds what changed, was lost, added, or moved, at a chosen threshold and with the pairs a person joined. Shared by the interface and the server. |
 | `src/instruction-platforms.ts` | Platform profiles, limits with their check date, frontmatter parsing, and deterministic checks. |
 | `src/verification.ts` | Wording for measured structure, behavioral evidence, and changelog export. |
 | `src/components/InstructionPreview.tsx` | Read-only platform preview of the current draft. |
@@ -132,7 +137,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
 | `backend/llm-operation.ts` | Selection validation, context assembly, and structured results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
-| `backend/execution.ts` | Shared provider calls for workspace operations and trial runs. |
+| `backend/execution.ts`, `backend/cli-provider.ts` | Shared provider calls for workspace operations and trial runs; the command-line tools that may be started and how their output is read. |
 | `backend/workspace-api.ts` | Local document-workspace HTTP endpoints. |
 | `server.ts` | Express host, provider settings, and trial runs. |
 | `desktop/` | Electron host, preload, utility backend, build script, and launcher. |

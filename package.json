@@ -1,7 +1,7 @@
 {
   "name": "prompt-manager",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -46,7 +46,10 @@
     "vite": "^6.2.3"
   },
   "description": "Local document workspace and prompt manager",
-  "repository": { "type": "git", "url": "https://github.com/lead21pc/Prompt-Manager.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lead21pc/Prompt-Manager.git"
+  },
   "author": "Sheeplark",
   "main": "desktop-dist/main.cjs"
 }
