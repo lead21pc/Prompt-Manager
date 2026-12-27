@@ -424,6 +424,17 @@ body { overflow: hidden; }
   .behavior .record { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
   .agent { display: flex; flex-direction: column; gap: 12px; }
   .agent p { margin: 0; max-width: none; }
+  .export .formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 14px; border: 0; padding: 0; margin: 0; }
+  .export .formats legend { font-weight: 600; margin-bottom: 6px; }
+  .export .formats label { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .export .formats label span { display: grid; gap: 2px; }
+  .export .formats code, .export .planned code { font-size: .86em; overflow-wrap: anywhere; }
+  .export .formats small, .export .planned small { color: var(--soft); }
+  .export .planned { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .export .planned li[data-status=exists] code { color: var(--soft); text-decoration: line-through; }
+  .export .planned li[data-status=written] small { color: var(--add); }
+  .export textarea { min-height: 0; height: auto; font-family: inherit; }
+  .export pre { white-space: pre-wrap; max-height: 260px; overflow: auto; background: var(--well); padding: 8px; border-radius: 8px; }
   .agent .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .agent .tiles button { text-align: center; }
   .agent .tiles button { display: grid; gap: 2px; justify-items: center; padding: 10px 4px; border-radius: 12px; min-height: 58px; }

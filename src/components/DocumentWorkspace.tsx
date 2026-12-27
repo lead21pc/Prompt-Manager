@@ -5,6 +5,7 @@ import ComparisonPanel, { emptyComparison, tick } from './ComparisonPanel';
 import FileTree from './FileTree';
 import Home from './Home';
 import RecoveryPanel from './RecoveryPanel';
+import ExportPanel from './ExportPanel';
 import SidePane from './PromptTools';
 import VersionPanel from './VersionPanel';
 import { PhysicalDiff } from './PhysicalDiff';
@@ -60,7 +61,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     if (!opened || area.selectionEnd <= area.selectionStart) return;
     setPendingSelection({ documentId: opened.document.id, source, contentHash: hash, range: { start: area.selectionStart, end: area.selectionEnd }, selectedText: area.value.slice(area.selectionStart, area.selectionEnd) });
   }
-  const [unsaved, setUnsaved] = useState<Set<string>>(new Set()), [recovery, setRecovery] = useState(false), [history, setHistory] = useState(false), [fileName, setFileName] = useState('');
+  const [unsaved, setUnsaved] = useState<Set<string>>(new Set()), [recovery, setRecovery] = useState(false), [exporting, setExporting] = useState(false), [history, setHistory] = useState(false), [fileName, setFileName] = useState('');
   /** The browser store takes every keystroke at once; the data folder on disk follows a moment later, in order. */
   const waiting = useRef<{ id: string; draft: Draft; timer: number } | null>(null), disk = useRef<Promise<boolean>>(Promise.resolve(true));
   const mark = (id: string, on: boolean) => setUnsaved(previous => { const next = new Set(previous); if (on) next.add(id); else next.delete(id); return next; });
@@ -161,7 +162,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     if (damaged && !restored) throw new UiError(['Draft không hợp lệ; chưa ghi đè dữ liệu.', 'The stored draft is not valid; nothing was overwritten.']);
     // A draft that says the same as the file is finished work, not a draft.
     if (restored && restored.content === normalized(data.content)) { restored = null; void forget(id); }
-    setOpened(data); setDraft(restored || { content: normalized(data.content), expectedHash: data.hash }); setRecovery(false); mark(id, !!restored);
+    setOpened(data); setDraft(restored || { content: normalized(data.content), expectedHash: data.hash }); setRecovery(false); setExporting(false); mark(id, !!restored);
     setOldId(data.revisions.at(-2)?.id || data.revisions[0]?.id || '');
     setNewId(data.revisions.at(-1)?.id || ''); setDiff(null); setSnapshot(null);
     patchDocument(data.document);
@@ -300,6 +301,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
               });
             } }}>{L('Bỏ draft / nạp lại', 'Discard draft')}</button>}
             <button aria-pressed={recovery} onClick={() => { void flush().then(() => setRecovery(!recovery)); }}>{L('Bản khôi phục', 'Recovery copies')}</button>
+            {(opened.document.kind || area) !== 'prompt' && <button aria-pressed={exporting} onClick={() => setExporting(!exporting)}>{L('Xuất…', 'Export…')}</button>}
             <button className="go" disabled={busy} onClick={() => void perform(async () => {
               await flush();
               const data = await api<OpenDocument>(`/documents/${opened.document.id}`, draft, 'PUT');
@@ -315,6 +317,8 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           {opened.lineEnding === 'mixed' && <p className="note">{L('Line ending hỗn hợp: có thể đọc, từ chối lưu thay đổi để tránh chuyển đổi âm thầm.', 'Mixed line endings: the file can be read, but changes will not be saved, to avoid a silent conversion.')}</p>}
           {opened.parsed.error && <p role="alert" className="note">{L('YAML không hợp lệ; vẫn sửa và so sánh được.', 'The YAML is not valid; you can still edit and compare.')} {opened.parsed.error}</p>}
           {recovery && <RecoveryPanel documentId={opened.document.id} text={draft.content} restore={text => { changeContent(text); setRecovery(false); setNotice(['Đã đưa bản khôi phục vào bản nháp. File trên đĩa chưa đổi.', 'The recovery copy is now your draft. The file on disk has not changed.']); }} />}
+          {exporting && (opened.document.kind || area) !== 'prompt' && <ExportPanel key={opened.document.id} documentId={opened.document.id} relativePath={opened.document.relativePath} text={normalized(opened.content)} dirty={dirty}
+            workspaceRoot={workspaces.find(w => w.id === active)?.rootPath} exported={folder => { if (folder === workspaces.find(w => w.id === active)?.rootPath) void scan(active); }} />}
           <div className="two">
             <div className="box editor">
               <textarea ref={editor} aria-label={L('Nội dung tài liệu', 'Document text')} spellCheck={false} disabled={busy} value={draft.content}

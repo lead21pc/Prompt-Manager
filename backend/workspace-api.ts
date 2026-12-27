@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import path from 'node:path';
 import type { AIIntegrationState, OldPrompt } from '../src/types';
 import { exportOldPrompts } from './old-prompts';
+import { exportDocument } from './export';
 import { previewOperation, runOperation, resolveOperation } from './llm-operation';
 import { BehaviorStore } from './behavior';
 import { ChangelogStore } from './changelog';
@@ -73,6 +74,7 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   });
   router.patch('/documents/:id', (req, res) => res.json(store.setKind(req.params.id, req.body?.kind ?? null)));
   router.post('/workspaces/:id/files', (req, res) => res.status(201).json(store.create(req.params.id, req.body?.relativePath, req.body?.content, req.body?.kind)));
+  router.post('/export', (req, res) => res.status(req.body?.dry ? 200 : 201).json(exportDocument(store, req.body)));
   router.get('/old-prompts', (_req, res) => res.json({ prompts: oldPrompts().length }));
   router.post('/workspaces/:id/old-prompts', (req, res) => res.status(201).json(exportOldPrompts(store, req.params.id, oldPrompts())));
   router.get('/workspaces/:id/drafts', (req, res) => res.json(store.drafts(req.params.id)));

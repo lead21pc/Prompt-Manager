@@ -138,6 +138,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
 | `backend/llm-operation.ts` | Selection validation, context assembly, and structured results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
+| `src/export-formats.ts`, `backend/export.ts`, `src/components/ExportPanel.tsx` | Export: where each tool reads its rules, the frontmatter it needs, and writing new files only. Update `EXPORTS_CHECKED_AT` with the places. |
 | `backend/local-models.ts`, `src/local-ai.ts` | Ollama and LM Studio on this computer: their models, the context of each, and how a request is fitted to it. |
 | `backend/execution.ts`, `backend/cli-provider.ts` | Shared provider calls for workspace operations and trial runs; the command-line tools that may be started and how their output is read. |
 | `backend/workspace-api.ts` | Local document-workspace HTTP endpoints. |
@@ -146,7 +147,7 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `tests/` | Backend, browser, and desktop verification. |
 | `legacy/`, `legacy_demo/` | Historical source archives, excluded from current entry points. |
 
-Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, behaviour tests, Changes, and changelog Entries. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
+Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, behaviour tests, export, Changes, and changelog Entries. Export (`POST /export`) writes only new files under an absolute folder; with `dry: true` it only reports which would be new and which are already there. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
 SQLite schema version is 5. Each upgrade step adds tables and columns in its own transaction and never rewrites revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. `behavior_runs` holds a behaviour test as it was frozen at its start (both versions, the cases, the agent) and `behavior_calls` each answer, so that a changelog note can point at what was observed. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
 

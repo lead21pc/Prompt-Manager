@@ -53,6 +53,23 @@ The preview beside the editor follows the current draft, including unsaved edits
 
 Characters are counted as UTF-16 units; a platform may count some emoji differently. Platform limits change, so the panel shows when they were last checked. The limits for ChatGPT and Claude projects (8,000 and 32,768 characters) were read inside those apps; the vendors do not publish them. When a platform shows you another number, enter it under **Settings › Platform limits**. The preview and Versions use it at once, and one button brings back the figure of the app.
 
+## Export to where each tool reads it
+
+**Export…** in the edit bar writes the saved file into a project folder, at the place each chosen tool reads its rules:
+
+| Tool | File |
+|---|---|
+| Most agents (Codex, Cursor, Copilot, Antigravity) | `AGENTS.md` |
+| Claude Code | `CLAUDE.md` |
+| Claude Code skill | `.claude/skills/<name>/SKILL.md` |
+| Antigravity skill (the Gemini app imports the same file) | `.agents/skills/<name>/SKILL.md` |
+| Cursor rule | `.cursor/rules/<name>.mdc`, applied in every conversation |
+| GitHub Copilot | `.github/copilot-instructions.md` |
+
+Each file gets the text without its old frontmatter, plus the frontmatter that tool needs: a skill gets `name` and `description`, a Cursor rule `description` and `alwaysApply`. A file that is already a skill keeps its other fields in the skills it becomes, and a Cursor rule keeps its own frontmatter. The name comes from the file, without accents; the description is what the agent reads to decide when to use the skill or rule.
+
+The box lists what it will write before anything happens. It never replaces a file: one that is already there is shown as kept and left as it is, and a folder on the way that is a link is refused. Only the saved file goes out, not unsaved changes. Advanced mode shows the text of each file. Prompts have no export, since they are sent as messages.
+
 ## Fill and try a prompt
 
 These panels appear beside the editor in the Prompt / Megaprompt area. Values and answers are stored on this computer for that file and never go into it.

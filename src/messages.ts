@@ -134,6 +134,16 @@ const TABLE: [vi: string, en: string][] = [
   ['Đã dừng công cụ {} vì chạy quá lâu hoặc trả về quá nhiều.', 'Command-line tool {} was stopped because it took too long or wrote too much.'],
   ['Công cụ {} không trả về kết quả dùng được. Hãy chạy nó một lần trong terminal để xem đã cập nhật và đăng nhập chưa.', 'Command-line tool {} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.'],
   ['Đã dừng công cụ {}.', 'Command-line tool {} was stopped.'],
+  // Export
+  ['Không tìm thấy thư mục để xuất.', 'The folder to export to was not found.'],
+  ['Không xuất vào thư mục metadata của app.', 'Cannot export into the app\'s metadata folder.'],
+  ['Chọn ít nhất một chỗ để xuất.', 'Choose at least one place to export to.'],
+  ['Có định dạng xuất không hợp lệ.', 'An export format is not valid.'],
+  ['Tên chỉ dùng chữ thường không dấu, số và dấu gạch ngang, tối đa 64 ký tự.', 'The name may use lowercase letters without accents, digits and hyphens, up to 64 characters.'],
+  ['Tên skill của Claude không được chứa "anthropic" hoặc "claude".', 'A Claude skill name must not contain "anthropic" or "claude".'],
+  ['Skill và rule của Cursor cần một mô tả: agent dựa vào đó để biết khi nào dùng.', 'Skills and Cursor rules need a description: the agent reads it to know when to use them.'],
+  ['Mô tả dài quá 1024 ký tự.', 'The description is longer than 1,024 characters.'],
+  ['Mô tả không được chứa thẻ XML.', 'The description must not contain XML tags.'],
   // Models on this computer
   ['HTTP {}', 'HTTP {}'],
   ['Không kết nối được {} trên máy này. Hãy mở nó và bật server, rồi thử lại.', 'Could not reach {} on this computer. Open it and start its server, then try again.'],
