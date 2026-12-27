@@ -22,17 +22,24 @@ test('command-line tools: prompt through stdin, fixed safe arguments, empty fold
     assert.match((await callCli('claude-cli', 'default', 'x')).error!, /claude was not found/);
     process.env.PATH = `${bin}${path.delimiter}${before}`;
     fakeCli(bin, 'claude', `console.log(JSON.stringify({ result: JSON.stringify({ args, input, files }), is_error: false, usage: { input_tokens: 5, output_tokens: 7 }, modelUsage: { 'some-model': {} } }));`);
-    fakeCli(bin, 'codex', `console.error('progress'); console.log(JSON.stringify({ args, input, files }));`);
+    // Codex writes one event a line; the answer is the last agent message, and every turn reports its usage.
+    fakeCli(bin, 'codex', `console.error('progress'); for (const event of [{ type: 'thread.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'draft' } }, { type: 'turn.completed', usage: { input_tokens: 3, output_tokens: 4, reasoning_output_tokens: 1 } },
+      { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ args, input, files }) } }, { type: 'turn.completed', usage: { input_tokens: 2, output_tokens: 1 } }]) console.log(JSON.stringify(event)); console.log('not an event');`);
     fakeCli(bin, 'gemini', `console.log('notice'); console.log(JSON.stringify({ response: JSON.stringify({ args, input, files }) }));`);
     const text = 'Việt "quoted" & %PATH% $(x)\n'.repeat(3000);
     const expected: Record<string, string[]> = {
       'claude-cli': ['-p', '--safe-mode', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--model', 'm-1'],
-      'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--model', 'm-1', '-'],
+      'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--model', 'm-1', '-'],
       'gemini-cli': ['--output-format', 'json', '--model', 'm-1'] };
     for (const [id, args] of Object.entries(expected)) {
       const result = await callProvider({ modelConfig: { provider: id, modelName: 'm-1', temperature: 0 }, systemInstruction: 'POLICY' }, text, provider(id));
       assert.equal(result.success, true, id); assert.deepEqual(JSON.parse(result.text), { args, input: `POLICY\n\n${text}`, files: [] });
-      if (id === 'claude-cli') { assert.equal(result.tokensUsed, 12); assert.equal(result.actualModel, 'some-model'); }
+      if (id === 'claude-cli') { assert.equal(result.tokensUsed, 12); assert.deepEqual(result.usage, { input: 5, output: 7 }); assert.equal(result.actualModel, 'some-model'); }
+      if (id === 'codex-cli') { assert.equal(result.tokensUsed, 10); assert.deepEqual(result.usage, { input: 5, output: 5, reasoning: 1 }); }
+      // The reasoning level reaches each tool in its own form, and nothing else typed reaches the command line.
+      const effort = { 'claude-cli': ['--effort', 'low'], 'codex-cli': ['-c', 'model_reasoning_effort=low'], 'gemini-cli': [] }[id]!;
+      assert.deepEqual(JSON.parse((await callCli(id, 'm-1', 'x', undefined, 'low')).text).args, [...args.filter(a => a !== '-'), ...effort, ...(args.includes('-') ? ['-'] : [])]);
+      for (const bad of ['low high', 'ultra', '"x"', 'low&calc']) assert.match((await callCli(id, 'm-1', 'x', undefined, bad)).error!, /not allowed/);
       assert.equal(JSON.parse((await callCli(id, 'default', 'x')).text).args.includes('--model'), false);
       for (const bad of ['a & calc', '--help', 'x"y', '%PATH%', 'a|b', 'a\nb']) assert.match((await callCli(id, bad, 'x')).error!, /not allowed/);
     }

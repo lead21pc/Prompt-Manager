@@ -20,6 +20,8 @@ export interface OperationRequest {
   selections: TextSelection[];
   diff?: { left: ComparisonSource; right: ComparisonSource; leftHash: string; rightHash: string; factIds: string[] };
   userRequest?: string; fullDocument?: boolean; provider: string; model: string;
+  /** Reasoning level; left out, the tool or provider decides. */
+  effort?: string;
 }
 /** Text can establish these. It cannot establish that a model misbehaved, so no class claims an observed failure. */
 export type AuditClass = 'rule-conflict' | 'wording-regression' | 'regression-risk' | 'tradeoff' | 'compression' | 'ambiguity' | 'format-only' | 'unclassified';
@@ -46,5 +48,5 @@ export interface ResolvedOperation {
 export interface OperationResponse extends ResolvedOperation {
   operation: LlmOperation; result?: OperationResult;
   execution: { requestedProvider: string; requestedModel: string; actualProvider: string; actualModel?: string;
-    success: boolean; error?: string; latencyMs: number; tokensUsed?: number };
+    success: boolean; error?: string; latencyMs: number; tokensUsed?: number; usage?: { input?: number; output?: number; reasoning?: number } };
 }

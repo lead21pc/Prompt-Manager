@@ -2,11 +2,14 @@ import { GoogleGenAI } from "@google/genai";
 import { callCli, findCli, isCli } from "./cli-provider";
 import type { AIIntegrationState, ModelConfig } from "../src/types";
 
+export interface Usage { input?: number; output?: number; reasoning?: number }
 export interface ProviderResult {
   text: string;
   success: boolean;
   error?: string;
   tokensUsed?: number;
+  /** Tokens by kind, when the provider reports them. Reasoning is part of output. */
+  usage?: Usage;
   actualModel?: string;
   /** The model stopped at its output-token limit, so text is incomplete. */
   truncated?: boolean;
@@ -33,7 +36,7 @@ export async function callProvider(
   const settings = state?.providers[provider];
   const fail = (error: string): ProviderResult => ({ text: "", success: false, error });
   if (settings?.enabled === false) return fail(`Provider ${provider} is disabled.`);
-  if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content);
+  if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", version.systemInstruction ? `${version.systemInstruction}\n\n${content}` : content, undefined, config.effort);
   const key = settings?.apiKey || (provider === "gemini" ? process.env.GEMINI_API_KEY : "");
   if (!["lmstudio", "ollama"].includes(provider) && (!key || key === "not-needed")) {
     return fail(`API key for ${provider} is not configured.`);

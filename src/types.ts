@@ -1,4 +1,4 @@
-export interface ModelConfig { provider?: string; modelName: string; temperature?: number; maxOutputTokens?: number; topP?: number }
+export interface ModelConfig { provider?: string; modelName: string; temperature?: number; maxOutputTokens?: number; topP?: number; effort?: string }
 /** The prompt library of versions before 0.2, as stored in db.json. Read only by the export. */
 export interface OldPrompt {
   id: string; name?: string; description?: string; tags?: string[]; activeVersionId?: string;
