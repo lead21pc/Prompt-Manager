@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHECKS_TEMPLATE, isCheckFile, parseChecks, scanCheck } from '../src/check-sets';
+import { CHECKS_TEMPLATE, isCheckFile, parseChecks, scanCheck, slowRegex } from '../src/check-sets';
 import { WorkspaceStore } from '../backend/workspace';
 import { previewOperation } from '../backend/llm-operation';
 
@@ -36,4 +36,15 @@ test('an audit carries the person’s checks to the model as data, and nothing e
     assert.throws(() => previewOperation(store, { ...request, checks: [{ ...checks[0], must: [1] as any }] }), /Bộ câu hỏi riêng/);
     assert.throws(() => previewOperation(store, { ...request, checks: Array(61).fill(checks[0]) }), /Bộ câu hỏi riêng/);
   } finally { store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
+});
+
+test('a shared set cannot freeze the window with a regular expression that takes exponential time', () => {
+  for (const slow of ['(\\w+\\s?)+$', '(a+)+', '(a|b)*', '(a{2,})*', '(a+){2,}', '((a+))+', '(\\w)\\1']) assert.equal(slowRegex(slow), true, slow);
+  for (const fine of ['\\b(never|always|must)\\b', 'don.t know', '[(]+x', '(ab)+', '\\(a+\\)+', '(?:a*)?', '((a)+)']) assert.equal(slowRegex(fine), false, fine);
+  const set = parseChecks('# Shared\n## Question\nMust have: /(\\w+\\s?)+$/, ask\nMust not have: /(a|aa)+/');
+  assert.deepEqual([set.checks[0].must, set.checks[0].never], [['ask'], []]);
+  // A bar or a comma inside a regular expression belongs to it.
+  assert.deepEqual(parseChecks('# S\n## Q\nMust have: /\\b(never|always)\\b/, /a{1,3}b/ | plain, two words').checks[0].must, ['/\\b(never|always)\\b/', '/a{1,3}b/', 'plain', 'two words']);
+  assert.equal(set.problems.length, 2); assert.match(set.problems[0][1], /is skipped: a repeated group/);
+  const start = performance.now(); scanCheck(set.checks[0], `${'a'.repeat(40)}!`); assert.ok(performance.now() - start < 100);
 });

@@ -15,10 +15,35 @@ const LABELS = {
   never: /^(cấm có|không được có|must not have|must not include)\s*:\s*/i,
 };
 const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'check';
-const words = (text: string) => text.split(/\s*[,|]\s*/).map(w => w.trim()).filter(Boolean);
+/** Words are separated by commas or bars, except inside a /regular expression/, which may hold both. */
+const words = (text: string) => (text.match(/\s*\/(?:\\.|[^/\\])+\/(?=\s*(?:[,|]|$))|[^,|]+/g) || []).map(w => w.trim()).filter(Boolean);
+/**
+ * Whether a regular expression can take exponential time, which would freeze the window on a long line: a repeated group
+ * that itself repeats or has alternatives, as in (a+)+ or (\w|\d)*, or a backreference. Some safe patterns are refused too; they can be written without the repeated group.
+ */
+export function slowRegex(source: string) {
+  if (/\\[1-9]|\\k</.test(source)) return true;
+  const open: boolean[] = [];
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') { for (i++; i < source.length && source[i] !== ']'; i++) if (source[i] === '\\') i++; continue; }
+    if (c === '(') { open.push(false); continue; }
+    const repeats = (at: number) => '*+'.includes(source[at]) || /^\{\d*,\d*\}/.test(source.slice(at));
+    if (c === ')') {
+      const inner = open.pop() ?? false;
+      if (inner && repeats(i + 1)) return true;
+      if (open.length) open[open.length - 1] ||= inner || repeats(i + 1);
+      continue;
+    }
+    if (open.length && (c === '|' || repeats(i))) open[open.length - 1] = true;
+  }
+  return false;
+}
 /** A word between slashes is a regular expression, matched without regard to case. */
 export function pattern(word: string): RegExp | null {
   const re = /^\/(.+)\/$/.exec(word);
+  if (re && slowRegex(re[1])) return null;
   try { return re ? new RegExp(re[1], 'iu') : new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu'); }
   catch { return null; }
 }
@@ -47,6 +72,7 @@ export function parseChecks(text: string): CheckSet {
     if (label === 'look' || !label) current.look = `${current.look ? `${current.look} ` : ''}${label ? line.replace(LABELS.look, '') : line.replace(/^[-*+]\s+/, '')}`.slice(0, LIMITS.text);
     else for (const word of words(line.replace(LABELS[label], ''))) {
       if (current[label].length >= LIMITS.words || word.length > LIMITS.word) continue;
+      if (/^\/(.+)\/$/.test(word) && slowRegex(word.slice(1, -1))) { problems.push([`Bỏ qua “${word}” ở câu “${current.ask}”: một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app trên dòng dài. Viết lại không lặp nhóm.`, `“${word}” under “${current.ask}” is skipped: a repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app on a long line. Write it without repeating the group.`]); continue; }
       if (!pattern(word)) { problems.push([`“${word}” ở câu “${current.ask}” không phải regex hợp lệ.`, `“${word}” under “${current.ask}” is not a valid regex.`]); continue; }
       current[label].push(word);
     }

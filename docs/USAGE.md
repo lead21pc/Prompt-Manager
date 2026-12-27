@@ -170,7 +170,7 @@ Must not have: obviously, simply, just do
 - **Must not have:** (or `Cấm có:`) lists words that should not appear.
 - Separate words with commas or `|`. A word matches whole and ignores case; write `/…/` for a regular expression.
 
-Under each question the app shows what it found: the line of a wanted word, the list when none of them appears, and the line of each forbidden word. Finding a word is a hint, not an answer: you still decide fine or problem. A set has at most 60 questions; a mistake in the file, such as an invalid regular expression, is shown above the questions.
+Under each question the app shows what it found: the line of a wanted word, the list when none of them appears, and the line of each forbidden word. Finding a word is a hint, not an answer: you still decide fine or problem. A set has at most 60 questions; a mistake in the file, such as an invalid regular expression, is shown above the questions. A regular expression that could take very long on a long line, such as a repeated group with a repetition or alternatives inside, as in `(a+)+`, is skipped with a note; write it without repeating the group.
 
 With **Ask an AI** and the Audit operation, the chosen set goes along with the text, and each question the text fails comes back as a finding owned by that question. A set holds text only and runs no code, so it is safe to share.
 

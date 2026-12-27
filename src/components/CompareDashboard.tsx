@@ -8,6 +8,7 @@ import { deploymentTargets, detectPlatform, measure, targetLimit } from '../inst
 import { copyText } from './clipboard';
 import { ExpandButton, usePopout } from './popout';
 import AgentBox from './AgentBox';
+import { slowRegex } from '../check-sets';
 import type { Choice, Usage } from './AgentBox';
 import { keep, stored } from '../storage';
 import { toMessage, useUi } from '../settings';
@@ -107,7 +108,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
   const join = (r: Rewording) => decide({ ...decided, join: [...decided.join, [r.lost.oldUnit!, r.added.newUnit!]] });
   const split = (d: Difference) => decide({ ...decided, join: decided.join.filter(([x, y]) => x !== d.oldUnit || y !== d.newUnit) });
   const reject = (r: Rewording) => decide({ ...decided, no: [...decided.no, rewordingKey(r)] });
-  const regex = useMemo(() => { if (!pattern.trim()) return null; try { return new RegExp(pattern, 'iu'); } catch { return undefined; } }, [pattern]);
+  const slow = slowRegex(pattern), regex = useMemo(() => { if (!pattern.trim()) return null; if (slowRegex(pattern)) return undefined; try { return new RegExp(pattern, 'iu'); } catch { return undefined; } }, [pattern]);
   const matched = regex ? list.filter(d => regex.test(d.oldText || '') || regex.test(d.newText || '')) : list;
   const inSection = section === null ? matched : matched.filter(d => sectionOf(d) === section), counts = count(inSection);
   const kinds = only ? inSection.filter(d => d.kind === only) : inSection, shown = maybeOnly ? kinds.filter(d => maybeOf.has(d.id)) : kinds;
@@ -245,7 +246,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
           <input type="range" min={PAIRING.min * 100} max={PAIRING.max * 100} step={5} value={Math.round(pairing * 100)} onChange={e => { const v = Number(e.target.value) / 100; setPairing(v); keep(PAIRING_KEY, v); }} /></label>
         <p><small>{L('Hai câu chung từ ít nhất ngần này thì tính là một câu được viết lại (Đổi); thấp hơn thì là một câu Mất và một câu Thêm. Mặc định 50%. Câu bạn tự ghép thì luôn là Đổi.', 'Two sentences that share at least this many words count as one reworded sentence (Changed); below it, one Lost and one Added. The default is 50%. Sentences you joined are always Changed.')}</small></p>
         <label>{L('Lọc bằng regex', 'Filter with a regex')}<input value={pattern} spellCheck={false} placeholder="\b(never|always|must)\b" onChange={e => setPattern(e.target.value)} aria-invalid={regex === undefined || undefined} /></label>
-        <p><small>{regex === undefined ? <span role="alert">{L('Biểu thức chưa hợp lệ.', 'The expression is not valid.')}</span> : regex ? L(`Khớp ${n(matched.length)} / ${n(list.length)} chỗ, trên câu của A hoặc B, không phân biệt hoa thường.`, `Matches ${n(matched.length)} of ${n(list.length)}, in the sentence of A or B, ignoring case.`) : L('Áp dụng cho Tổng quan, Khác biệt và những gì gửi cho agent.', 'Applies to the Overview, the Differences and what is sent to the agent.')}</small></p>
+        <p><small>{regex === undefined ? <span role="alert">{slow ? L('Một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app; viết lại không lặp nhóm.', 'A repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app; write it without repeating the group.') : L('Biểu thức chưa hợp lệ.', 'The expression is not valid.')}</span> : regex ? L(`Khớp ${n(matched.length)} / ${n(list.length)} chỗ, trên câu của A hoặc B, không phân biệt hoa thường.`, `Matches ${n(matched.length)} of ${n(list.length)}, in the sentence of A or B, ignoring case.`) : L('Áp dụng cho Tổng quan, Khác biệt và những gì gửi cho agent.', 'Applies to the Overview, the Differences and what is sent to the agent.')}</small></p>
       </section>
       <section>
         <h2>{L('Request sẽ gửi', 'The request to send')}{calls > 1 && ` · ${L('lần', 'call')} 1/${n(calls)}`}</h2>
