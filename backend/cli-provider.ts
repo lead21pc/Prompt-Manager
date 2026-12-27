@@ -6,13 +6,18 @@ import type { ProviderResult, Usage } from './execution';
 
 /** Stored as the model name when the tool should use the model it is set up with. */
 export const TOOL_DEFAULT = 'default';
-type Read = { text?: unknown; failed?: boolean; tokensUsed?: number; usage?: Usage; actualModel?: string };
+/** failure: the tool's own words about what went wrong. They are only sorted into a cause and never shown, since they can hold account details. */
+type Read = { text?: unknown; failed?: boolean; failure?: string; tokensUsed?: number; usage?: Usage; actualModel?: string };
 /** system: how the app's instructions reach the tool; by default they open the prompt. env: switches that keep the person's own setup out. */
-type Tool = { command: string; args: string[]; modelFlag: string; effort: (level: string) => string[]; last?: string; system?: string[]; env?: Record<string, string>; read: (stdout: string) => Read };
+/** levels: the only reasoning levels a tool takes, when it takes fewer than all. slug: a tool that names the model and its level in one word. input: how the prompt is written to stdin. */
+type Tool = { command: string; args: string[]; modelFlag: string; effort: (level: string) => string[]; last?: string[]; system?: string[]; env?: Record<string, string>;
+  levels?: string[]; slug?: (model: string, level?: string) => string; input?: (prompt: string) => string; read: (stdout: string) => Read };
 /** Written into the tool's empty folder, so that no text from the app goes on a command line. */
 const SYSTEM_FILE = 'system.md';
 const sum = (usage: Usage) => (usage.input || 0) + (usage.output || 0);
 const json = (stdout: string) => JSON.parse(stdout.slice(stdout.indexOf('{')));
+const lines = (stdout: string) => stdout.split('\n').flatMap(line => { try { const value = JSON.parse(line); return value && typeof value === 'object' ? [value] : []; } catch { return []; } });
+const words = (value: unknown) => typeof value === 'string' ? value : value && typeof value === 'object' ? JSON.stringify(value) : '';
 /** Only these programs can be started. Each uses the person's own sign-in, and none may change files: Claude gets no tools, Codex a read-only sandbox, Gemini refuses actions that need approval.
  * The person's own instructions for a tool (CLAUDE.md, Codex's config) stay out: they would change the answer and cost tokens on every call. */
 const TOOLS: Record<string, Tool> = {
@@ -20,24 +25,40 @@ const TOOLS: Record<string, Tool> = {
   'claude-cli': { command: 'claude', args: ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands'], modelFlag: '--model', effort: level => ['--effort', level],
     system: ['--system-prompt-file', SYSTEM_FILE], env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     read: stdout => { const d = json(stdout), u = d.usage, usage = u && { input: ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].reduce((n, key) => n + (u[key] || 0), 0), output: u.output_tokens || 0 };
-      return { text: d.result, failed: d.is_error, actualModel: Object.keys(d.modelUsage || {})[0], usage, tokensUsed: usage && sum(usage) }; } },
+      return { text: d.result, failed: d.is_error, failure: d.is_error ? `${words(d.result)} ${words(d.subtype)} ${words(d.api_error_status)}` : '', actualModel: Object.keys(d.modelUsage || {})[0], usage, tokensUsed: usage && sum(usage) }; } },
   // Events, one JSON object a line: the answer is the last agent message, the usage is on each finished turn.
-  'codex-cli': { command: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--ignore-user-config'], modelFlag: '--model', last: '-',
+  'codex-cli': { command: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--ignore-user-config'], modelFlag: '--model', last: ['-'],
     system: ['-c', `model_instructions_file=${SYSTEM_FILE}`],
     // A value that is not TOML is read as plain text, so the level needs no quotes on the command line.
     effort: level => ['-c', `model_reasoning_effort=${level}`],
     read: stdout => {
-      let text: unknown, failed = false, usage: Usage | undefined;
-      for (const line of stdout.split('\n')) {
-        let event: any; try { event = JSON.parse(line); } catch { continue; }
-        if (event?.type === 'item.completed' && event.item?.type === 'agent_message') text = event.item.text;
-        if (event?.type === 'turn.failed' || event?.type === 'error') failed = true;
+      let text: unknown, failed = false, failure = '', usage: Usage | undefined;
+      for (const event of lines(stdout)) {
+        if (event.type === 'item.completed' && event.item?.type === 'agent_message') text = event.item.text;
+        if (event.type === 'turn.failed' || event.type === 'error') { failed = true; failure += ` ${words(event.message)} ${words(event.error)}`; }
         if (event?.type === 'turn.completed' && event.usage) { const u = event.usage, before = usage || {};
           usage = { input: (before.input || 0) + (u.input_tokens || 0), output: (before.output || 0) + (u.output_tokens || 0), reasoning: (before.reasoning || 0) + (u.reasoning_output_tokens || 0) }; }
       }
-      return { text, failed, usage, tokensUsed: usage && sum(usage) };
+      return { text, failed, failure, usage, tokensUsed: usage && sum(usage) };
     } },
-  'gemini-cli': { command: 'gemini', args: ['--output-format', 'json'], modelFlag: '--model', effort: () => [], read: stdout => { const d = json(stdout); return { text: d.response, failed: !!d.error }; } },
+  // Antigravity, which serves Gemini to personal Google accounts. Plan mode in a sandbox, and the prompt as one JSON message on stdin, since -p would take it on the command line.
+  'agy-cli': { command: 'agy', args: ['--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'plan', '--sandbox', '--disable-slash-commands'], modelFlag: '--model', last: ['-p', ''],
+    effort: () => [], levels: ['low', 'medium', 'high', 'xhigh'],
+    slug: (model, level) => /-(low|medium|high|xhigh)$/.test(model) ? model : `${model}-${level || 'low'}`,
+    input: prompt => `${JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } })}\n`,
+    read: stdout => {
+      let text: unknown, failed = false, failure = '', usage: Usage | undefined;
+      for (const event of lines(stdout)) {
+        if (typeof event.response === 'string') text = event.response;
+        else if (event.type === 'result' && typeof event.result === 'string') text = event.result;
+        else if (event.type === 'assistant' && Array.isArray(event.message?.content)) text = event.message.content.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('');
+        if (event.error || event.is_error || (typeof event.status === 'string' && event.status !== 'SUCCESS')) { failed = true; failure += ` ${words(event.error)} ${words(event.status)}`; }
+        const u = event.usage; if (u && typeof u === 'object') usage = { input: u.input_tokens || 0, output: (u.output_tokens || 0) + (u.thinking_tokens || 0), reasoning: u.thinking_tokens || 0 };
+      }
+      return { text, failed, failure, usage, tokensUsed: usage && sum(usage) };
+    } },
+    // Gemini CLI serves Google Workspace accounts and API keys, no longer personal accounts.
+  'gemini-cli': { command: 'gemini', args: ['--output-format', 'json'], modelFlag: '--model', effort: () => [], read: stdout => { const d = json(stdout); return { text: d.response, failed: !!d.error, failure: words(d.error) }; } },
 };
 export const isCli = (provider: string) => Object.hasOwn(TOOLS, provider);
 
@@ -50,6 +71,12 @@ export function findCli(provider: string): string | undefined {
   }
 }
 
+/** Sorts a tool's own error words into a cause a person can act on. The words themselves are never shown. */
+export function cause(failure: string): 'sign-in' | 'quota' | 'model' | undefined {
+  if (/rate.?limit|usage limit|quota|too many requests|\b429\b|limit (reached|exceeded)|resource.?exhausted/i.test(failure)) return 'quota';
+  if (/\bmodel\b/i.test(failure) && /not (found|available|supported)|does not exist|unknown|invalid|no access|not allowed/i.test(failure)) return 'model';
+  if (/log ?in|sign ?in|unauthori[sz]ed|authenticat|credential|\b401\b|expired/i.test(failure)) return 'sign-in';
+}
 /** Reasoning levels the tools take. Nothing else reaches their command line. */
 export const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export async function callCli(provider: string, model: string, prompt: string, timeout = 300000, effort?: string, system = ''): Promise<ProviderResult> {
@@ -58,9 +85,10 @@ export async function callCli(provider: string, model: string, prompt: string, t
   if (!file) return fail(`Command-line tool ${tool.command} was not found on this computer.`);
   // The model is the only argument a person can type, and Windows runs .cmd files through a shell.
   if (model !== TOOL_DEFAULT && !/^[A-Za-z0-9][\w.:/-]*$/.test(model)) return fail(`Model name for ${tool.command} contains characters that are not allowed.`);
-  if (effort && !EFFORTS.includes(effort)) return fail(`Reasoning level ${effort} is not allowed.`);
-  const own = !!(system && tool.system), args = [...tool.args, ...(model === TOOL_DEFAULT ? [] : [tool.modelFlag, model]), ...(effort ? tool.effort(effort) : []), ...(own ? tool.system! : []), ...(tool.last ? [tool.last] : [])];
-  // An empty folder, so the tool does not pick up any project's instructions or files. Claude's safe mode also leaves out the person's own global ones.
+  if (effort && (!EFFORTS.includes(effort) || (tool.levels && !tool.levels.includes(effort)))) return fail(`Reasoning level ${effort} is not allowed.`);
+  const named = model === TOOL_DEFAULT ? [] : [tool.modelFlag, tool.slug ? tool.slug(model, effort) : model];
+  const own = !!(system && tool.system), args = [...tool.args, ...named, ...(effort ? tool.effort(effort) : []), ...(own ? tool.system! : []), ...(tool.last || [])];
+  // An empty folder, so the tool does not pick up any project's instructions or files.
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-cli-'));
   try {
     if (own) fs.writeFileSync(path.join(cwd, SYSTEM_FILE), system);
@@ -71,11 +99,17 @@ export async function callCli(provider: string, model: string, prompt: string, t
     const timer = setTimeout(() => { stopped = true; stop(); }, timeout);
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; if (stdout.length > 4_000_000 && !stopped) { stopped = true; stop(); } });
     child.stdin.on('error', () => { /* The tool closed early; its exit code says why. */ });
-    child.stdin.end(own || !system ? prompt : `${system}\n\n${prompt}`);
+    const text = own || !system ? prompt : `${system}\n\n${prompt}`;
+    child.stdin.end(tool.input ? tool.input(text) : text);
     const code = await new Promise<number | null>((resolve, reject) => { child.on('error', reject).on('close', resolve); }).finally(() => clearTimeout(timer));
     if (stopped) return fail(`Command-line tool ${tool.command} was stopped because it took too long or wrote too much.`);
-    const result = code === 0 ? tool.read(stdout) : { failed: true };
-    if (!result.failed && typeof result.text === 'string' && result.text) return { text: result.text, success: true, tokensUsed: result.tokensUsed, usage: result.usage, actualModel: result.actualModel };
+    let result: Read = { failed: true };
+    try { result = tool.read(stdout); } catch { /* Not the tool's usual output. */ }
+    if (code === 0 && !result.failed && typeof result.text === 'string' && result.text) return { text: result.text, success: true, tokensUsed: result.tokensUsed, usage: result.usage, actualModel: result.actualModel };
+    const why = cause(result.failure || '');
+    if (why === 'quota') return fail(`Command-line tool ${tool.command} reached the usage limit of your account. Try again later, or ask another agent.`);
+    if (why === 'model') return fail(`Command-line tool ${tool.command} does not offer model ${model} on your account. Choose another model.`);
+    if (why === 'sign-in') return fail(`Command-line tool ${tool.command} is not signed in. Run it once in a terminal and sign in.`);
   } catch { /* Reported below; the tool's own output can contain account details. */ }
   finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }); }
   return fail(`Command-line tool ${tool.command} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.`);

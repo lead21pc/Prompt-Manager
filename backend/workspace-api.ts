@@ -2,7 +2,7 @@ import express, { Router } from 'express';
 import path from 'node:path';
 import type { AIIntegrationState, OldPrompt } from '../src/types';
 import { exportOldPrompts } from './old-prompts';
-import { runOperation, resolveOperation } from './llm-operation';
+import { previewOperation, runOperation, resolveOperation } from './llm-operation';
 import { ChangelogStore } from './changelog';
 import { VersionStore } from './versions';
 import { WorkspaceError, WorkspaceStore } from './workspace';
@@ -24,6 +24,9 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   });
   router.post('/llm-operation', (req, res, next) => {
     void runOperation(store, req.body, aiState()).then(result => res.json(result)).catch(next);
+  });
+  router.post('/llm-operation/preview', (req, res, next) => {
+    try { res.json(previewOperation(store, req.body)); } catch (error) { next(error); }
   });
   router.post('/llm-operation/validate', (req, res, next) => {
     try { res.json(resolveOperation(store, req.body)); } catch (error) { next(error); }

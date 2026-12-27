@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { callCli, findCli, isCli } from "./cli-provider";
+import { EFFORTS } from "./cli-provider";
 import type { AIIntegrationState, ModelConfig } from "../src/types";
 
 export interface Usage { input?: number; output?: number; reasoning?: number }
@@ -16,7 +17,7 @@ export interface ProviderResult {
 }
 
 // Thinking counts toward the limit on these providers; small local/OpenAI-compatible models reject a large one.
-export const outputLimit = (provider: string) => ['anthropic', 'gemini'].includes(provider) ? 16000 : 4096;
+export const outputLimit = (provider: string) => ['anthropic', 'gemini', 'openai'].includes(provider) ? 16000 : 4096;
 export const TRUNCATED_ERROR = 'Model dừng vì hết giới hạn token đầu ra; kết quả chưa đủ. Hãy chọn vùng nhỏ hơn.';
 
 export function publicAIState(state: AIIntegrationState): AIIntegrationState {
@@ -27,6 +28,18 @@ export function publicAIState(state: AIIntegrationState): AIIntegrationState {
   })) };
 }
 
+/** What an HTTP status from a provider means for the person. Provider bodies are never forwarded: they can echo credentials or request headers. */
+export function statusError(provider: string, status: number, model: string) {
+  if (status === 401 || status === 403) return `Provider ${provider} refused the API key (HTTP ${status}). Check the key and its permissions in Settings.`;
+  if (status === 404) return `Provider ${provider} does not offer model ${model} (HTTP 404). Choose another model.`;
+  if (status === 429) return `Provider ${provider} reached a rate or quota limit (HTTP 429). Try again later, or check the plan of the key.`;
+  if (status === 400 || status === 422) return `Provider ${provider} refused the request (HTTP ${status}). The model or one of its settings, such as the reasoning level, may not fit.`;
+  if (status >= 500) return `Provider ${provider} has a problem on its side (HTTP ${status}). Try again later.`;
+  return `Provider ${provider} returned HTTP ${status}.`;
+}
+const TIMEOUT = 180000;
+const failed = (provider: string, error: unknown) => (error as Error)?.name === "TimeoutError" || (error as Error)?.name === "AbortError"
+  ? `Provider ${provider} did not answer within ${TIMEOUT / 1000} seconds.` : `Could not reach provider ${provider}. Check the network and the base URL.`;
 // Do not forward provider bodies/errors: they can echo credentials or request headers.
 export async function callProvider(
   version: { modelConfig: ModelConfig; systemInstruction?: string }, content: string, state?: AIIntegrationState,
@@ -36,6 +49,7 @@ export async function callProvider(
   const settings = state?.providers[provider];
   const fail = (error: string): ProviderResult => ({ text: "", success: false, error });
   if (settings?.enabled === false) return fail(`Provider ${provider} is disabled.`);
+  if (config.effort && !EFFORTS.includes(config.effort)) return fail(`Reasoning level ${config.effort} is not allowed.`);
   if (isCli(provider)) return callCli(provider, config.modelName || settings?.defaultModel || "default", content, undefined, config.effort, version.systemInstruction);
   const key = settings?.apiKey || (provider === "gemini" ? process.env.GEMINI_API_KEY : "");
   if (!["lmstudio", "ollama"].includes(provider) && (!key || key === "not-needed")) {
@@ -45,14 +59,20 @@ export async function callProvider(
   if (!model) return fail(`Model for ${provider} is not configured.`);
   try {
     if (provider === "gemini") {
-      const ai = new GoogleGenAI({ apiKey: key!, ...(settings?.baseUrl ? { httpOptions: { baseUrl: settings.baseUrl } } : {}) });
+      const ai = new GoogleGenAI({ apiKey: key!, httpOptions: { timeout: TIMEOUT, ...(settings?.baseUrl ? { baseUrl: settings.baseUrl } : {}) } });
+      // Current Gemini models take a thinking level; a thinking budget is refused.
       const request = { model, contents: content, config: {
         systemInstruction: version.systemInstruction || undefined,
         temperature: config.temperature, maxOutputTokens: config.maxOutputTokens, topP: config.topP,
+        ...(config.effort ? { thinkingConfig: { thinkingLevel: config.effort as any } } : {}),
       } };
-      const result = await ai.models.generateContent(request);
+      let result;
+      try { result = await ai.models.generateContent(request); }
+      catch (error) { const status = (error as { status?: unknown })?.status; return fail(typeof status === "number" ? statusError(provider, status, model) : failed(provider, error)); }
       if (typeof result.text !== "string") return fail("Provider returned no text response.");
-      return { text: result.text, success: true, tokensUsed: result.usageMetadata?.totalTokenCount, actualModel: result.modelVersion,
+      const meta = result.usageMetadata, thoughts = meta?.thoughtsTokenCount || 0;
+      return { text: result.text, success: true, tokensUsed: meta?.totalTokenCount, actualModel: result.modelVersion,
+        usage: meta && { input: meta.promptTokenCount || 0, output: (meta.candidatesTokenCount || 0) + thoughts, reasoning: thoughts },
         truncated: result.candidates?.[0]?.finishReason === 'MAX_TOKENS' };
     }
     const defaults: Record<string, string> = {
@@ -73,32 +93,36 @@ export async function callProvider(
       ...(!anthropic && version.systemInstruction ? [{ role: "system", content: version.systemInstruction }] : []),
       { role: "user", content },
     ];
+    // Reasoning models refuse sampling settings, and OpenAI ones take max_completion_tokens.
+    const reasoning = !anthropic && !!config.effort;
     const response = await fetch(`${baseUrl.replace(/\/$/, "")}/${anthropic ? "messages" : "chat/completions"}`, {
-      method: "POST", headers, signal: AbortSignal.timeout(180000),
+      method: "POST", headers, signal: AbortSignal.timeout(TIMEOUT),
       // Current Anthropic models reject sampling parameters with HTTP 400; thinking also counts toward max_tokens.
       body: JSON.stringify({ model, messages,
-        max_tokens: config.maxOutputTokens ?? (anthropic ? 16000 : undefined),
-        ...(anthropic ? { system: version.systemInstruction || undefined }
-          : { temperature: config.temperature, top_p: config.topP }),
+        ...(anthropic ? { max_tokens: config.maxOutputTokens ?? 16000, system: version.systemInstruction || undefined, ...(config.effort ? { output_config: { effort: config.effort } } : {}) }
+          : reasoning ? { max_completion_tokens: config.maxOutputTokens, reasoning_effort: config.effort }
+          : { max_tokens: config.maxOutputTokens, temperature: config.temperature, top_p: config.topP }),
       }),
     });
-    if (!response.ok) return fail(`Provider ${provider} returned HTTP ${response.status}.`);
+    if (!response.ok) return fail(statusError(provider, response.status, model));
     const data: any = await response.json();
     if (anthropic && data.stop_reason === "refusal") return fail("Provider anthropic declined this request.");
     const text = anthropic ? data.content?.filter((part: any) => part.type === "text").map((part: any) => part.text).join("")
       : data.choices?.[0]?.message?.content;
     if (typeof text !== "string") return fail("Provider returned no text response.");
-    const tokensUsed = anthropic && typeof data.usage?.input_tokens === "number" && typeof data.usage?.output_tokens === "number"
-      ? data.usage.input_tokens + data.usage.output_tokens : data.usage?.total_tokens;
-    return { text, success: true, tokensUsed, actualModel: typeof data.model === 'string' ? data.model : undefined,
+    const u = data.usage || {}, number = (v: unknown) => typeof v === "number" ? v : 0;
+    const usage: Usage | undefined = anthropic ? (typeof u.input_tokens === "number" ? { input: u.input_tokens + number(u.cache_creation_input_tokens) + number(u.cache_read_input_tokens), output: number(u.output_tokens) } : undefined)
+      : typeof u.prompt_tokens === "number" ? { input: u.prompt_tokens, output: number(u.completion_tokens), reasoning: number(u.completion_tokens_details?.reasoning_tokens) } : undefined;
+    const tokensUsed = usage ? (usage.input || 0) + (usage.output || 0) : u.total_tokens;
+    return { text, success: true, tokensUsed, usage, actualModel: typeof data.model === 'string' ? data.model : undefined,
       truncated: anthropic ? data.stop_reason === "max_tokens" : data.choices?.[0]?.finish_reason === "length" };
-  } catch {
-    return fail(`Provider ${provider} request failed or timed out.`);
+  } catch (error) {
+    return fail(failed(provider, error));
   }
 }
 
 /** Sends one text as a user message and measures the wait. */
-export async function runText({ provider, model, text, temperature, maxOutputTokens }: { provider: string; model: string; text: string; temperature?: number; maxOutputTokens?: number }, state: AIIntegrationState) {
-  const start = performance.now(), result = await callProvider({ modelConfig: { provider, modelName: model, temperature, maxOutputTokens } }, text, state);
+export async function runText({ provider, model, text, temperature, maxOutputTokens, effort }: { provider: string; model: string; text: string; temperature?: number; maxOutputTokens?: number; effort?: string }, state: AIIntegrationState) {
+  const start = performance.now(), result = await callProvider({ modelConfig: { provider, modelName: model, temperature, maxOutputTokens, effort } }, text, state);
   return { ...result, latencyMs: Math.round(performance.now() - start) };
 }

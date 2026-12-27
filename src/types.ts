@@ -18,4 +18,6 @@ export interface AIProviderConfig {
 
 export interface AIIntegrationState {
   providers: Record<string, AIProviderConfig>;
+  /** The app version whose default models these are; older ones are moved to current models once. */
+  models?: string;
 }

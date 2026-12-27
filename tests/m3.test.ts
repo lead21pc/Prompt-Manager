@@ -117,7 +117,7 @@ test('M3 LLM: shared stub provider, relevant diff, provenance, proposed only, ed
     mode = 'error'; await assert.rejects(f.log.propose(request, state), /HTTP 503/);
     await assert.rejects(f.log.propose(request, { providers: {} }), /API key/);
     const timeout = AbortSignal.timeout; AbortSignal.timeout = () => AbortSignal.abort(new DOMException('Timeout', 'TimeoutError'));
-    try { await assert.rejects(f.log.propose(request, state), /timed out/); } finally { AbortSignal.timeout = timeout; }
+    try { await assert.rejects(f.log.propose(request, state), /did not answer within 180 seconds/); } finally { AbortSignal.timeout = timeout; }
     assert.equal(f.log.entries(f.workspace.id).length, before); f.restart(); assert.equal(f.log.entry(f.workspace.id, e.id).origin, 'llm');
   } finally { await new Promise<void>(r => server.close(() => r())); f.close(); }
 });

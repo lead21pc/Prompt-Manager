@@ -118,7 +118,7 @@ test('M2 operations: shared HTTP provider, four policies, provenance/usage, inva
     assert.match((await runOperation(f.store, request, { providers: { openai: { ...state.providers.openai, enabled: false } } })).execution.error!, /disabled/);
     assert.equal(calls.length, count, 'No fallback network call');
     const timeout = AbortSignal.timeout; AbortSignal.timeout = () => AbortSignal.abort(new DOMException('Timeout', 'TimeoutError'));
-    try { assert.match((await runOperation(f.store, request, state)).execution.error!, /timed out/); } finally { AbortSignal.timeout = timeout; }
+    try { assert.match((await runOperation(f.store, request, state)).execution.error!, /did not answer within 180 seconds/); } finally { AbortSignal.timeout = timeout; }
     mode = 'stale'; await assert.rejects(runOperation(f.store, request, state), /đã cũ/);
     for (const op of ['explain','audit','improve','predict'] as const) assert.throws(() => parseResult(op, '{}'), /Cấu trúc/);
   } finally { await new Promise<void>(r => stub.close(() => r())); f.close(); }

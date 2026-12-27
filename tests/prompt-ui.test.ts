@@ -52,7 +52,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
 
     // An installed tool is noticed and used without a key or a restart.
     await goTab(page, 'set'); const card = page.locator('#provider-card-claude-cli'); assert.match(await card.locator('summary').innerText(), /chưa thấy|đã thấy/);
-    fakeCli(bin, 'claude', `const sent = JSON.parse(input.slice(input.indexOf('\\n\\n{') + 2)); console.log(JSON.stringify({ result: JSON.stringify({ findings: [{ finding: 'Quá rộng', classification: 'ambiguity', evidence: sent.source.selections[0].selectedText, impact: 'i', uncertainty: 'u' }] }) }));`);
+    fakeCli(bin, 'claude', `const sent = JSON.parse(input.slice(input.indexOf('{'))); console.log(JSON.stringify({ result: JSON.stringify({ findings: [{ finding: 'Quá rộng', classification: 'ambiguity', evidence: sent.source.selections[0].selectedText, impact: 'i', uncertainty: 'u' }] }) }));`);
     await card.locator('summary').click(); await card.getByLabel('Cho phép dùng').check(); await page.getByRole('button', { name: 'Lưu kết nối', exact: true }).click(); await card.getByText('đã thấy trên máy', { exact: true }).waitFor();
     await goTab(page, 'audit'); await page.getByRole('button', { name: 'Nhờ AI kiểm tra', exact: true }).and(page.locator('[aria-pressed=true]')).waitFor();
     await paste.fill('Luôn đúng.'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click();

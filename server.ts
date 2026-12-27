@@ -5,6 +5,7 @@ import { createJsonStore } from "./backend/persistence";
 import { publicAIState, runText } from "./backend/execution";
 import { workspaceApi } from "./backend/workspace-api";
 import type { AIIntegrationState, AIProviderConfig, OldPrompt } from "./src/types";
+import { familyOf, instant, routeOf } from "./src/agents";
 
 export const app = express();
 // Binding to loopback does not stop DNS rebinding: a hostile page can still reach this server under its own hostname.
@@ -27,6 +28,7 @@ const PORT = 3000;
 const DB_PATH = process.env.PROMPT_MANAGER_DB_PATH || path.join(process.cwd(), "data", "db.json");
 
 const SEED_AI_STATE: AIIntegrationState = {
+  models: "0.4",
   providers: {
     gemini: {
       id: "gemini",
@@ -34,7 +36,7 @@ const SEED_AI_STATE: AIIntegrationState = {
       enabled: true,
       apiKey: process.env.GEMINI_API_KEY || "",
       baseUrl: "",
-      defaultModel: "gemini-3.5-flash"
+      defaultModel: "gemini-helium"
     },
     openai: {
       id: "openai",
@@ -42,7 +44,7 @@ const SEED_AI_STATE: AIIntegrationState = {
       enabled: false,
       apiKey: "",
       baseUrl: "https://api.openai.com/v1",
-      defaultModel: "gpt-4o"
+      defaultModel: "gpt-6.2-sol"
     },
     anthropic: {
       id: "anthropic",
@@ -50,7 +52,7 @@ const SEED_AI_STATE: AIIntegrationState = {
       enabled: false,
       apiKey: "",
       baseUrl: "https://api.anthropic.com/v1",
-      defaultModel: ""
+      defaultModel: "claude-sonnet-5-6"
     },
     openrouter: {
       id: "openrouter",
@@ -84,8 +86,8 @@ const SEED_AI_STATE: AIIntegrationState = {
       baseUrl: "",
       defaultModel: "custom-model"
     },
-    ...Object.fromEntries([["claude-cli", "Claude Code"], ["codex-cli", "Codex CLI"], ["gemini-cli", "Gemini CLI"]].map(([id, name]) =>
-      [id, { id, name, enabled: false, apiKey: "not-needed", baseUrl: "", defaultModel: "default" }]))
+    ...Object.fromEntries([["claude-cli", "Claude Code", "claude-sonnet-5-6"], ["codex-cli", "Codex CLI", "gpt-6.2-sol"], ["agy-cli", "Antigravity (agy)", "gemini-helium"], ["gemini-cli", "Gemini CLI (Workspace)", "default"]].map(([id, name, defaultModel]) =>
+      [id, { id, name, enabled: false, apiKey: "not-needed", baseUrl: "", defaultModel }]))
   }
 };
 
@@ -100,8 +102,15 @@ const store = createJsonStore<AppData>(DB_PATH, () => ({ aiState: structuredClon
 function readDb(): AppData {
   const db = store.read();
   db.aiState ??= structuredClone(SEED_AI_STATE);
-  // Providers added in a later version of the app.
-  for (const [id, provider] of Object.entries(SEED_AI_STATE.providers)) db.aiState.providers[id] ??= structuredClone(provider);
+  // Providers added in a later version of the app, names it gives them, and models it chose before 0.4 that are now retired or not the everyday one.
+  // Once, so that a person can still choose such a model afterwards.
+  const before04: Record<string, string[]> = db.aiState.models === "0.4" ? {} : { gemini: ["gemini-3.5-flash"], openai: ["gpt-4o"], anthropic: [""], "claude-cli": ["default"], "codex-cli": ["default"] };
+  for (const [id, provider] of Object.entries(SEED_AI_STATE.providers)) {
+    const stored = db.aiState.providers[id] ??= structuredClone(provider);
+    stored.name = provider.name;
+    if (before04[id]?.includes(stored.defaultModel)) stored.defaultModel = provider.defaultModel;
+  }
+  db.aiState.models = "0.4";
   return db;
 }
 
@@ -142,7 +151,9 @@ app.post("/api/ai/test", asyncRoute(async (req, res) => {
     apiKey: apiKey || existing.apiKey, baseUrl: baseUrl ?? existing.baseUrl,
     defaultModel: modelName || existing.defaultModel,
   };
-  const result = await runText({ provider: providerId, model: modelName || existing.defaultModel, text: "Respond with exactly the word 'OK'", maxOutputTokens: 5, temperature: 0 }, state);
+  // Agents with reasoning get their lowest level and room to think; a five-token limit would cut them off.
+  const model = modelName || existing.defaultModel, family = familyOf(providerId);
+  const result = await runText({ provider: providerId, model, text: "Respond with exactly the word 'OK'", ...(family ? { effort: instant(family, routeOf(providerId)!, model) } : { maxOutputTokens: 5, temperature: 0 }) }, state);
   res.status(result.success ? 200 : 400).json({ success: result.success,
     message: result.success ? "Provider connection verified." : result.error });
 }));
