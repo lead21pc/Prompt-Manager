@@ -21,8 +21,9 @@ const words = (value: unknown) => typeof value === 'string' ? value : value && t
 /** Only these programs can be started. Each uses the person's own sign-in, and none may change files: Claude gets no tools, Codex a read-only sandbox, Gemini refuses actions that need approval.
  * The person's own instructions for a tool (CLAUDE.md, Codex's config) stay out: they would change the answer and cost tokens on every call. */
 const TOOLS: Record<string, Tool> = {
-  // The app's instructions replace the tool's own, which are long and written for coding.
-  'claude-cli': { command: 'claude', args: ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands'], modelFlag: '--model', effort: level => ['--effort', level],
+  // The app's instructions replace the tool's own, which are long and written for coding. Only the settings of the empty folder load,
+  // so the person's own hooks and permissions stay out; the sign-in is not a setting and still works.
+  'claude-cli': { command: 'claude', args: ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--setting-sources', 'project'], modelFlag: '--model', effort: level => ['--effort', level],
     system: ['--system-prompt-file', SYSTEM_FILE], env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
     read: stdout => { const d = json(stdout), u = d.usage, usage = u && { input: ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'].reduce((n, key) => n + (u[key] || 0), 0), output: u.output_tokens || 0 };
       return { text: d.result, failed: d.is_error, failure: d.is_error ? `${words(d.result)} ${words(d.subtype)} ${words(d.api_error_status)}` : '', actualModel: Object.keys(d.modelUsage || {})[0], usage, tokensUsed: usage && sum(usage) }; } },

@@ -28,7 +28,7 @@ test('command-line tools: prompt through stdin, fixed safe arguments, empty fold
     fakeCli(bin, 'gemini', `console.log('notice'); console.log(JSON.stringify({ response: JSON.stringify({ args, input, files }) }));`);
     const text = 'Việt "quoted" & %PATH% $(x)\n'.repeat(3000);
     const expected: Record<string, string[]> = {
-      'claude-cli': ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--model', 'm-1', '--system-prompt-file', 'system.md'],
+      'claude-cli': ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands', '--setting-sources', 'project', '--model', 'm-1', '--system-prompt-file', 'system.md'],
       'codex-cli': ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--ignore-user-config', '--model', 'm-1', '-c', 'model_instructions_file=system.md', '-'],
       'gemini-cli': ['--output-format', 'json', '--model', 'm-1'] };
     for (const [id, args] of Object.entries(expected)) {
