@@ -72,7 +72,8 @@ test('a .patch that git applies to A to give B exactly, final newline included',
   try {
     for (const [a, b] of [['one\ntwo', 'one\nthree\n'], ['one\ntwo\n', 'one\nthree'], ['Nội dung cũ', 'Nội dung cũ\n'], ['a\r\nb\r\n', 'a\r\nc\r\n']]) {
       fs.writeFileSync(path.join(dir, 'A.md'), a); fs.writeFileSync(path.join(dir, 'p.patch'), patchText(a, b, 'A.md', 'A.md'));
-      const applied = spawnSync('git', ['apply', '--unsafe-paths', 'p.patch'], { cwd: dir, encoding: 'utf8' });
+      // Git for Windows turns autocrlf on by default, which would rewrite LF as CRLF on apply.
+      const applied = spawnSync('git', ['-c', 'core.autocrlf=false', 'apply', '--unsafe-paths', 'p.patch'], { cwd: dir, encoding: 'utf8' });
       assert.equal(applied.status, 0, applied.stderr); assert.equal(fs.readFileSync(path.join(dir, 'A.md'), 'utf8'), b, JSON.stringify([a, b]));
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
