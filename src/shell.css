@@ -363,6 +363,8 @@ body { overflow: hidden; }
   .dash .unseen p { margin: 0; }
   .dash .unseen button { flex: none; }
   .differences article > .shape { grid-column: 2 / -1; margin: 0; color: var(--soft); }
+  .differences article > p .from { color: var(--soft); }
+  .differences article > p.earlier { color: var(--soft); background: none; }
   .sections { display: grid; gap: 4px; }
   .sections > p { margin-bottom: 8px; }
   .r { display: grid; grid-template-columns: minmax(90px, 22%) minmax(0, 1fr) 3.2em; gap: 12px; align-items: center; min-height: 34px; text-align: start; }

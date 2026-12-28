@@ -67,6 +67,8 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     assert.equal(askedBodies[0].reasoning_effort, 'low'); await agent.getByText('Đã dùng').waitFor();
     assert.deepEqual(asked[0].source.differences.map((d: any) => d.kind), ['lost']); assert.match(asked[0].source.texts.b, /risky/);
     assert.match(await rows.innerText(), /Giữ nguyên\. Vẫn còn\.\s*AI chưa dẫn được nguyên văn/); assert.doesNotMatch(await rows.innerText(), /tự nghĩ ra/);
+    // Each opinion says what it was given under.
+    assert.equal(await dash.getByTestId('opinion-from').innerText(), 'openai/fixture · mức suy luận low · đã đọc cả hai bản · không có lời dặn thêm');
     await legend.getByRole('button', { name: 'Mất 1' }).click(); await dash.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('[data-meaning]').length === 4);
     assert.deepEqual(asked[1].source.differences.map((d: any) => d.kind).sort(), ['added', 'changed', 'moved']); assert.match(await dash.locator('article[data-kind=changed]').innerText(), /Yếu đi\. Chỉ còn hỏi khi rủi ro/);
     // The overview counts what the agent said.
@@ -78,9 +80,14 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await view('Kỹ thuật'); const tech = dash.getByTestId('technical');
     await tech.getByLabel('Chỉ dẫn hệ thống').waitFor(); assert.match(await tech.getByLabel('Nội dung request').innerText(), /Mark every claim that was not checked/);
     await tech.getByLabel('Lời dặn thêm cho agent').fill('Trả lời ngắn.'); await page.waitForFunction(() => /Trả lời ngắn\./.test(document.querySelector('[aria-label="Nội dung request"]')?.textContent || ''));
+    // Another level and instruction: the four opinions are an earlier ask, counted nowhere, and each says what it was.
+    await dash.getByTestId('stale-opinions').filter({ hasText: '4 ý kiến là của lần hỏi trước' }).waitFor(); assert.equal(await dash.locator('[data-meaning]').count(), 0);
+    await view('Khác biệt'); await dash.locator('article[data-kind=changed] .earlier').filter({ hasText: 'Ý kiến của lần hỏi trước (openai/fixture · mức suy luận low · đã đọc cả hai bản · không có lời dặn thêm): yếu đi.' }).waitFor();
+    await view('Tổng quan'); await overview.getByText('Chưa có ý kiến nào theo agent, mức suy luận và lời dặn thêm đang chọn. 4 ý kiến của lần hỏi trước không được tính.').waitFor(); await view('Kỹ thuật');
     await tech.getByLabel('Lọc bằng regex').fill('(never'); await tech.getByRole('alert').waitFor(); await tech.getByLabel('Lọc bằng regex').fill('claim|tested|touched'); await tech.getByText('Khớp 3 / 4 chỗ').waitFor();
     await dash.getByRole('button', { name: 'Hỏi về 3 chỗ' }).click(); await page.waitForFunction(() => document.querySelectorAll('.calls tbody tr').length === 3); assert.deepEqual([askedBodies.length, askedBodies[2].reasoning_effort, askedBodies[2].temperature], [3, 'high', undefined]);
-    assert.match(JSON.parse(askedBodies[2].messages.at(-1).content).userRequest, /Trả lời ngắn\./); assert.match(await tech.locator('table tbody tr').first().innerText(), /openai\/fixture\s+high\s+3/);
+    assert.match(JSON.parse(askedBodies[2].messages.at(-1).content).userRequest, /Trả lời ngắn\./);
+    await dash.getByTestId('stale-opinions').filter({ hasText: '1 ý kiến là của lần hỏi trước' }).waitFor(); assert.match(await tech.locator('table tbody tr').first().innerText(), /openai\/fixture\s+high\s+3/);
     await tech.getByLabel('Lọc bằng regex').fill('');
     // A threshold of 90% no longer pairs the reworded rule; answers stay with their sentences, so only the two new ones are asked about, as the server lists them.
     await tech.getByLabel(/Ngưỡng giống nhau/).fill('90'); await legend.getByRole('button', { name: 'Mất 2' }).waitFor(); await legend.getByRole('button', { name: 'Thêm 2' }).waitFor();

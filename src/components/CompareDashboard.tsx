@@ -35,6 +35,10 @@ function keepDecisions(pair: string, value: Decisions) {
   keep(JOINED, Object.fromEntries([...(value.join.length || value.no.length ? [[pair, value]] : []), ...rest].slice(0, 100)));
 }
 /** One call to an agent, kept on this computer for the Technical view. Holds no text of the prompts. */
+/** What an opinion was given under: the agent, its reasoning level, the extra instruction, and whether it read both versions or only the list. */
+type From = { by: string; effort: string; instruction: string; full: boolean };
+/** of names the conditions the opinion holds for; under other conditions it is an earlier answer that counts nowhere. */
+type Said = MeaningItem & { from: From; of: string };
 type Call = { at: string; provider: string; model: string; effort?: string; items: number; input: number; output: number; reasoning: number; ms: number; error?: Message };
 const readLog = () => { const list = stored<any>(LOG, []); return (Array.isArray(list) ? list.filter(c => c && typeof c.at === 'string' && typeof c.model === 'string') : []) as Call[]; };
 const readPairing = () => { const v = stored<any>(PAIRING_KEY, PAIRING.default); return typeof v === 'number' && v >= PAIRING.min && v <= PAIRING.max ? v : PAIRING.default; };
@@ -103,14 +107,17 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
   const [only, setOnly] = useState<DifferenceKind | ''>(''), [focus, setFocus] = useState(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
   const [choice, setChoice] = useState<Choice | null>(null), [estimate, setEstimate] = useState<number>(), [used, setUsed] = useState<Usage>({ input: 0, output: 0, reasoning: 0, calls: 0 });
   // Kept by sentence, not by number: a new pairing or a join numbers the list anew.
-  const [answers, setAnswers] = useState<Record<string, MeaningItem>>({}), [by, setBy] = useState(''), [partial, setPartial] = useState(false), [log, setLog] = useState(readLog);
+  const [answers, setAnswers] = useState<Record<string, Said>>({}), [basis, setBasis] = useState<Choice | null>(null), [log, setLog] = useState(readLog);
   const [note2, setNote2] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<Message>(''), [note, setNote] = useState<Message>(''), generation = useRef(0), counting = useRef(0);
   const [preview, setPreview] = useState<{ system: string; content: string; inputTokens: number; command?: { line: string; systemFile?: string; env: string[]; stdin: string } } | null>(null), [previewError, setPreviewError] = useState<Message>('');
   const [target, setTarget] = useState(() => { const saved = stored<string>(TARGET, ''), found = detectPlatform(result.right.relativePath || ''), has = (id: string) => deploymentTargets.some(t => t.id === id && t.limit);
     return has(saved) ? saved : deploymentTargets.find(t => t.limit && found && (t.id === found || t.id.startsWith(`${found}:`)))?.id || 'chatgpt:paid'; });
 
-  const byId = useMemo(() => Object.fromEntries(list.flatMap(d => answers[unitKey(d)] ? [[d.id, answers[unitKey(d)]]] : [])), [list, answers]);
-  const maybe = useMemo(() => rewordings(list, d => answers[unitKey(d)], new Set(decided.no)), [list, answers, decided.no]);
+  // The agent, its level and the extra instruction shape every opinion. With no agent chosen, the last one stands.
+  const of = JSON.stringify([basis?.provider || '', basis?.model || '', basis?.effort || '', note2.trim()]), now = useRef(of); now.current = of;
+  const byId = useMemo(() => Object.fromEntries(list.flatMap(d => answers[unitKey(d)]?.of === of ? [[d.id, answers[unitKey(d)]]] : [])) as Record<string, Said>, [list, answers, of]);
+  const earlierOf = (d: Difference) => { const a = answers[unitKey(d)]; return a && a.of !== of ? a : undefined; };
+  const maybe = useMemo(() => rewordings(list, d => byId[d.id], new Set(decided.no)), [list, byId, decided.no]);
   const maybeOf = useMemo(() => new Map<string, Rewording>(maybe.flatMap(r => [[r.lost.id, r], [r.added.id, r]])), [maybe]);
   function decide(next: Decisions) { setDecided(next); keepDecisions(pairKey, next); }
   const join = (r: Rewording) => decide({ ...decided, join: [...decided.join, [r.lost.oldUnit!, r.added.newUnit!]] });
@@ -143,13 +150,15 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     if (shownView !== 'list' || !focus) return;
     shell.current?.querySelector(`[data-id="${focus}"]`)?.scrollIntoView({ block: 'center' });
   }, [shownView, focus]);
-  function choose(next: Choice | null) { stop(); setAnswers({}); setChoice(next); }
+  function choose(next: Choice | null) { stop(); setChoice(next); if (next) setBasis(next); }
   function stop() { generation.current++; setBusy(false); }
   function remember(entry: Call) { setLog(previous => { const next = [entry, ...previous].slice(0, 50); keep(LOG, next); return next; }); }
   async function ask() {
-    const token = ++generation.current; setBusy(true); setError(''); setNote('');
+    const token = ++generation.current, asked = of, instruction = note2.trim(); setBusy(true); setError(''); setNote('');
     try {
       for (const batch of groups) {
+        // Another agent, level or instruction while it runs ends the run; what was asked under the old ones is not mixed in.
+        if (now.current !== asked) break;
         const started = performance.now(), sent = build(batch);
         let response: OperationResponse;
         try { response = await api<OperationResponse>('/llm-operation', sent); }
@@ -158,15 +167,19 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
         remember({ at: new Date().toISOString(), provider: execution.actualProvider, model: execution.actualModel || execution.requestedModel, effort: sent.effort, items: batch.length,
           input: u?.input ?? execution.tokensUsed ?? 0, output: u?.output || 0, reasoning: u?.reasoning || 0, ms: execution.latencyMs ?? Math.round(performance.now() - started),
           ...(failed ? { error: execution.error || ['AI không trả về kết quả dùng được.', 'The AI gave no usable result.'] } : {}) });
-        if (token !== generation.current) return;
+        if (token !== generation.current || now.current !== asked) return;
         if (u || execution.tokensUsed) setUsed(previous => ({ input: previous.input + (u?.input ?? execution.tokensUsed ?? 0), output: previous.output + (u?.output || 0), reasoning: previous.reasoning + (u?.reasoning || 0), calls: previous.calls + 1 }));
         if (failed) { setError(execution.error || ['AI không trả về kết quả dùng được.', 'The AI gave no usable result.']); return; }
-        setAnswers(previous => ({ ...previous, ...Object.fromEntries(found.items.flatMap(item => { const d = batch.find(x => x.id === item.id); return d ? [[unitKey(d), item]] : []; })) }));
-        setBy(`${execution.actualProvider}/${execution.actualModel || execution.requestedModel}`); setPartial(!response.texts);
+        const from: From = { by: `${execution.actualProvider}/${execution.actualModel || execution.requestedModel}`, effort: sent.effort || '', instruction, full: !!response.texts };
+        setAnswers(previous => ({ ...previous, ...Object.fromEntries(found.items.flatMap(item => { const d = batch.find(x => x.id === item.id); return d ? [[unitKey(d), { ...item, from, of: asked }]] : []; })) }));
       }
     } catch (e) { if (token === generation.current) setError(toMessage(e)); }
     finally { if (token === generation.current) setBusy(false); }
   }
+  const fromText = (f: From) => [f.by, f.effort && `${L('mức suy luận', 'reasoning')} ${f.effort}`, f.full ? L('đã đọc cả hai bản', 'read both versions') : L('chỉ nhận danh sách, không đọc cả bài', 'saw only the list, not the whole text'),
+    f.instruction ? `${L('lời dặn thêm', 'extra instruction')}: “${f.instruction}”` : L('không có lời dặn thêm', 'no extra instruction')].filter(Boolean).join(' · ');
+  const current = Object.values(byId), agents = [...new Set(current.map(a => a.from.by))], partial = current.filter(a => !a.from.full).length;
+  const stale = list.filter(d => earlierOf(d)).length;
   const goTo = (d: Difference) => { setOnly(''); setSection(null); setMaybeOnly(false); setFocus(d.id); setView('list'); };
   const why = (r: Rewording): Pair => r.by === 'agent' ? ['agent trích câu này khi nhận xét luật được viết lại (giữ, yếu đi hoặc mạnh hơn)', 'the agent quoted this sentence when it called the rule reworded (same, weaker or stronger)'] : [`chung ${n(Math.round(r.score * 100))}% số từ`, `${n(Math.round(r.score * 100))}% of the words shared`];
   const choices = (r: Rewording) => <div className="row"><button onClick={() => join(r)}>{L('Ghép thành một câu viết lại', 'Join as one reworded sentence')}</button><button onClick={() => reject(r)}>{L('Không phải', 'Not the same rule')}</button></div>;
@@ -207,7 +220,8 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
           {told.asked ? <>
             <div className="opinions">{MEANING_ORDER.filter(m => told.by[m]).map(m => <div key={m} className="r"><span>{say(MEANINGS[m])}</span><span className="st"><i style={{ width: `${told.by[m] / top * 100}%` }} /></span><b>{n(told.by[m])}</b></div>)}</div>
             <p><small>{L(`Đã hỏi ${n(told.asked)} / ${n(list.length)} chỗ.`, `Asked about ${n(told.asked)} of ${n(list.length)}.`)}{told.kept ? ` ${L(`${n(told.kept)} câu “mất” được agent nhận xét là vẫn giữ ở B, kèm câu trích có thật trong B. Câu trích có thật chưa chứng minh yêu cầu cũ còn nguyên; hãy tự đọc.`, `For ${n(told.kept)} “lost” ${told.kept === 1 ? 'sentence' : 'sentences'} the agent says the rule is kept in B, quoting a sentence that is really in B. A real quote does not prove the old demand survives; read it yourself.`)}` : ''}{told.quotedOnly ? ` ${L(`${n(told.quotedOnly)} câu “mất” khác có câu trích trong B nhưng agent nhận xét là yếu đi, đổi nghĩa hoặc chưa rõ, nên không được tính là còn giữ.`, `${n(told.quotedOnly)} other “lost” ${told.quotedOnly === 1 ? 'sentence comes' : 'sentences come'} with a quote from B, but the agent calls ${told.quotedOnly === 1 ? 'it' : 'them'} weaker, different or unclear, so ${told.quotedOnly === 1 ? 'it is' : 'they are'} not counted as kept.`)}` : ''} {L('Đây là ý kiến về câu chữ, chưa kiểm chứng hành vi của model.', 'This is an opinion of the wording; how a model behaves has not been tested.')}</small></p>
-          </> : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để nghe ý kiến của agent về từng chỗ: câu nào có thể đã mất nghĩa, câu nào có vẻ chỉ được viết lại.', 'Not asked yet. Use the Agent box for an agent’s opinion on each place: which sentences may have lost their meaning, and which seem only reworded.')}</small></p>}
+          </> : stale ? <p><small>{L(`Chưa có ý kiến nào theo agent, mức suy luận và lời dặn thêm đang chọn. ${n(stale)} ý kiến của lần hỏi trước không được tính.`, `No opinion yet under the agent, reasoning level and extra instruction now chosen. ${n(stale)} from an earlier ask ${stale === 1 ? 'does' : 'do'} not count.`)}</small></p>
+          : <p><small>{L('Chưa hỏi. Bấm nút ở ô Agent để nghe ý kiến của agent về từng chỗ: câu nào có thể đã mất nghĩa, câu nào có vẻ chỉ được viết lại.', 'Not asked yet. Use the Agent box for an agent’s opinion on each place: which sentences may have lost their meaning, and which seem only reworded.')}</small></p>}
           <h2>{L('Có thể chỉ là viết lại', 'Perhaps only reworded')}</h2>
           {maybe.length ? <>
             <p><small>{L(`${n(maybe.length)} cặp câu Mất và Thêm có thể là một luật được viết lại. Ghép cặp nào đúng. Các câu còn lại chưa tìm được đối ứng; cần đọc lại trước khi kết luận yêu cầu đã mất.`, `${n(maybe.length)} ${maybe.length === 1 ? 'pair' : 'pairs'} of a lost and an added sentence may be one rule reworded. Join the ones that are. The sentences left have no counterpart found yet; read them again before you conclude that a demand was lost.`)}</small></p>
@@ -232,13 +246,15 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     <div className="differences" data-testid="differences" tabIndex={0} role="group" aria-label={L('Các chỗ khác nhau', 'Differences')}>
       {!list.length && <p className="pad">{L('Câu chữ hai bản giống nhau. Khác biệt về ký hiệu gạch đầu dòng, khoảng trắng hay cách xuống dòng chỉ hiện ở “Cả bài”.', 'The wording is the same. Differences in bullets, spacing or line breaks show only under “Whole text”.')}</p>}
       {!!list.length && !shown.length && <p className="pad">{L('Không có chỗ nào khớp bộ lọc.', 'Nothing matches the filter.')}</p>}
-      {shown.map(d => { const answer = byId[d.id], r = maybeOf.get(d.id); return <article key={d.id} data-id={d.id} data-kind={d.kind} data-current={focus === d.id || undefined}>
+      {shown.map(d => { const answer = byId[d.id], old = earlierOf(d), r = maybeOf.get(d.id); return <article key={d.id} data-id={d.id} data-kind={d.kind} data-current={focus === d.id || undefined}>
         <strong>{say(KINDS[d.kind])}{d.joined && <small>{L('bạn ghép', 'joined by you')}</small>}</strong>
         <div>{place(d.oldLine, d.oldSection)}{text(d, 'old')}</div><div>{place(d.newLine, d.newSection)}{text(d, 'new')}</div>
         {d.oldShape && d.newShape && <p className="shape"><small>{L('Vị trí trong dàn ý đổi', 'Its place in the outline changed')}: {shapeName(d.oldShape, lang)} → {shapeName(d.newShape, lang)}. {L('Một luật rời khỏi điều kiện phía trên có thể đổi phạm vi dù câu chữ giữ nguyên.', 'A rule that leaves the condition above it can change its reach even with the same words.')}</small></p>}
         {answer && <p data-meaning={answer.meaning}><b>{say(MEANINGS[answer.meaning])}.</b> {answer.explanation}
           {answer.quote && answer.quoteVerified && <q>{answer.quote}</q>}
-          {!answer.quoteVerified && <small>{L('AI chưa dẫn được nguyên văn câu giữ luật này; hãy tự tìm trước khi tin.', 'The AI did not quote a real sentence that keeps this rule; look for it yourself before you trust this.')}</small>}</p>}
+          {!answer.quoteVerified && <small>{L('AI chưa dẫn được nguyên văn câu giữ luật này; hãy tự tìm trước khi tin.', 'The AI did not quote a real sentence that keeps this rule; look for it yourself before you trust this.')}</small>}
+          <small className="from" data-testid="opinion-from">{fromText(answer.from)}</small></p>}
+        {old && <p className="earlier" role="note" data-earlier={old.meaning}><small>{L(`Ý kiến của lần hỏi trước (${fromText(old.from)}): ${say(MEANINGS[old.meaning]).toLowerCase()}. Từ đó agent, mức suy luận hoặc lời dặn thêm đã đổi, nên ý kiến này không được tính; hãy hỏi lại.`, `An earlier answer (${fromText(old.from)}): ${say(MEANINGS[old.meaning]).toLowerCase()}. The agent, reasoning level or extra instruction has changed since, so it does not count; ask again.`)}</small></p>}
         {r && d.kind === 'lost' && <div className="maybe"><small>{L(`Có thể đã viết lại thành câu ở B dòng ${n(r.added.newLine!)}`, `Perhaps reworded as the sentence on line ${n(r.added.newLine!)} of B`)} · {say(why(r))}</small><q>{r.added.newText}</q>{choices(r)}</div>}
         {r && d.kind === 'added' && <div className="maybe"><small>{L(`Có thể là bản viết lại của câu ở A dòng ${n(r.lost.oldLine!)}`, `Perhaps a rewording of the sentence on line ${n(r.lost.oldLine!)} of A`)} · {say(why(r))}</small></div>}
         {d.joined && <div className="maybe"><small>{L('Bạn đã ghép câu Mất và câu Thêm này thành một câu viết lại.', 'You joined this lost and this added sentence as one reworded sentence.')}</small><div className="row"><button onClick={() => split(d)}>{L('Tách ra', 'Split them again')}</button></div></div>}
@@ -250,7 +266,7 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
     const names = [result.left, result.right].map(s => s.kind === 'text' ? L('văn bản dán', 'pasted text') : s.relativePath);
     const report = () => JSON.stringify({ app: 'Prompt Manager', made: new Date().toISOString(), pairing,
       a: { path: result.left.relativePath || null, source: result.left.kind, sha256: result.left.contentHash }, b: { path: result.right.relativePath || null, source: result.right.kind, sha256: result.right.contentHash },
-      joined: decided.join, counts: count(list), differences: list.map(({ words: _words, ...d }) => ({ ...d, section: sectionOf(d), ...(byId[d.id] ? { agent: byId[d.id] } : {}) })), agent: by || null }, null, 2);
+      joined: decided.join, counts: count(list), differences: list.map(({ words: _words, ...d }) => ({ ...d, section: sectionOf(d), ...(byId[d.id] ? { agent: (({ of: _of, ...said }) => said)(byId[d.id]) } : {}) })), agents }, null, 2);
     const done = (m: Message) => setNote(m), failed = (e: unknown) => setNote(toMessage(e));
     return <div className="technical" data-testid="technical">
       <section>
@@ -310,7 +326,8 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
         </div>
         <p><small>{busy ? L('Đang hỏi…', 'Asking…') : choice ? L('Gửi các chỗ đang lọc kèm hai bản tới agent đã chọn.', 'Sends what the filters show, with both versions, to the chosen agent.') : L('Không có agent thì sao chép câu hỏi để dán vào bất kỳ chat nào.', 'Without an agent, copy the question into any chat.')}</small></p>
         {error && <p role="alert" className="note bad">{say(error)}</p>}
-        {by && <p><small>{by}. {L('Đây là ý kiến của AI về câu chữ, chưa kiểm chứng hành vi của model.', 'This is an AI’s opinion of the wording; how a model behaves has not been tested.')}{partial && ` ${L('Hai bản quá dài nên AI chỉ nhận danh sách này, không đọc được cả bài.', 'Both versions were too long to send, so the AI saw only this list and not the whole text.')}`}</small></p>}
+        {!!current.length && <p><small>{agents.join(', ')}. {L('Đây là ý kiến của AI về câu chữ, chưa kiểm chứng hành vi của model.', 'This is an AI’s opinion of the wording; how a model behaves has not been tested.')}{!!partial && ` ${L(`${n(partial)} ý kiến được viết khi hai bản quá dài để gửi, nên AI chỉ nhận danh sách, không đọc được cả bài; mỗi chỗ ghi rõ điều này.`, `${n(partial)} ${partial === 1 ? 'opinion was' : 'opinions were'} given when both versions were too long to send, so the AI saw only the list and not the whole text; each one says so.`)}`}</small></p>}
+        {!!stale && <p className="note" role="note" data-testid="stale-opinions"><small>{L(`${n(stale)} ý kiến là của lần hỏi trước, khi agent, mức suy luận hoặc lời dặn thêm còn khác. Chúng không được tính trong số liệu; bấm hỏi để hỏi lại.`, `${n(stale)} ${stale === 1 ? 'opinion is' : 'opinions are'} from an earlier ask, under another agent, reasoning level or extra instruction. They are not counted; press ask to ask again.`)}</small></p>}
       </AgentBox>
     </div>}
   </section>;
