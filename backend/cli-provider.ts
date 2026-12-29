@@ -64,6 +64,8 @@ const TOOLS: Record<string, Tool> = {
 };
 export const isCli = (provider: string) => Object.hasOwn(TOOLS, provider);
 
+/** The commands the app's Codex calls may run: PowerShell's own for reading a file, listing a folder and searching text. */
+const READ_COMMANDS = ['Get-Content', 'Get-ChildItem', 'Select-String'];
 /** Only read by the Codex home below; the home's own config.toml must then load. */
 const IGNORE_USER_CONFIG = '--ignore-user-config';
 /** The person's own Codex home, which holds their sign-in, their global AGENTS.md and their skills. */
@@ -73,6 +75,7 @@ const personalCodexHome = () => process.env.CODEX_HOME || path.join(os.homedir()
  * global AGENTS.md and the skills of the person's home, and the skills in ~/.agents/skills, which change answers and cost tokens.
  * This home holds only the person's sign-in, as a hard link so that it stays the same file, and a config.toml that turns off
  * apps and plugins, the bundled skills and each skill in ~/.agents/skills, which Codex finds through Windows itself rather than through HOME.
+ * Its rules allow only three reading commands, in place of the person's own rules.
  * Gives nothing, so that the call keeps --ignore-user-config, when the sign-in is not a file of that home or cannot be linked.
  */
 export function codexHome(personal = personalCodexHome(), skills = path.join(os.homedir(), '.agents', 'skills'),
@@ -91,8 +94,13 @@ export function codexHome(personal = personalCodexHome(), skills = path.join(os.
     const config = ['# Written by Prompt Manager for its own Codex calls. Your own Codex setup is not used here.', '[features]', 'apps = false', 'plugins = false', '',
       '[skills.bundled]', 'enabled = false',
       ...listed.flatMap(file => ['', '[[skills.config]]', `path = ${JSON.stringify(file)}`, 'enabled = false']), ''].join('\n');
-    const file = path.join(home, 'config.toml');
-    if ((fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') !== config) fs.writeFileSync(file, config);
+    const write = (file: string, text: string) => { if ((fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') !== text) fs.writeFileSync(file, text); };
+    write(path.join(home, 'config.toml'), config);
+    // On Windows Codex runs without its sandbox and refuses every command a rule does not allow, so it could not read the folder of a behaviour run.
+    // Only these three reading commands are allowed; they run outside the sandbox and can read any file the person can.
+    fs.mkdirSync(path.join(home, 'rules'), { recursive: true });
+    write(path.join(home, 'rules', 'default.rules'), ['# Written by Prompt Manager: the only commands its Codex calls may run, all of them reading.',
+      ...READ_COMMANDS.map(command => `prefix_rule(pattern=[${JSON.stringify(command)}], decision="allow")`), ''].join('\n'));
     return { CODEX_HOME: home };
   } catch { return; }
 }

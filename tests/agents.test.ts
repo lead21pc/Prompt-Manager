@@ -173,7 +173,9 @@ test('Codex runs in its own home: the person’s sign-in by hard link, none of t
     fs.writeFileSync(path.join(personal, 'auth.json'), '{"tokens":"first"}');
     for (const name of ['writing', 'debugging', 'no-skill-file', '.system']) { fs.mkdirSync(path.join(skills, name), { recursive: true }); if (name !== 'no-skill-file') fs.writeFileSync(path.join(skills, name, 'SKILL.md'), '---\nname: x\n---\n'); }
     assert.deepEqual(codexHome(personal, skills, home), { CODEX_HOME: home });
-    assert.deepEqual(fs.readdirSync(home).sort(), ['auth.json', 'config.toml']);
+    assert.deepEqual(fs.readdirSync(home).sort(), ['auth.json', 'config.toml', 'rules']);
+    assert.deepEqual(fs.readFileSync(path.join(home, 'rules', 'default.rules'), 'utf8').split('\n').filter(line => line.startsWith('prefix_rule')),
+      ['Get-Content', 'Get-ChildItem', 'Select-String'].map(command => `prefix_rule(pattern=["${command}"], decision="allow")`));
     assert.equal(id(path.join(home, 'auth.json')), id(path.join(personal, 'auth.json')));
     const config = fs.readFileSync(path.join(home, 'config.toml'), 'utf8');
     assert.match(config, /\[skills\.bundled\]\nenabled = false/);
