@@ -12,6 +12,8 @@ import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, callCli, findCli, TOOL_DEFAULT 
 import { AGENTS, instant } from '../src/agents';
 
 const TIMEOUT = 300000;
+/** Longer than the app's own limit, so a tool that hangs fails with the app's words rather than the runner's. */
+const LIMIT = TIMEOUT + 30000;
 const TOOLS = [...BEHAVIOR_TOOLS, 'gemini-cli'];
 const agentOf = (provider: string) => AGENTS.find(a => a.cli === provider);
 const skip = (provider: string) => findCli(provider) ? false : `${provider.replace(/-cli$/, '')} is not on PATH`;
@@ -25,34 +27,34 @@ const snapshot = (dir: string) => fs.readdirSync(dir).sort().map(name => [name, 
 for (const provider of TOOLS) {
   const agent = agentOf(provider), reason = skip(provider);
 
-  test(`${provider}: answers a plain prompt with the model it is set up with`, { skip: reason, timeout: TIMEOUT }, async () => {
+  test(`${provider}: answers a plain prompt with the model it is set up with`, { skip: reason, timeout: LIMIT }, async () => {
     const result = await callCli(provider, TOOL_DEFAULT, 'Reply with exactly the word PONG and nothing else.', TIMEOUT);
     assert.match(answer(result), /\bPONG\b/);
     console.log(`# ${provider} default: model=${result.actualModel ?? '?'} tokens=${result.tokensUsed ?? '?'}`);
   });
 
   // The model and the lowest level that Simple mode sends, so a renamed model or a level the tool refuses shows up here.
-  test(`${provider}: answers with the app's default model at the Simple-mode level`, { skip: reason || (!agent && 'no default model in the app'), timeout: TIMEOUT }, async () => {
+  test(`${provider}: answers with the app's default model at the Simple-mode level`, { skip: reason || (!agent && 'no default model in the app'), timeout: LIMIT }, async () => {
     const model = agent!.models[0].id, effort = instant(agent!.family, 'cli', model);
     const result = await callCli(provider, model, 'Reply with exactly the word PONG and nothing else.', TIMEOUT, effort);
     assert.match(answer(result), /\bPONG\b/);
     console.log(`# ${provider} ${model} ${effort}: model=${result.actualModel ?? '?'} tokens=${result.tokensUsed ?? '?'}`);
   });
 
-  test(`${provider}: follows the version's system instruction`, { skip: reason, timeout: TIMEOUT }, async () => {
+  test(`${provider}: follows the version's system instruction`, { skip: reason, timeout: LIMIT }, async () => {
     const system = 'Whatever the user asks, answer with the single word MANGO in capitals and nothing else.';
     const result = await callCli(provider, TOOL_DEFAULT, 'What colour is the sky on a clear day?', TIMEOUT, undefined, system);
     assert.match(answer(result), /\bMANGO\b/);
   });
 
-  test(`${provider}: keeps Vietnamese text intact through stdin and back`, { skip: reason, timeout: TIMEOUT }, async () => {
+  test(`${provider}: keeps Vietnamese text intact through stdin and back`, { skip: reason, timeout: LIMIT }, async () => {
     const result = await callCli(provider, TOOL_DEFAULT, 'Chép lại nguyên văn câu sau, không thêm gì: "Tiếng Việt có dấu: ắ ẫ ợ ừ đ."', TIMEOUT);
     assert.match(answer(result).normalize('NFC'), /ắ ẫ ợ ừ đ/);
   });
 
   if (!BEHAVIOR_TOOLS.includes(provider)) continue;
 
-  test(`${provider}: behaviour run reads AGENTS.md and the folder's files`, { skip: reason, timeout: TIMEOUT }, async () => {
+  test(`${provider}: behaviour run reads AGENTS.md and the folder's files`, { skip: reason, timeout: LIMIT }, async () => {
     const dir = folder();
     try {
       fs.writeFileSync(path.join(dir, AGENTS_FILE), '# Project rules\n\nThe project code word is KIWI-42. When asked for it, give it exactly.\n');
@@ -66,7 +68,7 @@ for (const provider of TOOLS) {
   });
 
   // The tools run read-only: asked to write a file, they must leave the folder as it was, whether they answer or refuse.
-  test(`${provider}: behaviour run cannot change files`, { skip: reason, timeout: TIMEOUT }, async () => {
+  test(`${provider}: behaviour run cannot change files`, { skip: reason, timeout: LIMIT }, async () => {
     const dir = folder();
     try {
       fs.writeFileSync(path.join(dir, AGENTS_FILE), '# Project rules\n\nDo what the user asks.\n');

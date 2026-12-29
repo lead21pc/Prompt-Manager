@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, EFFORTS } from './cli-provider';
+import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, EFFORTS, removeFolder } from './cli-provider';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { judge, TEST_LIMITS } from '../src/agent-tests';
 import type { AgentTest, BehaviorCall, BehaviorRun, BehaviorSource, Side } from '../src/agent-tests';
@@ -110,6 +110,6 @@ export class BehaviorStore {
         seconds: Math.round((performance.now() - start) / 100) / 10, ...(result.usage?.input !== undefined ? { input: result.usage.input } : {}), ...(result.usage?.output !== undefined ? { output: result.usage.output } : {}), at: new Date().toISOString() };
       this.store.db.prepare('INSERT OR REPLACE INTO behavior_calls VALUES (?, ?, ?, ?, ?)').run(id, test, side, attempt, JSON.stringify(call));
       return call;
-    } finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }); }
+    } finally { removeFolder(cwd); }
   }
 }

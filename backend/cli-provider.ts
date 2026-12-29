@@ -73,9 +73,11 @@ export function findCli(provider: string): string | undefined {
 }
 
 /** Sorts a tool's own error words into a cause a person can act on. The words themselves are never shown. */
-export function cause(failure: string): 'sign-in' | 'quota' | 'model' | undefined {
+export function cause(failure: string): 'sign-in' | 'quota' | 'model' | 'retired' | undefined {
   if (/rate.?limit|usage limit|quota|too many requests|\b429\b|limit (reached|exceeded)|resource.?exhausted/i.test(failure)) return 'quota';
   if (/\bmodel\b/i.test(failure) && /not (found|available|supported)|does not exist|unknown|invalid|no access|not allowed/i.test(failure)) return 'model';
+  // Gemini CLI tells personal Google accounts to move to Antigravity.
+  if (/no longer supported|migrate to the antigravity/i.test(failure)) return 'retired';
   if (/log ?in|sign ?in|unauthori[sz]ed|authenticat|credential|\b401\b|expired/i.test(failure)) return 'sign-in';
 }
 /** Reasoning levels the tools take. Nothing else reaches their command line. */
@@ -100,7 +102,14 @@ export async function callCli(provider: string, model: string, prompt: string, t
   try {
     if (own) fs.writeFileSync(path.join(cwd, SYSTEM_FILE), system);
     return await run(provider, checked, args, own || !system ? prompt : `${system}\n\n${prompt}`, cwd, timeout, model);
-  } finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }); }
+  } finally { removeFolder(cwd); }
+}
+/**
+ * Deletes a tool's temporary folder. On Windows a tool or its child processes can hold a file there for a moment after exiting,
+ * so it retries for about two seconds and then leaves the empty folder to the system's temporary files: the answer is already in.
+ */
+export function removeFolder(folder: string) {
+  try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* Left in the temporary folder. */ }
 }
 
 /** The tools that read an AGENTS.md from their folder, and so can be tested on how they follow one. */
@@ -140,13 +149,15 @@ async function run(provider: string, { file }: { file: string }, args: string[],
   const tool = TOOLS[provider];
   try {
     if (signal?.aborted) return fail(`Command-line tool ${tool.command} was stopped.`);
-    const shell = /\.(cmd|bat)$/i.test(file), options = { cwd, windowsHide: true, env: { ...process.env, ...tool.env }, stdio: ['pipe', 'pipe', 'ignore'] as ['pipe', 'pipe', 'ignore'] };
+    const shell = /\.(cmd|bat)$/i.test(file), options = { cwd, windowsHide: true, env: { ...process.env, ...tool.env }, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'] };
     const child = shell ? spawn(`"${file}" ${args.map(a => a || '""').join(' ')}`, { ...options, shell: true }) : spawn(file, args, options);
     const stop = () => { if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill()); else child.kill('SIGKILL'); };
-    let stdout = '', stopped = '' as '' | 'time' | 'asked';
+    // stderr is only sorted into a cause, like the tool's other error words: Gemini CLI writes its errors nowhere else.
+    let stdout = '', stderr = '', stopped = '' as '' | 'time' | 'asked';
     const timer = setTimeout(() => { stopped = 'time'; stop(); }, timeout), abort = () => { stopped = 'asked'; stop(); };
     signal?.addEventListener('abort', abort, { once: true });
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; if (stdout.length > 4_000_000 && !stopped) { stopped = 'time'; stop(); } });
+    child.stderr.setEncoding('utf8').on('data', chunk => { if (stderr.length < 65536) stderr += chunk; });
     child.stdin.on('error', () => { /* The tool closed early; its exit code says why. */ });
     child.stdin.end(tool.input ? tool.input(text) : text);
     const code = await new Promise<number | null>((resolve, reject) => { child.on('error', reject).on('close', resolve); }).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', abort); });
@@ -156,9 +167,10 @@ async function run(provider: string, { file }: { file: string }, args: string[],
     try { result = tool.read(stdout); } catch { /* Not the tool's usual output. */ }
     if (code === 0 && !result.failed && typeof result.text === 'string' && result.text) return { text: result.text, success: true, tokensUsed: result.tokensUsed, usage: result.usage, actualModel: result.actualModel };
     if (result.denied) return fail(`Command-line tool ${tool.command} stopped without an answer: it tried to run a command, which a run without approvals does not allow.`);
-    const why = cause(result.failure || '');
+    const why = cause(`${result.failure || ''} ${result.failed ? stderr : ''}`);
     if (why === 'quota') return fail(`Command-line tool ${tool.command} reached the usage limit of your account. Try again later, or ask another agent.`);
     if (why === 'model') return fail(`Command-line tool ${tool.command} does not offer model ${model} on your account. Choose another model.`);
+    if (why === 'retired') return fail(`Command-line tool ${tool.command} no longer serves your account. Ask another agent.`);
     if (why === 'sign-in') return fail(`Command-line tool ${tool.command} is not signed in. Run it once in a terminal and sign in.`);
   } catch { /* Reported below; the tool's own output can contain account details. */ }
   return fail(`Command-line tool ${tool.command} gave no usable answer. Run it once in a terminal to check that it is up to date and signed in.`);

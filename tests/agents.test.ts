@@ -40,6 +40,22 @@ test('a tool’s own error words become a cause a person can act on, and are nev
   } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a tool that writes its error only to stderr still gets a cause, and the words stay hidden', async () => {
+  const dir = folder(), bin = path.join(dir, 'bin'), before = process.env.PATH;
+  try {
+    process.env.PATH = `${bin}${path.delimiter}${before}`;
+    for (const [words, expected] of [['An unexpected critical error occurred: Resource has been exhausted (e.g. check quota). (Status: 429) secret-account@example.com', /usage limit of your account/],
+      ['This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products. secret-account@example.com', /no longer serves your account/]] as const) {
+      fakeCli(bin, 'gemini', `process.stderr.write(${JSON.stringify(words)}); process.exit(1);`);
+      const result = await callCli('gemini-cli', 'default', 'x');
+      assert.equal(result.success, false); assert.match(result.error!, expected); assert.doesNotMatch(JSON.stringify(result), /secret-account/);
+    }
+    // A tool that answered is not judged by what it wrote to stderr.
+    fakeCli(bin, 'gemini', `process.stderr.write('Warning: quota nearly reached'); console.log(JSON.stringify({ response: 'fine' }));`);
+    assert.deepEqual(await callCli('gemini-cli', 'default', 'x'), { text: 'fine', success: true, tokensUsed: undefined, usage: undefined, actualModel: undefined });
+  } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('Antigravity: the prompt as one JSON message on stdin, the level inside the model name, a sandbox', async () => {
   const dir = folder(), bin = path.join(dir, 'bin'), before = process.env.PATH;
   try {

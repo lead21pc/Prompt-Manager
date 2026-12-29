@@ -126,6 +126,7 @@ const TABLE: [vi: string, en: string][] = [
   ['Không kết nối được tới provider {}. Hãy kiểm tra mạng và địa chỉ kết nối.', 'Could not reach provider {}. Check the network and the base URL.'],
   ['Công cụ {} đã hết hạn mức của tài khoản bạn. Hãy thử lại sau, hoặc hỏi agent khác.', 'Command-line tool {} reached the usage limit of your account. Try again later, or ask another agent.'],
   ['Công cụ {} không có model {} trên tài khoản của bạn. Hãy chọn model khác.', 'Command-line tool {} does not offer model {} on your account. Choose another model.'],
+  ['Công cụ {} không còn phục vụ tài khoản của bạn. Hãy hỏi agent khác.', 'Command-line tool {} no longer serves your account. Ask another agent.'],
   ['Công cụ {} chưa đăng nhập. Hãy chạy nó một lần trong terminal và đăng nhập.', 'Command-line tool {} is not signed in. Run it once in a terminal and sign in.'],
   ['Không thấy công cụ {} trên máy này.', 'Command-line tool {} was not found on this computer.'],
   ['Tên model cho {} có ký tự không được phép.', 'Model name for {} contains characters that are not allowed.'],
