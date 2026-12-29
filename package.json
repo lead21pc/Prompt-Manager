@@ -17,6 +17,7 @@
     "desktop:compile": "node desktop/build.mjs",
     "desktop:dev": "npm run desktop:compile && electron . --desktop-dev",
     "desktop:start": "electron .",
+    "test:cli": "node --import tsx --test --test-concurrency=1 tests/cli-live.test.ts",
     "test:desktop": "node --import tsx --test --test-concurrency=1 tests/desktop.test.ts tests/m2-desktop.test.ts tests/m3-desktop.test.ts tests/plugin-desktop.test.ts"
   },
   "dependencies": {

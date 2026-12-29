@@ -82,6 +82,7 @@ npm run test:desktop
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
 | `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43127. |
+| `npm run test:cli` | Live calls to the Claude Code, Codex, Antigravity and Gemini command-line tools on PATH, with your own sign-in; tools not found are skipped. Real model calls that count against your accounts, so it is not part of `npm test` or CI. |
 
 UI and desktop suites use temporary app data. Provider-backed tests use loopback HTTP fixtures rather than live provider keys or billed model calls. Some dependency failures and native dialog return values are simulated; these checks do not establish end-to-end native picker completion or live model quality.
 
