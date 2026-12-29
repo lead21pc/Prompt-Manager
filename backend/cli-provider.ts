@@ -72,7 +72,7 @@ const personalCodexHome = () => process.env.CODEX_HOME || path.join(os.homedir()
  * The Codex home of the app's calls, next to the app's data. --ignore-user-config only drops config.toml: Codex still reads the
  * global AGENTS.md and the skills of the person's home, and the skills in ~/.agents/skills, which change answers and cost tokens.
  * This home holds only the person's sign-in, as a hard link so that it stays the same file, and a config.toml that turns off
- * the bundled skills and each skill in ~/.agents/skills, which Codex finds through Windows itself rather than through HOME.
+ * apps and plugins, the bundled skills and each skill in ~/.agents/skills, which Codex finds through Windows itself rather than through HOME.
  * Gives nothing, so that the call keeps --ignore-user-config, when the sign-in is not a file of that home or cannot be linked.
  */
 export function codexHome(personal = personalCodexHome(), skills = path.join(os.homedir(), '.agents', 'skills'),
@@ -87,7 +87,9 @@ export function codexHome(personal = personalCodexHome(), skills = path.join(os.
     let listed: string[] = [];
     try { listed = fs.readdirSync(skills, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => path.join(skills, e.name, 'SKILL.md')).filter(f => fs.existsSync(f)).sort(); } catch { /* No skills there. */ }
     // TOML basic strings take JSON's escapes, which covers the backslashes of a Windows path.
-    const config = ['# Written by Prompt Manager for its own Codex calls. Your own Codex setup is not used here.', '[skills.bundled]', 'enabled = false',
+    // Apps and plugins are the connectors of the person's ChatGPT account: they reach files outside the sandbox and add their tools to every call.
+    const config = ['# Written by Prompt Manager for its own Codex calls. Your own Codex setup is not used here.', '[features]', 'apps = false', 'plugins = false', '',
+      '[skills.bundled]', 'enabled = false',
       ...listed.flatMap(file => ['', '[[skills.config]]', `path = ${JSON.stringify(file)}`, 'enabled = false']), ''].join('\n');
     const file = path.join(home, 'config.toml');
     if ((fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') !== config) fs.writeFileSync(file, config);

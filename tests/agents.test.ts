@@ -177,6 +177,7 @@ test('Codex runs in its own home: the person’s sign-in by hard link, none of t
     assert.equal(id(path.join(home, 'auth.json')), id(path.join(personal, 'auth.json')));
     const config = fs.readFileSync(path.join(home, 'config.toml'), 'utf8');
     assert.match(config, /\[skills\.bundled\]\nenabled = false/);
+    assert.match(config, /\[features\]\napps = false\nplugins = false\n/);
     assert.deepEqual([...config.matchAll(/^path = (.*)$/gm)].map(m => JSON.parse(m[1])), ['debugging', 'writing'].map(name => path.join(skills, name, 'SKILL.md')));
     assert.equal(config.split('[[skills.config]]').length - 1, 2);
     // A new sign-in can replace the file; the next call links the new one.
