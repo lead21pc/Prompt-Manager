@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
-import { callCli, cause } from '../backend/cli-provider';
+import { callCli, cause, cliCommand, codexHome } from '../backend/cli-provider';
 import { callProvider } from '../backend/execution';
 import { previewOperation } from '../backend/llm-operation';
 import { WorkspaceStore } from '../backend/workspace';
@@ -161,4 +161,45 @@ test('settings from before 0.4: retired default models move to the everyday ones
     const tested = await (await fetch(`${url}/api/ai/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerId: 'openai' }) })).json() as any;
     assert.equal(tested.success, true); assert.deepEqual([seen.at(-1).model, seen.at(-1).reasoning_effort, seen.at(-1).max_tokens, seen.at(-1).temperature], ['gpt-6.2-sol', 'low', undefined, undefined]);
   } finally { server.close(); stub.close(); localWorkspaceApi.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
+});
+
+test('Codex runs in its own home: the person’s sign-in by hard link, none of their instructions or skills', async () => {
+  const dir = folder(), personal = path.join(dir, 'personal'), skills = path.join(dir, 'agents-skills'), home = path.join(dir, 'data', 'codex-home');
+  const saved = { PATH: process.env.PATH, CODEX_HOME: process.env.CODEX_HOME, DB: process.env.PROMPT_MANAGER_DB_PATH };
+  const id = (file: string) => { const s = fs.statSync(file, { bigint: true }); return `${s.dev}:${s.ino}`; };
+  try {
+    fs.mkdirSync(personal); fs.writeFileSync(path.join(personal, 'AGENTS.md'), 'Always answer in Vietnamese.');
+    assert.equal(codexHome(personal, skills, home), undefined, 'no sign-in file: the call keeps the person’s home with --ignore-user-config');
+    fs.writeFileSync(path.join(personal, 'auth.json'), '{"tokens":"first"}');
+    for (const name of ['writing', 'debugging', 'no-skill-file', '.system']) { fs.mkdirSync(path.join(skills, name), { recursive: true }); if (name !== 'no-skill-file') fs.writeFileSync(path.join(skills, name, 'SKILL.md'), '---\nname: x\n---\n'); }
+    assert.deepEqual(codexHome(personal, skills, home), { CODEX_HOME: home });
+    assert.deepEqual(fs.readdirSync(home).sort(), ['auth.json', 'config.toml']);
+    assert.equal(id(path.join(home, 'auth.json')), id(path.join(personal, 'auth.json')));
+    const config = fs.readFileSync(path.join(home, 'config.toml'), 'utf8');
+    assert.match(config, /\[skills\.bundled\]\nenabled = false/);
+    assert.deepEqual([...config.matchAll(/^path = (.*)$/gm)].map(m => JSON.parse(m[1])), ['debugging', 'writing'].map(name => path.join(skills, name, 'SKILL.md')));
+    assert.equal(config.split('[[skills.config]]').length - 1, 2);
+    // A new sign-in can replace the file; the next call links the new one.
+    fs.writeFileSync(path.join(personal, 'auth.json.new'), '{"tokens":"second"}'); fs.renameSync(path.join(personal, 'auth.json.new'), path.join(personal, 'auth.json'));
+    codexHome(personal, skills, home);
+    assert.equal(fs.readFileSync(path.join(home, 'auth.json'), 'utf8'), '{"tokens":"second"}');
+    assert.equal(id(path.join(home, 'auth.json')), id(path.join(personal, 'auth.json')));
+
+    // The call itself: Codex gets that home and reads its config.toml, so --ignore-user-config goes.
+    const bin = path.join(dir, 'bin');
+    process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`; process.env.CODEX_HOME = personal; process.env.PROMPT_MANAGER_DB_PATH = path.join(dir, 'data', 'db.json');
+    fakeCli(bin, 'codex', `console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify({ args, home: process.env.CODEX_HOME }) } }));`);
+    const result = await callCli('codex-cli', 'default', 'x');
+    assert.equal(result.success, true, result.error);
+    const seen = JSON.parse(result.text);
+    assert.equal(seen.home, home); assert.equal(seen.args.includes('--ignore-user-config'), false);
+    const shown = cliCommand('codex-cli', 'default');
+    assert.doesNotMatch(shown.line, /--ignore-user-config/); assert.deepEqual(shown.env, ['CODEX_HOME']);
+    fs.rmSync(path.join(personal, 'auth.json'));
+    assert.ok(JSON.parse((await callCli('codex-cli', 'default', 'x')).text).args.includes('--ignore-user-config'));
+    assert.match(cliCommand('codex-cli', 'default').line, /--ignore-user-config/);
+  } finally {
+    for (const [key, value] of [['PATH', saved.PATH], ['CODEX_HOME', saved.CODEX_HOME], ['PROMPT_MANAGER_DB_PATH', saved.DB]] as const) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

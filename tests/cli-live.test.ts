@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, callCli, findCli, TOOL_DEFAULT } from '../backend/cli-provider';
+import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, callCli, cliCommand, findCli, TOOL_DEFAULT } from '../backend/cli-provider';
 import { AGENTS, instant } from '../src/agents';
 
 const TIMEOUT = 300000;
@@ -30,7 +30,7 @@ for (const provider of TOOLS) {
   test(`${provider}: answers a plain prompt with the model it is set up with`, { skip: reason, timeout: LIMIT }, async () => {
     const result = await callCli(provider, TOOL_DEFAULT, 'Reply with exactly the word PONG and nothing else.', TIMEOUT);
     assert.match(answer(result), /\bPONG\b/);
-    console.log(`# ${provider} default: model=${result.actualModel ?? '?'} tokens=${result.tokensUsed ?? '?'}`);
+    console.log(`# ${provider} default: model=${result.actualModel ?? '?'} tokens=${result.tokensUsed ?? '?'} env=${cliCommand(provider, TOOL_DEFAULT).env.join(',') || '-'}`);
   });
 
   // The model and the lowest level that Simple mode sends, so a renamed model or a level the tool refuses shows up here.
