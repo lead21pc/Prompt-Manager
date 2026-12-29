@@ -32,4 +32,11 @@ jobs:
       - run: npm run build
       - run: npm run test:ui
       - run: npm run desktop:compile
+      # The electron package has no install script: it downloads its binary the first
+      # time it is required, which otherwise happens inside the first desktop test and
+      # eats its timeout. Fetch it here instead.
+      - run: node node_modules/electron/install.js
+      # A desktop test that times out can leave Electron running, which keeps the test
+      # process alive; fail the step instead of waiting for the job limit.
       - run: npm run test:desktop
+        timeout-minutes: 10
