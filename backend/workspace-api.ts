@@ -107,6 +107,7 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.get('/workspaces/:id/drafts', (req, res) => res.json(store.drafts(req.params.id)));
   router.get('/documents/:id/draft', (req, res) => res.json(store.draft(req.params.id) ?? null));
   router.put('/documents/:id/draft', (req, res) => res.json(store.saveDraft(req.params.id, req.body?.content, req.body?.expectedHash)));
+  router.post('/documents/:id/draft/restore', (req, res) => res.json(store.restoreDraft(req.params.id, req.body?.recoveryId, req.body?.previous)));
   router.delete('/documents/:id/draft', (req, res) => res.json(store.dropDraft(req.params.id)));
   router.get('/documents/:id/recovery', (req, res) => res.json(store.recovery(req.params.id)));
   router.get('/documents/:id/revisions', (req, res) => res.json(store.revisions(req.params.id)));

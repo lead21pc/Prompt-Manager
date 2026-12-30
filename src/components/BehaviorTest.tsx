@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { behaviorNote, isTestFile, judge, parseTests, tally, TEST_LIMITS, TESTS_TEMPLATE, TOOL_NAMES } from '../agent-tests';
+import { behaviorMatches, isTestFile, parseTests, tally, TEST_LIMITS, TESTS_TEMPLATE, TOOL_NAMES } from '../agent-tests';
+import { useRegexWork } from '../regex-work';
 import type { BehaviorCall, BehaviorRun, Side, TestSet, Verdict } from '../agent-tests';
 import AgentBox from './AgentBox';
 import type { Choice } from './AgentBox';
@@ -52,7 +53,8 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
   }, [workspaceId, leftHash, rightHash]);
 
   const run = runs.find(r => r.id === shownId) || runs[0], rows = useMemo(() => run ? tally(run) : [], [run]);
-  const proposed = entries.filter(e => e.status === 'proposed'), entry = proposed.find(e => e.id === entryId) || proposed[0];
+  const checked = useRegexWork(useMemo(() => run ? { kind: 'scan' as const, items: run.calls.map(c => ({ check: c.error ? { must: [], never: [] } : run.tests[c.test], text: c.answer })) } : null, [run]));
+  const proposed = entries.filter(e => e.status === 'proposed' && run && e.evidence.some(x => x.available && behaviorMatches(run, x.change))), entry = proposed.find(e => e.id === entryId) || proposed[0];
   const folder = folders.find(f => f.id === sample), sampleOk = sample === NO_FOLDER || !!folder;
   const total = (set?.tests.length || 0) * 2 * attempts, left0 = run ? order(run).filter(c => !answered(run, c)).length : 0;
   const pick = (id: string) => { setSetId(id); keep(SET, id); };
@@ -96,7 +98,7 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
   async function record() {
     if (!run || !entry) return;
     try {
-      const updated = await api<ChangelogEntry>(`/changelog/entries/${entry.id}`, { workspaceId, runtime: { status: 'controlled', note: behaviorNote(run, lang) } }, 'PATCH');
+      const updated = await api<ChangelogEntry>(`/changelog/entries/${entry.id}`, { workspaceId, runtime: { status: 'controlled', runId: run.id, lang } }, 'PATCH');
       setEntries(all => all.map(e => e.id === updated.id ? updated : e)); setNote(['Đã ghi kết quả vào mục changelog.', 'The result was written to the changelog entry.']);
     } catch (e) { setError(toMessage(e)); }
   }
@@ -105,6 +107,7 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
   return <div className="behavior" data-testid="behavior">
     <section className="results" aria-label={L('Kết quả test hành vi', 'Behaviour test results')}>
       <h2>{L('Agent làm theo bản nào tốt hơn?', 'Which version does the agent follow better?')}</h2>
+      {checked.error && <p role="alert" className="note bad">{say(checked.error)}</p>}
       {!run ? <p>{L('Chưa chạy lần nào cho cặp này. Chọn bộ test, thư mục mẫu và agent ở cột bên phải, rồi bấm Chạy.', 'No run yet for this pair. Choose a set of tests, a sample folder and an agent on the right, then press Run.')}</p> : <>
         <p><small>{TOOL_NAMES[run.provider] || run.provider} · {run.model}{run.effort ? ` · ${run.effort}` : ''} · {run.sample ? `${run.sample.name} (${n(run.sample.files)} file)` : L('thư mục trống', 'empty folder')} · {L(`${n(run.attempts)} lần mỗi bản`, `${n(run.attempts)} ${run.attempts === 1 ? 'attempt' : 'attempts'} per version`)} · {when(run.createdAt)}</small>
           {runs.length > 1 && <select aria-label={L('Lần chạy', 'Run')} value={run.id} onChange={e => setShownId(e.target.value)}>{runs.map(r => <option key={r.id} value={r.id}>{when(r.createdAt)} · {TOOL_NAMES[r.provider] || r.provider} · {r.model}</option>)}</select>}</p>
@@ -114,7 +117,7 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
             <th scope="row"><details><summary>{r.test.title}</summary>
               <p><small>{L('Việc', 'Task')}: {r.test.task}</small></p>
               {(['a', 'b'] as Side[]).map(side => <div key={side} className="answers"><b>{side.toUpperCase()}</b>{run.calls.filter(c => c.test === r.index && c.side === side).sort((x, y) => x.attempt - y.attempt).map(c => {
-                const scan = c.error ? null : judge(r.test, c.answer);
+                const scan = c.error ? null : checked.result?.scans?.[run.calls.indexOf(c)];
                 return <div key={c.attempt} data-ok={c.ok || undefined}><small>{L('Lần', 'Attempt')} {n(c.attempt)} · {c.error ? L('lỗi', 'error') : c.ok ? L('đạt', 'pass') : L('không đạt', 'fail')} · {n(c.seconds)}s
                   {scan && scan.found.length > 0 && ` · ${L('có', 'has')} ${scan.found.map(f => f.word).join(', ')}`}{scan && scan.missing.length > 0 && ` · ${L('thiếu từ phải có', 'no wanted word')}`}{scan && scan.forbidden.length > 0 && ` · ${L('có từ cấm', 'forbidden')}: ${scan.forbidden.map(f => f.word).join(', ')}`}</small>
                   <pre>{c.error ? say(c.error) : c.answer}</pre></div>; })}</div>)}
@@ -152,7 +155,7 @@ export default function BehaviorTest({ left, right, leftHash, rightHash, workspa
         <b>{L('Ghi vào Changelog', 'Record in the changelog')}</b>
         {proposed.length ? <><select aria-label={L('Mục changelog', 'Changelog entry')} value={entry?.id || ''} onChange={e => setEntryId(e.target.value)}>{proposed.map(e => <option key={e.id} value={e.id}>{e.text.split('\n')[0].slice(0, 80) || e.id}</option>)}</select>
           <button disabled={busy} onClick={() => void record()}>{L('Ghi là “Thử có kiểm soát”', 'Record as “Controlled test”')}</button></>
-          : <small>{L('Chưa có mục nào đang ở trạng thái đề xuất. Ghi thay đổi rồi tạo mục ở tab Changelog trước.', 'No entry is proposed yet. Record the change and make an entry in the Changelog tab first.')} <button onClick={() => setSettings({ tab: 'log' })}>{L('Mở Changelog', 'Open the changelog')}</button></small>}
+          : <small>{L('Chưa có mục đề xuất cho cặp đang thử. Ghi thay đổi rồi tạo mục ở tab Changelog trước.', 'No proposed entry matches the tested pair. Record the change and make an entry in the Changelog tab first.')} <button onClick={() => setSettings({ tab: 'log' })}>{L('Mở Changelog', 'Open the changelog')}</button></small>}
         {note && <small role="status">{say(note)}</small>}
       </div>}
     </aside>

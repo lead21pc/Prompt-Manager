@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { copyText } from './clipboard';
 import { toMessage, useUi } from '../settings';
 import type { Message } from '../settings';
 import { QUESTIONS, measurePrompt } from '../prompt-check';
-import { scanCheck } from '../check-sets';
+import { useRegexWork } from '../regex-work';
 import type { Check } from '../check-sets';
 
 /** of: what the answer was given against, the question's own wording and, when it compares, version B. Answers from before it was kept have none. */
@@ -23,6 +23,7 @@ export default function ManualCheck({ id, name, text, other, set }: { id: string
   const [answers, setAnswers] = useState<Answers>(() => read(key)), [note, setNote] = useState<Message>('');
   // A set of one's own may ask about B in its own words, so its answers hold for this B only, as the app's comparing question does.
   const facts = measurePrompt(text), questions: Question[] = set ? set.checks.map(c => ({ id: c.id, ask: c.ask, look: c.look, check: c, pair: other !== undefined })) : QUESTIONS.filter(q => !q.pair || other !== undefined);
+  const checked = useRegexWork(useMemo(() => set ? { kind: 'scan' as const, items: set.checks.map(check => ({ check, text })) } : null, [set?.checks, text]));
   // An answer counts only for the question and the B it was given against; one from before a change is shown as such and counts nowhere.
   const against = (q: Question) => print(JSON.stringify([q.ask, q.look, q.check?.must || [], q.check?.never || [], q.pair ? other ?? '' : '']));
   const current = (q: Question) => { const a = answers[q.id]; return a && a.of === against(q) ? a : undefined; };
@@ -47,9 +48,10 @@ export default function ManualCheck({ id, name, text, other, set }: { id: string
       {facts.repeated.slice(0, 5).map(r => <p key={r.text}>{L('Câu lặp lại', 'Repeated')} ({at(r.lines)}): “{r.text.slice(0, 120)}{r.text.length > 120 ? '…' : ''}”</p>)}
       {!!facts.absolutes.length && <p>{L('Có “luôn” hoặc “không bao giờ”', 'Contains “always” or “never”')}: {at(facts.absolutes)}</p>}
     </div>
-    <ul className="questions">{questions.map(q => {
+    {checked.error && <p role="alert" className="note bad">{say(checked.error)}</p>}
+    <ul className="questions">{questions.map((q, index) => {
       const a = current(q), old = earlier(q), of = against(q);
-      const scan = q.check && (q.check.must.length || q.check.never.length) ? scanCheck(q.check, text) : null;
+      const scan = q.check && (q.check.must.length || q.check.never.length) ? checked.result?.scans?.[index] : null;
       return <li key={q.id} data-question={q.id}><div><strong>{say(q.ask)}</strong>{q.look && <small>{say(q.look)}</small>}
         {scan && <small className="scan" data-missing={scan.missing.length || scan.forbidden.length || undefined}>{L('App soi được', 'Found by the app')}: {[
           ...scan.found.map(f => `“${f.word}” ${at(f.lines)}`),

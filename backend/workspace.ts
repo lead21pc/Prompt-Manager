@@ -312,6 +312,23 @@ export class WorkspaceStore {
     });
     return this.draft(id)!;
   }
+  /** Preserve the replaced draft even when the periodic recovery copy is not due yet. */
+  restoreDraft(id: string, recoveryId: string, previous: Pick<Draft, 'content' | 'expectedHash'>, now = Date.now()) {
+    this.document(id);
+    if (typeof previous?.content !== 'string' || typeof previous.expectedHash !== 'string') throw new WorkspaceError('Thiếu nội dung hoặc hash gốc.');
+    return this.transaction(() => {
+      const copy = this.recovery(id).find(c => c.id === recoveryId);
+      if (!copy) throw new WorkspaceError('Không tìm thấy bản khôi phục.', 404);
+      const current = this.draft(id);
+      if (current && (current.content !== previous.content || current.expectedHash !== previous.expectedHash)) throw new WorkspaceError('Bản nháp đã thay đổi; hãy mở lại trước khi khôi phục.', 409);
+      // Restoring is a destructive draft replacement, so it bypasses the five-minute interval.
+      // Keeping the replaced text and writing the restored draft must succeed or fail together.
+      this.keepCopy(id, previous.content, now);
+      this.db.prepare('INSERT INTO drafts VALUES (?, ?, ?, ?) ON CONFLICT(documentId) DO UPDATE SET content=excluded.content, expectedHash=excluded.expectedHash, updatedAt=excluded.updatedAt')
+        .run(id, copy.content, previous.expectedHash, new Date(now).toISOString());
+      return this.draft(id)!;
+    });
+  }
   /** Saved or discarded: the draft goes, its last text stays among the recovery copies. */
   dropDraft(id: string, now = Date.now()) {
     const draft = this.draft(id);

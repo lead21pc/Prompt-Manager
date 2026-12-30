@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, EFFORTS, removeFolder } from './cli-provider';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { judge, TEST_LIMITS } from '../src/agent-tests';
@@ -10,6 +11,14 @@ import type { AgentTest, BehaviorCall, BehaviorRun, BehaviorSource, Side } from 
 import type { ComparisonSource } from '../src/workspace-types';
 
 const invalid = (message: string): never => { throw new WorkspaceError(message); };
+/** The same expressions are scored by the server too; a regex must not hold its event loop indefinitely. */
+export function judgeAnswer(test: Pick<AgentTest, 'must' | 'never'>, answer: string) {
+  try { return runInNewContext('judge(test, answer)', { judge, test, answer }, { timeout: 1000 }) as ReturnType<typeof judge>; }
+  catch (error: any) {
+    if (error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw new WorkspaceError('Phép soát regex mất quá nhiều thời gian và đã dừng. Hãy viết regex đơn giản hơn.');
+    throw error;
+  }
+}
 /** A copy stays small, and leaves out what is not the project: history, installed packages, builds and secrets. */
 export const COPY_LIMITS = { files: 2000, bytes: 50 * 1024 * 1024, file: 5 * 1024 * 1024 } as const;
 const SKIPPED_FOLDERS = new Set(['.git', '.hg', '.svn', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'out', 'target', '.next', '.cache',
@@ -39,7 +48,21 @@ export function copySample(from: string, to: string) {
   return { files, skipped };
 }
 
-type Stored = Omit<BehaviorRun, 'calls'> & { leftSource: ComparisonSource; rightSource: ComparisonSource; sampleWorkspaceId: string | null };
+/** Hash the actual copy, including names and empty folders, rather than rereading a live source. */
+function sampleHash(folder: string) {
+  const hash = crypto.createHash('sha256');
+  const walk = (directory: string, relative = '') => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      const name = `${relative}${entry.name}`, full = path.join(directory, entry.name);
+      hash.update(JSON.stringify([entry.isDirectory() ? 'directory' : 'file', name]));
+      if (entry.isDirectory()) walk(full, `${name}/`);
+      else { const bytes = fs.readFileSync(full); hash.update(`${bytes.length}:`).update(bytes); }
+    }
+  };
+  walk(folder); return hash.digest('hex');
+}
+
+type Stored = Omit<BehaviorRun, 'calls'> & { leftSource: ComparisonSource; rightSource: ComparisonSource; sampleWorkspaceId: string | null; sampleHash?: string };
 
 export class BehaviorStore {
   constructor(readonly store: WorkspaceStore) {}
@@ -58,12 +81,12 @@ export class BehaviorStore {
     if ([left, right].some(s => !s || s.kind === 'text')) invalid('Test hành vi cần hai bản đã lưu; văn bản dán không làm bằng chứng được.');
     const a = this.side(left, leftHash), b = this.side(right, rightHash);
     const workspaceId = this.store.document(b.documentId).workspaceId;
-    let sample: BehaviorRun['sample'] = null;
+    let sample: BehaviorRun['sample'] = null, fingerprint: string | undefined;
     if (sampleWorkspaceId !== null) {
       const root = this.store.workspace(sampleWorkspaceId).rootPath, probe = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-sample-'));
-      try { const copied = copySample(root, probe); sample = { name: path.basename(root), ...copied }; } finally { fs.rmSync(probe, { recursive: true, force: true, maxRetries: 3 }); }
+      try { const copied = copySample(root, probe); sample = { name: path.basename(root), ...copied }; fingerprint = sampleHash(probe); } finally { fs.rmSync(probe, { recursive: true, force: true, maxRetries: 3 }); }
     }
-    const run: Stored = { id: crypto.randomUUID(), workspaceId, left: a, right: b, leftSource: left, rightSource: right, sampleWorkspaceId, setName, setPath, sample, provider, model, ...(effort ? { effort } : {}),
+    const run: Stored = { id: crypto.randomUUID(), workspaceId, left: a, right: b, leftSource: left, rightSource: right, sampleWorkspaceId, ...(fingerprint ? { sampleHash: fingerprint } : {}), setName, setPath, sample, provider, model, ...(effort ? { effort } : {}),
       attempts, tests: tests.map((t: AgentTest) => ({ title: t.title, task: t.task, must: [...t.must], never: [...t.never] })), createdAt: new Date().toISOString() };
     this.store.db.prepare('INSERT INTO behavior_runs VALUES (?, ?, ?, ?, ?, ?)').run(run.id, workspaceId, a.contentHash, b.contentHash, JSON.stringify(run), run.createdAt);
     return this.run(run.id);
@@ -79,7 +102,7 @@ export class BehaviorStore {
     return JSON.parse(row.data);
   }
   run(id: string): BehaviorRun {
-    const { leftSource: _l, rightSource: _r, sampleWorkspaceId: _s, ...run } = this.stored(id);
+    const { leftSource: _l, rightSource: _r, sampleWorkspaceId: _s, sampleHash: _h, ...run } = this.stored(id);
     const calls = (this.store.db.prepare('SELECT data FROM behavior_calls WHERE runId=? ORDER BY attempt, test, side').all(id) as { data: string }[]).map(r => JSON.parse(r.data) as BehaviorCall);
     return { ...run, calls };
   }
@@ -101,12 +124,17 @@ export class BehaviorStore {
     // Windows can name the temporary folder by its short 8.3 name; Claude Code then takes every file in it for one outside the project and waits for approval.
     const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-behavior-'))), start = performance.now();
     try {
-      if (run.sampleWorkspaceId) copySample(this.store.workspace(run.sampleWorkspaceId).rootPath, cwd);
+      if (run.sampleWorkspaceId) {
+        copySample(this.store.workspace(run.sampleWorkspaceId).rootPath, cwd);
+        if (!run.sampleHash || sampleHash(cwd) !== run.sampleHash) throw new WorkspaceError('Thư mục mẫu đã thay đổi hoặc lần chạy cũ chưa có dấu vân tay; hãy tạo lần chạy mới.', 409);
+      }
       fs.writeFileSync(path.join(cwd, AGENTS_FILE), content);
       const result = await callAgent(run.provider, run.model, run.tests[test].task, cwd, { effort: run.effort, signal });
       if (signal?.aborted) invalid('Đã dừng lần gọi test.');
       const answer = result.success ? result.text.slice(0, 100000) : '';
-      const call: BehaviorCall = { test, side, attempt, ok: result.success && judge(run.tests[test], answer).ok, answer, ...(result.success ? {} : { error: result.error }),
+      let ok = false, error = result.success ? undefined : result.error;
+      if (result.success) try { ok = judgeAnswer(run.tests[test], answer).ok; } catch (e: any) { error = e.message; }
+      const call: BehaviorCall = { test, side, attempt, ok, answer, ...(error ? { error } : {}),
         seconds: Math.round((performance.now() - start) / 100) / 10, ...(result.usage?.input !== undefined ? { input: result.usage.input } : {}), ...(result.usage?.output !== undefined ? { output: result.usage.output } : {}), at: new Date().toISOString() };
       this.store.db.prepare('INSERT OR REPLACE INTO behavior_calls VALUES (?, ?, ?, ?, ?)').run(id, test, side, attempt, JSON.stringify(call));
       return call;

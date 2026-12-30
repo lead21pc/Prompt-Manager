@@ -3,14 +3,103 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BehaviorStore, copySample } from '../backend/behavior';
+import { BehaviorStore, copySample, judgeAnswer } from '../backend/behavior';
 import { behaviorArgs, callAgent } from '../backend/cli-provider';
 import { WorkspaceStore } from '../backend/workspace';
 import { behaviorNote, isTestFile, judge, parseTests, tally, TESTS_TEMPLATE } from '../src/agent-tests';
 import { fakeCli } from './fake-cli';
+import { ChangelogStore } from '../backend/changelog';
+import { VersionStore } from '../backend/versions';
 
 const temp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `pm-behavior-${name}-`));
 const write = (root: string, file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+
+function runFixture() {
+  const directory = temp('regression'), root = path.join(directory, 'project'), data = path.join(directory, 'data'), bin = path.join(directory, 'bin'), before = process.env.PATH;
+  write(root, 'old.md', 'Old instruction.'); write(root, 'AGENTS.md', 'New instruction.'); write(root, 'sample.txt', 'npm test');
+  fakeCli(bin, 'claude', `console.log(JSON.stringify({is_error:false,result:fs.readFileSync('sample.txt','utf8')}));`);
+  process.env.PATH = `${bin}${path.delimiter}${before}`;
+  const store = new WorkspaceStore(data), behavior = new BehaviorStore(store), ws = store.register(root), docs = store.scan(ws.id).documents;
+  const a = docs.find(d => d.relativePath === 'old.md')!, b = docs.find(d => d.relativePath === 'AGENTS.md')!;
+  const body = { left: { kind: 'current' as const, documentId: a.id }, right: { kind: 'current' as const, documentId: b.id }, leftHash: a.currentHash, rightHash: b.currentHash,
+    provider: 'claude-cli', model: 'default', attempts: 1, tests: [{ title: 'Tests', task: 'Read sample.txt.', must: ['npm test'], never: [] }], sampleWorkspaceId: ws.id };
+  return { directory, root, data, bin, store, behavior, ws, a, b, body, done: () => { process.env.PATH = before; store.close(); fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 }); } };
+}
+
+test('a behaviour run refuses changed, added or removed sample files before another agent call, also after restart', async () => {
+  const f = runFixture();
+  try {
+    const run = f.behavior.create(f.body);
+    assert.equal((await f.behavior.call(run.id, { test: 0, side: 'a', attempt: 1 })).ok, true);
+    // Excluded secrets do not change the actual input of a run.
+    write(f.root, '.env', 'secret changed');
+    assert.equal((await f.behavior.call(run.id, { test: 0, side: 'b', attempt: 1 })).ok, true);
+    for (const mutate of [() => write(f.root, 'sample.txt', 'pytest'), () => write(f.root, 'added.txt', 'extra'), () => fs.unlinkSync(path.join(f.root, 'sample.txt'))]) {
+      mutate();
+      const reopened = new WorkspaceStore(f.data);
+      try { await assert.rejects(new BehaviorStore(reopened).call(run.id, { test: 0, side: 'b', attempt: 1 }), /Thư mục mẫu đã thay đổi/); }
+      finally { reopened.close(); }
+      write(f.root, 'sample.txt', 'npm test'); fs.rmSync(path.join(f.root, 'added.txt'), { force: true });
+    }
+    assert.equal(f.behavior.run(run.id).calls.length, 2);
+    assert.equal(f.behavior.run(run.id).calls.find(c => c.side === 'b')!.answer, 'npm test');
+    // A pre-fix run has no verifiable sample baseline and must be restarted, not silently resumed.
+    const stored = JSON.parse((f.store.db.prepare('SELECT data FROM behavior_runs WHERE id=?').get(run.id) as any).data);
+    delete stored.sampleHash;
+    f.store.db.prepare('UPDATE behavior_runs SET data=? WHERE id=?').run(JSON.stringify(stored), run.id);
+    await assert.rejects(f.behavior.call(run.id, { test: 0, side: 'b', attempt: 1 }), /Thư mục mẫu/);
+  } finally { f.done(); }
+});
+
+test('controlled behavior evidence is bound to its exact pair and does not spread through a mixed changelog entry', async () => {
+  const f = runFixture();
+  try {
+    const run = f.behavior.create(f.body), log = new ChangelogStore(f.store), versions = new VersionStore(f.store);
+    for (const side of ['a', 'b']) await f.behavior.call(run.id, { test: 0, side, attempt: 1 });
+    const matching = log.record({ workspaceId: f.ws.id, ...f.body });
+    const other = f.store.create(f.ws.id, 'unrelated.md', 'Unrelated old text.'), old = f.store.revisions(other.id)[0];
+    write(f.root, 'unrelated.md', 'Unrelated new text.'); const next = f.store.open(other.id);
+    const unrelated = log.record({ workspaceId: f.ws.id, left: { kind: 'revision', revisionId: old.id }, right: { kind: 'current', documentId: other.id }, leftHash: old.contentHash, rightHash: next.hash });
+    const wrong = log.manual({ workspaceId: f.ws.id, text: 'Unrelated', changeIds: [unrelated.id] });
+    const runtime = { status: 'controlled', runId: run.id, lang: 'en', note: 'forged summary' };
+    assert.throws(() => log.patch(f.ws.id, wrong.id, { runtime }), /không khớp/);
+    assert.equal(log.entry(f.ws.id, wrong.id).metadata.runtime, undefined);
+    const mixed = log.manual({ workspaceId: f.ws.id, text: 'Mixed changes', changeIds: [matching.id, unrelated.id] });
+    const entry = log.patch(f.ws.id, mixed.id, { runtime });
+    assert.equal(entry.metadata.runtime!.runId, run.id);
+    assert.match(entry.metadata.runtime!.note, /Behaviour test run by the app/);
+    assert.doesNotMatch(entry.metadata.runtime!.note, /forged summary/);
+    log.patch(f.ws.id, mixed.id, { status: 'accepted' });
+    const clone = f.store.create(f.ws.id, 'same-bytes.md', f.store.open(f.b.id).content);
+    for (const doc of [f.b, next.document, clone]) versions.register({ workspaceId: f.ws.id, target: `prompt#${doc.id}`, status: 'experiment', suggestParents: false, items: [{ documentId: doc.id, expectedHash: doc.currentHash, label: 'v1', kind: 'major' }] });
+    const listed = versions.list(f.ws.id);
+    assert.equal(listed.find(v => v.documentId === f.b.id)!.runtime.length, 1);
+    assert.deepEqual(listed.find(v => v.documentId === other.id)!.runtime, []);
+    assert.deepEqual(listed.find(v => v.documentId === clone.id)!.runtime, []);
+    assert.throws(() => log.patch(f.ws.id, wrong.id, { runtime: { ...runtime, runId: 'missing' } }), /lần chạy/);
+  } finally { f.done(); }
+});
+
+test('server regex scoring has a deadline and preserves ordinary matching', () => {
+  assert.deepEqual(judgeAnswer({ must: ['npm test'], never: ['pytest'] }, 'Run npm test.').ok, true);
+  const start = performance.now();
+  assert.throws(() => judgeAnswer({ must: ['/^a*a*a*a*b$/'], never: [] }, 'a'.repeat(2000) + '!'), /regex mất quá nhiều thời gian/);
+  assert.ok(performance.now() - start < 3000);
+  assert.equal(judgeAnswer({ must: ['/don.t know/'], never: [] }, "I don't know.").ok, true);
+});
+
+test('a regex timeout keeps the answer as a failed scoring call and never counts as a behavioral verdict', async () => {
+  const f = runFixture();
+  try {
+    fakeCli(f.bin, 'claude', `console.log(JSON.stringify({is_error:false,result:'a'.repeat(2000)+'!'}));`);
+    const run = f.behavior.create({ ...f.body, tests: [{ title: 'Slow regex', task: 'Answer.', must: ['/^a*a*a*a*b$/'], never: [] }] });
+    const call = await f.behavior.call(run.id, { test: 0, side: 'a', attempt: 1 });
+    assert.match(call.error!, /regex mất quá nhiều thời gian/);
+    assert.equal(call.answer.length, 2001); assert.equal(call.ok, false);
+    const rows = tally(f.behavior.run(run.id));
+    assert.deepEqual([rows[0].a.failed, rows[0].a.ran, rows[0].verdict], [1, 0, 'pending']);
+  } finally { f.done(); }
+});
 
 test('a set of behaviour tests is read from plain text, in either language, and says what it could not use', () => {
   assert.ok(isTestFile('rules/AGENTS.tests.md') && isTestFile('x.TESTS.txt') && !isTestFile('AGENTS.md') && !isTestFile('a.checks.md'));

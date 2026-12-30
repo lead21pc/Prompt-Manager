@@ -1,6 +1,7 @@
 import type { Pair } from './settings';
 import { LABELS, pattern, scanCheck, slowRegex, words } from './check-sets';
 import type { CheckScan } from './check-sets';
+import type { RecordedChange } from './changelog-types';
 
 /** One case of a behaviour test: a task given to a coding agent, and words its answer should or should not hold. */
 export interface AgentTest { title: string; task: string; must: string[]; never: string[] }
@@ -65,6 +66,11 @@ export interface BehaviorRun {
   id: string; workspaceId: string; left: BehaviorSource; right: BehaviorSource; setName: string; setPath: string;
   sample: { name: string; files: number; skipped: number } | null; provider: string; model: string; effort?: string; attempts: number;
   tests: AgentTest[]; createdAt: string; calls: BehaviorCall[];
+}
+/** An app-run test applies only to the same documents and bytes, in the same A-to-B order. */
+export function behaviorMatches(run: BehaviorRun, change: Pick<RecordedChange, 'workspaceId' | 'left' | 'right'>) {
+  return run.workspaceId === change.workspaceId && (['left', 'right'] as const).every(side =>
+    run[side].documentId === change[side].documentId && run[side].contentHash === change[side].contentHash);
 }
 export const TOOL_NAMES: Record<string, string> = { 'claude-cli': 'Claude Code', 'codex-cli': 'Codex CLI', 'agy-cli': 'Antigravity' };
 

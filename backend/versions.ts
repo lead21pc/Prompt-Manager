@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, WorkspaceStore } from './workspace';
+import { BehaviorStore } from './behavior';
+import { behaviorMatches } from '../src/agent-tests';
 import { deploymentTargets, joinTarget, PROMPT_TARGET, splitTarget } from '../src/instruction-platforms';
 import { suggestParent } from '../src/version-lineage';
-import type { RuntimeVerification } from '../src/changelog-types';
+import type { RecordedChange, RuntimeVerification } from '../src/changelog-types';
 import type { CoreReport, InstructionVersion, RegisterVersionsRequest, VersionName } from '../src/version-types';
 
 type Row = Omit<InstructionVersion, 'relativePath' | 'contentHash' | 'file' | 'stats' | 'runtime'>;
@@ -72,8 +74,13 @@ export class VersionStore {
     // Behavior evidence belongs to accepted changelog entries; it is read from there, not copied.
     const evidence = this.store.db.prepare(`SELECT e.metadata, c.sources FROM changelog_entries e JOIN changelog_evidence x ON x.entryId=e.id
       JOIN changes c ON c.id=x.changeId WHERE e.workspaceId=? AND e.status='accepted'`).all(workspaceId)
-      .map((r: any) => ({ hash: JSON.parse(r.sources).right.contentHash as string, runtime: JSON.parse(r.metadata).runtime as RuntimeVerification | undefined }))
-      .filter(e => e.runtime && e.runtime.status !== 'not-run');
+      .map((r: any) => ({ sources: JSON.parse(r.sources) as Pick<RecordedChange, 'left' | 'right'>, runtime: JSON.parse(r.metadata).runtime as RuntimeVerification | undefined }))
+      .filter(e => {
+        if (!e.runtime || e.runtime.status === 'not-run') return false;
+        if (!e.runtime.runId) return true; // Existing manually recorded evidence keeps its meaning.
+        try { return behaviorMatches(new BehaviorStore(this.store).run(e.runtime.runId), { workspaceId, ...e.sources }); }
+        catch { return false; }
+      });
     return this.rows(workspaceId).map(row => {
       const document = this.store.document(row.documentId);
       const revision = this.store.revisions(row.documentId).find(r => r.id === row.revisionId)!;
@@ -81,7 +88,7 @@ export class VersionStore {
       try { stats = this.store.revision(row.revisionId).stats; } catch { /* Shown as unavailable; other versions stay usable. */ }
       return { ...row, relativePath: document.relativePath, contentHash: revision.contentHash,
         file: document.missing ? 'missing' : document.currentHash === revision.contentHash ? 'same' : 'changed',
-        ...(stats ? { stats } : {}), runtime: evidence.filter(e => e.hash === revision.contentHash).map(e => e.runtime!) };
+        ...(stats ? { stats } : {}), runtime: evidence.filter(e => e.sources.right.documentId === row.documentId && e.sources.right.contentHash === revision.contentHash).map(e => e.runtime!) };
     });
   }
   private unique(rows: Row[], name: string, targetId: string, except?: string) {
