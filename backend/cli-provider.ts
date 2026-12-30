@@ -11,7 +11,8 @@ export const TOOL_DEFAULT = 'default';
 type Read = { text?: unknown; failed?: boolean; failure?: string; denied?: boolean; tokensUsed?: number; usage?: Usage; actualModel?: string };
 /** system: how the app's instructions reach the tool; by default they open the prompt. env: switches that keep the person's own setup out. */
 /** levels: the only reasoning levels a tool takes, when it takes fewer than all. slug: a tool that names the model and its level in one word. input: how the prompt is written to stdin. */
-type Tool = { command: string; args: string[]; modelFlag: string; effort: (level: string) => string[]; last?: string[]; system?: string[]; env?: Record<string, string>;
+/** isolate: prepares the tool's own home for the app's calls and gives its environment, or nothing when the person's setup cannot be kept out that way. */
+type Tool = { command: string; args: string[]; modelFlag: string; effort: (level: string) => string[]; last?: string[]; system?: string[]; env?: Record<string, string>; isolate?: () => Record<string, string> | undefined;
   levels?: string[]; slug?: (model: string, level?: string) => string; input?: (prompt: string) => string; read: (stdout: string) => Read };
 /** Written into the tool's empty folder, so that no text from the app goes on a command line. */
 const SYSTEM_FILE = 'system.md';
@@ -30,7 +31,7 @@ const TOOLS: Record<string, Tool> = {
       return { text: d.result, failed: d.is_error, failure: d.is_error ? `${words(d.result)} ${words(d.subtype)} ${words(d.api_error_status)}` : '', actualModel: Object.keys(d.modelUsage || {})[0], usage, tokensUsed: usage && sum(usage) }; } },
   // Events, one JSON object a line: the answer is the last agent message, the usage is on each finished turn.
   'codex-cli': { command: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--color', 'never', '--json', '--ignore-user-config'], modelFlag: '--model', last: ['-'],
-    system: ['-c', `model_instructions_file=${SYSTEM_FILE}`],
+    system: ['-c', `model_instructions_file=${SYSTEM_FILE}`], isolate: () => codexHome(),
     // A value that is not TOML is read as plain text, so the level needs no quotes on the command line.
     effort: level => ['-c', `model_reasoning_effort=${level}`],
     read: stdout => {
@@ -63,6 +64,47 @@ const TOOLS: Record<string, Tool> = {
 };
 export const isCli = (provider: string) => Object.hasOwn(TOOLS, provider);
 
+/** The commands the app's Codex calls may run: PowerShell's own for reading a file, listing a folder and searching text. */
+const READ_COMMANDS = ['Get-Content', 'Get-ChildItem', 'Select-String'];
+/** Only read by the Codex home below; the home's own config.toml must then load. */
+const IGNORE_USER_CONFIG = '--ignore-user-config';
+/** The person's own Codex home, which holds their sign-in, their global AGENTS.md and their skills. */
+const personalCodexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+/**
+ * The Codex home of the app's calls, next to the app's data. --ignore-user-config only drops config.toml: Codex still reads the
+ * global AGENTS.md and the skills of the person's home, and the skills in ~/.agents/skills, which change answers and cost tokens.
+ * This home holds only the person's sign-in, as a hard link so that it stays the same file, and a config.toml that turns off
+ * apps and plugins, the bundled skills and each skill in ~/.agents/skills, which Codex finds through Windows itself rather than through HOME.
+ * Its rules allow only three reading commands, in place of the person's own rules.
+ * Gives nothing, so that the call keeps --ignore-user-config, when the sign-in is not a file of that home or cannot be linked.
+ */
+export function codexHome(personal = personalCodexHome(), skills = path.join(os.homedir(), '.agents', 'skills'),
+  home = path.join(path.dirname(process.env.PROMPT_MANAGER_DB_PATH || path.join(process.cwd(), 'data', 'db.json')), 'codex-home')): Record<string, string> | undefined {
+  try {
+    const auth = path.join(personal, 'auth.json'), link = path.join(home, 'auth.json');
+    if (!fs.statSync(auth).isFile()) return;
+    fs.mkdirSync(home, { recursive: true });
+    // Codex can replace the file when it signs in again; the link then points at the old one and is made again.
+    const id = (file: string) => { try { const s = fs.statSync(file, { bigint: true }); return `${s.dev}:${s.ino}`; } catch { return ''; } };
+    if (id(link) !== id(auth)) { fs.rmSync(link, { force: true }); fs.linkSync(auth, link); }
+    let listed: string[] = [];
+    try { listed = fs.readdirSync(skills, { withFileTypes: true }).filter(e => e.isDirectory() && !e.name.startsWith('.')).map(e => path.join(skills, e.name, 'SKILL.md')).filter(f => fs.existsSync(f)).sort(); } catch { /* No skills there. */ }
+    // TOML basic strings take JSON's escapes, which covers the backslashes of a Windows path.
+    // Apps and plugins are the connectors of the person's ChatGPT account: they reach files outside the sandbox and add their tools to every call.
+    const config = ['# Written by Prompt Manager for its own Codex calls. Your own Codex setup is not used here.', '[features]', 'apps = false', 'plugins = false', '',
+      '[skills.bundled]', 'enabled = false',
+      ...listed.flatMap(file => ['', '[[skills.config]]', `path = ${JSON.stringify(file)}`, 'enabled = false']), ''].join('\n');
+    const write = (file: string, text: string) => { if ((fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') !== text) fs.writeFileSync(file, text); };
+    write(path.join(home, 'config.toml'), config);
+    // On Windows Codex runs without its sandbox and refuses every command a rule does not allow, so it could not read the folder of a behaviour run.
+    // Only these three reading commands are allowed; they run outside the sandbox and can read any file the person can.
+    fs.mkdirSync(path.join(home, 'rules'), { recursive: true });
+    write(path.join(home, 'rules', 'default.rules'), ['# Written by Prompt Manager: the only commands its Codex calls may run, all of them reading.',
+      ...READ_COMMANDS.map(command => `prefix_rule(pattern=[${JSON.stringify(command)}], decision="allow")`), ''].join('\n'));
+    return { CODEX_HOME: home };
+  } catch { return; }
+}
+
 /** Looks along PATH without starting anything. */
 export function findCli(provider: string): string | undefined {
   const names = process.platform === 'win32' ? ['.exe', '.cmd', '.bat'].map(ext => TOOLS[provider].command + ext) : [TOOLS[provider].command];
@@ -91,7 +133,10 @@ export function cliArgs(provider: string, model: string, effort?: string, system
 /** The call as a person would type it, for the Technical view. */
 export function cliCommand(provider: string, model: string, effort?: string, system = '') {
   const tool = TOOLS[provider], { own, args } = cliArgs(provider, model, effort, system), quote = (a: string) => /^[\w.:/=-]+$/.test(a) ? a : JSON.stringify(a);
-  return { line: [tool.command, ...args].map(quote).join(' '), systemFile: own ? SYSTEM_FILE : undefined, env: Object.keys(tool.env || {}), stdin: tool.input ? 'stream-json' : 'text' };
+  // Shown as the call will run, without preparing anything: Codex gets its own home when the person's sign-in is a file.
+  const isolated = !!tool.isolate && fs.existsSync(path.join(personalCodexHome(), 'auth.json'));
+  return { line: [tool.command, ...(isolated ? args.filter(a => a !== IGNORE_USER_CONFIG) : args)].map(quote).join(' '), systemFile: own ? SYSTEM_FILE : undefined,
+    env: [...Object.keys(tool.env || {}), ...(isolated ? ['CODEX_HOME'] : [])], stdin: tool.input ? 'stream-json' : 'text' };
 }
 export async function callCli(provider: string, model: string, prompt: string, timeout = 300000, effort?: string, system = ''): Promise<ProviderResult> {
   const checked = check(provider, model, effort);
@@ -149,7 +194,9 @@ async function run(provider: string, { file }: { file: string }, args: string[],
   const tool = TOOLS[provider];
   try {
     if (signal?.aborted) return fail(`Command-line tool ${tool.command} was stopped.`);
-    const shell = /\.(cmd|bat)$/i.test(file), options = { cwd, windowsHide: true, env: { ...process.env, ...tool.env }, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'] };
+    const isolated = tool.isolate?.();
+    if (isolated) args = args.filter(a => a !== IGNORE_USER_CONFIG);
+    const shell = /\.(cmd|bat)$/i.test(file), options = { cwd, windowsHide: true, env: { ...process.env, ...tool.env, ...isolated }, stdio: ['pipe', 'pipe', 'pipe'] as ['pipe', 'pipe', 'pipe'] };
     const child = shell ? spawn(`"${file}" ${args.map(a => a || '""').join(' ')}`, { ...options, shell: true }) : spawn(file, args, options);
     const stop = () => { if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true }).on('error', () => child.kill()); else child.kill('SIGKILL'); };
     // stderr is only sorted into a cause, like the tool's other error words: Gemini CLI writes its errors nowhere else.

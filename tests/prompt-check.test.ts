@@ -15,8 +15,10 @@ const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pm-prompt-check-'));
 const provider = (id: string) => ({ providers: { [id]: { id, name: id, enabled: true, baseUrl: '', defaultModel: 'default' } } });
 
 test('command-line tools: prompt through stdin, fixed safe arguments, empty folder, errors without the tool’s own output', async () => {
-  const dir = folder(), bin = path.join(dir, 'bin with space'), before = process.env.PATH;
+  const dir = folder(), bin = path.join(dir, 'bin with space'), before = process.env.PATH, codexBefore = process.env.CODEX_HOME;
   try {
+    // A Codex home without a sign-in file, so that the calls keep --ignore-user-config on any computer.
+    process.env.CODEX_HOME = path.join(dir, 'no-codex-home');
     process.env.PATH = path.join(dir, 'nothing');
     assert.equal(findCli('claude-cli'), undefined); assert.equal(publicAIState(provider('claude-cli')).providers['claude-cli'].installed, false);
     assert.match((await callCli('claude-cli', 'default', 'x')).error!, /claude was not found/);
@@ -54,7 +56,10 @@ test('command-line tools: prompt through stdin, fixed safe arguments, empty fold
     }
     fakeCli(bin, 'claude', 'setInterval(() => {}, 1000);');
     const started = Date.now(); assert.match((await callCli('claude-cli', 'default', 'x', 700)).error!, /too long/); assert.ok(Date.now() - started < 8000);
-  } finally { process.env.PATH = before; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally {
+    process.env.PATH = before; if (codexBefore === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = codexBefore;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });
 
 test('pasted text: compared and audited without a folder, stale hashes refused, never recorded as evidence', async () => {
