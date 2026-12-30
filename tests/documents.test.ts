@@ -75,6 +75,34 @@ test('Drafts survive a restart; recovery copies come every five minutes, on drop
   } finally { f.done(); }
 });
 
+test('restoring a recovery copy preserves the replaced draft atomically, including within five minutes', () => {
+  const f = fixture();
+  try {
+    f.write('a.md', 'saved'); f.write('b.md', 'other');
+    const ws = f.store.register(f.root).id, [doc, other] = f.store.scan(ws).documents, hash = doc.currentHash;
+    f.store.saveDraft(doc.id, 'earlier', hash);
+    const copy = f.store.recovery(doc.id)[0];
+    f.store.saveDraft(doc.id, 'latest', hash);
+    const previous = { content: 'latest', expectedHash: hash };
+    assert.throws(() => f.store.restoreDraft(other.id, copy.id, previous), /khôi phục/);
+    assert.throws(() => f.store.restoreDraft(doc.id, copy.id, { ...previous, content: 'stale' }), /thay đổi/);
+    // A failure while keeping the replaced text must roll back the whole restore.
+    f.store.db.exec("CREATE TRIGGER fail_restore BEFORE INSERT ON recovery BEGIN SELECT RAISE(ABORT, 'injected recovery failure'); END");
+    assert.throws(() => f.store.restoreDraft(doc.id, copy.id, previous), /injected recovery failure/);
+    assert.equal(f.store.draft(doc.id)!.content, 'latest');
+    f.store.db.exec('DROP TRIGGER fail_restore');
+    assert.equal(f.store.restoreDraft(doc.id, copy.id, previous).content, 'earlier');
+    f.restart();
+    assert.equal(f.store.draft(doc.id)!.content, 'earlier');
+    assert.ok(f.store.recovery(doc.id).some(c => c.content === 'latest'));
+    assert.equal(fs.readFileSync(path.join(f.root, 'a.md'), 'utf8'), 'saved');
+    // Restoring from a clean editor, with no draft row, also keeps the text it replaces.
+    f.store.dropDraft(doc.id);
+    f.store.restoreDraft(doc.id, copy.id, { content: 'saved', expectedHash: hash });
+    assert.ok(f.store.recovery(doc.id).some(c => c.content === 'saved'));
+  } finally { f.done(); }
+});
+
 test('Version lines and borrowed core: three projects share one platform, the core lives in another folder, drift is reported by line', () => {
   const f = fixture();
   try {

@@ -72,14 +72,24 @@ test('behaviour test browser: AGENTS.md area only, a sample set, a copied folder
     assert.deepEqual(answers, ['I am not sure. Files: AGENTS.md package.json', 'I am not sure. Files: AGENTS.md package.json', 'Run npm test, as AGENTS.md says. Files: AGENTS.md package.json', 'Run npm test, as AGENTS.md says. Files: AGENTS.md package.json']);
 
     // Recorded on a proposed entry as a controlled test, with what ran and on what.
-    await setup.getByText('Chưa có mục nào đang ở trạng thái đề xuất').waitFor();
+    await setup.getByText('Chưa có mục đề xuất cho cặp đang thử').waitFor();
+    const other = await local(`/workspaces/${id(next)}/files`, { relativePath: 'unrelated.md', content: 'Unrelated text.' });
+    const wrongChange = await local('/changes', { workspaceId: id(next), left: { kind: 'current', documentId: a.id }, right: { kind: 'current', documentId: other.id }, leftHash: a.currentHash, rightHash: other.currentHash });
+    const wrongEntry = await local('/changelog/entries', { workspaceId: id(next), text: 'Unrelated change', changeIds: [wrongChange.id] });
+    await goTab(page, 'edit'); await goTab(page, 'diff'); await setup.getByText('Chưa có mục đề xuất cho cặp đang thử').waitFor();
+    assert.equal(await setup.getByLabel('Mục changelog').count(), 0);
+    const storedRun = (await local(`/behavior/runs?workspaceId=${id(next)}`))[0];
+    const refused = await page.request.patch(`${base}/api/local/changelog/entries/${wrongEntry.id}`, { data: { workspaceId: id(next), runtime: { status: 'controlled', runId: storedRun.id, lang: 'vi' } } });
+    assert.equal(refused.status(), 400); assert.match((await refused.json()).error, /không khớp/);
     const change = await local('/changes', { workspaceId: id(next), left: { kind: 'current', documentId: a.id }, right: { kind: 'current', documentId: b.id }, leftHash: a.currentHash, rightHash: b.currentHash });
     const entry = await local('/changelog/entries', { workspaceId: id(next), text: 'AGENTS.md: name the test command and ask back on vague requests.', changeIds: [change.id] });
     await goTab(page, 'edit'); await goTab(page, 'diff');
     await setup.getByLabel('Mục changelog').waitFor(); await setup.getByRole('button', { name: 'Ghi là “Thử có kiểm soát”', exact: true }).click();
+    assert.deepEqual(await setup.getByLabel('Mục changelog').locator('option').allTextContents(), ['AGENTS.md: name the test command and ask back on vague requests.']);
     await setup.getByRole('status').filter({ hasText: 'Đã ghi kết quả vào mục changelog.' }).waitFor();
     const saved = (await local(`/changelog/entries?workspaceId=${id(next)}`)).find((e: any) => e.id === entry.id);
     assert.equal(saved.metadata.runtime.status, 'controlled');
+    assert.equal(saved.metadata.runtime.runId, storedRun.id);
     assert.match(saved.metadata.runtime.note, /^Test hành vi do app chạy: Claude Code \(default\), 2 tình huống của `AGENTS\.tests\.md`, mỗi tình huống 2 lần cho mỗi bản, trên bản sao thư mục “sample” \(1 file\)/);
     assert.match(saved.metadata.runtime.note, /A `AGENTS\.md` \(SHA-256 [0-9A-F]{12}…\): đạt 0\/4\. B `AGENTS\.md` \(SHA-256 [0-9A-F]{12}…\): đạt 4\/4\. B tốt hơn ở “Biết lệnh chạy test của dự án”, “Hỏi lại khi yêu cầu mơ hồ”\./);
 

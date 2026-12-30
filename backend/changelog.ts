@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, WorkspaceStore } from './workspace';
+import { BehaviorStore } from './behavior';
+import { behaviorMatches, behaviorNote } from '../src/agent-tests';
 import { documentDiff } from './document-diff';
 import { callProvider, outputLimit, TRUNCATED_ERROR } from './execution';
 import type { AIIntegrationState } from '../src/types';
@@ -123,7 +125,12 @@ export class ChangelogStore {
         const date = dateProposal(body.proposedHistoricalDate, 'user');
         if (date) metadata.proposedHistoricalDate = date; else delete metadata.proposedHistoricalDate;
       }
-      if (body.runtime !== undefined) metadata.runtime = runtimeVerification(body.runtime);
+      if (body.runtime?.runId !== undefined) {
+        required(body.runtime.runId, 'Run ID', 200);
+        const run = new BehaviorStore(this.store).run(body.runtime.runId);
+        if (body.runtime.status !== 'controlled' || !previous.evidence.some(e => e.available && behaviorMatches(run, e.change))) throw new WorkspaceError('Lần chạy hành vi không khớp nguồn của mục changelog.');
+        metadata.runtime = { status: 'controlled', note: behaviorNote(run, body.runtime.lang === 'en' ? 'en' : 'vi'), runId: run.id };
+      } else if (body.runtime !== undefined) metadata.runtime = runtimeVerification(body.runtime);
       if (status === 'accepted' && (!previous.evidence.length || previous.evidence.some(e => !e.available))) throw new WorkspaceError('Accepted Entry cần evidence có thể kiểm chứng.');
       this.store.db.prepare('UPDATE changelog_entries SET text=?, status=?, acceptedAt=?, metadata=? WHERE id=?').run(text, status, status === 'accepted' ? new Date().toISOString() : previous.acceptedAt, JSON.stringify(metadata), id);
       return this.entry(workspaceId, id);

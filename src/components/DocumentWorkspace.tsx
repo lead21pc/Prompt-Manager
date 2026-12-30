@@ -323,7 +323,12 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           {external && <p className="note">{L('File trên đĩa khác bản đang mở; lưu sẽ kiểm tra xung đột.', 'The file on disk differs from the one you opened; saving will check for a conflict.')}</p>}
           {opened.lineEnding === 'mixed' && <p className="note">{L('Line ending hỗn hợp: có thể đọc, từ chối lưu thay đổi để tránh chuyển đổi âm thầm.', 'Mixed line endings: the file can be read, but changes will not be saved, to avoid a silent conversion.')}</p>}
           {opened.parsed.error && <p role="alert" className="note">{L('YAML không hợp lệ; vẫn sửa và so sánh được.', 'The YAML is not valid; you can still edit and compare.')} {opened.parsed.error}</p>}
-          {recovery && <RecoveryPanel documentId={opened.document.id} text={draft.content} restore={text => { changeContent(text); setRecovery(false); setNotice(['Đã đưa bản khôi phục vào bản nháp. File trên đĩa chưa đổi.', 'The recovery copy is now your draft. The file on disk has not changed.']); }} />}
+          {recovery && <RecoveryPanel documentId={opened.document.id} text={draft.content} disabled={busy} restore={copy => perform(async () => {
+            if (!await flush()) throw new UiError(['Chưa ghi được bản khôi phục nên chưa thay bản nháp.', 'The recovery copy could not be written, so the draft was not replaced.']);
+            const restored = await api<StoredDraft>(`/documents/${opened.document.id}/draft/restore`, { recoveryId: copy.id, previous: draft });
+            changeContent(restored.content); setRecovery(false);
+            setNotice(['Đã đưa bản khôi phục vào bản nháp. File trên đĩa chưa đổi.', 'The recovery copy is now your draft. The file on disk has not changed.']);
+          })} />}
           {exporting && (opened.document.kind || area) !== 'prompt' && <ExportPanel key={opened.document.id} documentId={opened.document.id} relativePath={opened.document.relativePath} text={normalized(opened.content)} dirty={dirty}
             workspaceRoot={workspaces.find(w => w.id === active)?.rootPath} exported={folder => { if (folder === workspaces.find(w => w.id === active)?.rootPath) void scan(active); }} />}
           <div className="two">

@@ -64,6 +64,60 @@ test('v0.2 browser: three areas, create and sort files, drafts that survive a cl
   } finally { await close(); }
 });
 
+test('recovery browser: keep the latest draft before replacing it, and refuse a failed restore without changing the editor', { timeout: 30000 }, async () => {
+  const { root, base, page, close } = await open({ 'notes.md': 'saved text' });
+  try {
+    await page.goto(base); await addFolder(page, root); await list(page).filter({ hasText: 'notes.md' }).click();
+    const editor = page.locator('.editor textarea');
+    const type = async (text: string) => {
+      const saved = page.waitForResponse(r => /\/documents\/[^/]+\/draft$/.test(r.url()) && r.request().method() === 'PUT');
+      await editor.fill(text); await saved;
+    };
+    await type('EARLIER_DRAFT'); await type('LATEST_DRAFT');
+    await page.getByRole('button', { name: 'Bản khôi phục', exact: true }).click();
+    const recovery = page.getByRole('region', { name: 'Bản khôi phục', exact: true }), restore = recovery.getByRole('button', { name: 'Đưa vào bản nháp' });
+    await page.route('**/draft/restore', route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'injected restore failure' }) }));
+    await restore.click(); await page.getByRole('alert').filter({ hasText: 'injected restore failure' }).waitFor();
+    assert.equal(await editor.inputValue(), 'LATEST_DRAFT');
+    await page.unroute('**/draft/restore'); await restore.click();
+    await page.getByRole('status').filter({ hasText: 'Đã đưa bản khôi phục' }).waitFor(); assert.equal(await editor.inputValue(), 'EARLIER_DRAFT');
+    const { activeWorkspaceId } = await (await page.request.get(base + '/api/local/workspaces')).json();
+    const { documents } = await (await page.request.post(`${base}/api/local/workspaces/${activeWorkspaceId}/scan`, { data: {} })).json();
+    const id = documents[0].id, copies = await (await page.request.get(`${base}/api/local/documents/${id}/recovery`)).json();
+    assert.ok(copies.some((c: any) => c.content === 'LATEST_DRAFT'));
+    await page.evaluate(id => localStorage.removeItem(`document-draft-${id}`), id);
+    await page.reload(); await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('.editor textarea')?.value === 'EARLIER_DRAFT');
+    await page.getByRole('button', { name: 'Bản khôi phục', exact: true }).click();
+    await recovery.getByLabel('Chọn bản khôi phục').selectOption(copies.find((c: any) => c.content === 'LATEST_DRAFT').id);
+    await restore.click(); await page.getByRole('status').filter({ hasText: 'Đã đưa bản khôi phục' }).waitFor();
+    assert.equal(await editor.inputValue(), 'LATEST_DRAFT'); assert.equal(fs.readFileSync(path.join(root, 'notes.md'), 'utf8'), 'saved text');
+  } finally { await close(); }
+});
+
+test('regex browser: a timed-out own check and comparison filter leave the window responsive and the next expression usable', { timeout: 30000 }, async () => {
+  const { root, base, page, errors, close } = await open({ 'slow.checks.md': '# Slow\n## Slow\nMust have: /^a*a*a*a*b$/', 'safe.checks.md': '# Safe\n## Safe\nMust have: /^a+!$/' });
+  const text = 'a'.repeat(2000) + '!';
+  try {
+    await page.goto(base); await addFolder(page, root); await goTab(page, 'audit');
+    await page.getByLabel('Dán prompt cần kiểm tra').fill(text); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click();
+    const checks = page.getByRole('group', { name: 'Bộ câu hỏi' }).first(), hand = page.getByRole('region', { name: 'Tự kiểm tra', exact: true });
+    await checks.getByLabel('Bộ câu hỏi').selectOption({ label: 'slow.checks.md' });
+    await hand.getByRole('alert').filter({ hasText: 'Phép soát regex mất quá nhiều thời gian' }).waitFor();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await page.getByRole('region', { name: 'Check by hand', exact: true }).getByRole('alert').filter({ hasText: 'The regex check took too long' }).waitFor();
+    await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
+    await checks.getByLabel('Bộ câu hỏi').selectOption({ label: 'safe.checks.md' }); await hand.locator('.scan').waitFor();
+    assert.match(await hand.locator('.scan').innerText(), /dòng 1/); assert.equal(await hand.getByRole('alert').count(), 0);
+    await goTab(page, 'diff'); await page.getByLabel('Văn bản dán A').fill(text); await page.getByLabel('Văn bản dán B').fill(text + 'b');
+    await page.getByRole('button', { name: 'So sánh A/B', exact: true }).click(); await page.getByRole('region', { name: 'Kết quả so sánh' }).waitFor();
+    await page.getByRole('button', { name: 'Nâng cao', exact: true }).click(); await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
+    const tech = page.getByTestId('technical'); await tech.getByLabel('Lọc bằng regex').fill('^a*a*a*a*b$');
+    await tech.getByRole('alert').filter({ hasText: 'Phép soát regex mất quá nhiều thời gian' }).waitFor();
+    await tech.getByLabel('Lọc bằng regex').fill('b$'); await tech.getByText(/Khớp 1 \/ 1 chỗ/).waitFor();
+    assert.equal(await tech.getByRole('alert').count(), 0); assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
 test('v0.2 browser: version tree, core drift, any two versions', { timeout: 90000 }, async () => {
   const core = '- Không bịa nguồn, số liệu hay trích dẫn.\n- Nói rõ điều gì đã được kiểm chứng.\n';
   const { root, base, page, errors, close } = await open({ 'Global CI v1.0.md': core, 'Global CI v1.1.md': core + '- Tách suy luận khỏi điều đã biết.\n', 'Shop CI v1.0.md': core + '- Giá luôn ghi kèm đơn vị tiền tệ.\n' });
