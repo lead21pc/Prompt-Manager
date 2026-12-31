@@ -18,6 +18,7 @@ import { DraftWriter } from './draft-writer';
 import { useComparisonSession } from './comparison-session';
 import { useOperationSession } from './operation-session';
 import { useStudioSession } from './studio-session';
+import { useTrialSession } from './trial-session';
 const NONE: WorkspaceDocument[] = [];
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
@@ -32,6 +33,8 @@ function useWorkspaceController(tab: Tab) {
   const [recorded, setRecorded] = useState<RecordedChange | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [active, setActive] = useState('');
+  const [initialized, setInitialized] = useState(false);
+  const [canvasNavigation, setCanvasNavigation] = useState({ workspaceId: '', restore: true });
   const [root, setRoot] = useState('');
   /** Every folder read in this session. Write, Versions and Changelog work in the active one; Compare can use them all. */
   const [loaded, setLoaded] = useState<Record<string, WorkspaceDocument[]>>({}), [shown, setShown] = useState<string[]>([]);
@@ -119,7 +122,7 @@ function useWorkspaceController(tab: Tab) {
       } catch (e) { setError(toMessage(e)); }
       const others = open.filter(id => id !== data.activeWorkspaceId);
       if (others.length) await readAll(others, data.workspaces, earlier);
-    });
+    }).finally(() => setInitialized(true));
   }, []);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); } };
@@ -183,9 +186,9 @@ function useWorkspaceController(tab: Tab) {
     const made = await api<WorkspaceDocument>(`/workspaces/${active}/files`, { relativePath, kind: area });
     setFileName(''); await scan(active); await load(made.id); setSettings({ tab: 'edit' });
   }
-  async function selectWorkspace(id: string) {
+  async function selectWorkspace(id: string, restoreCanvas = true) {
     await perform(async () => {
-      await settle(); close(); await enter(id); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
+      await settle(); close(); await enter(id); setCanvasNavigation({ workspaceId: id, restore: restoreCanvas }); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
     });
   }
   /** From Compare, a further folder is only listed there; anywhere else it becomes the folder you work in. */
@@ -194,7 +197,7 @@ function useWorkspaceController(tab: Tab) {
     const w = await api<Workspace>('/workspaces', { rootPath, activate });
     setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setRoot(''); show(w.id);
     if (!activate) { await read(w.id, false).then(data => setWarnings(data.errors)); return; }
-    setActive(w.id); close(); setHits([]); setSearched(false); setFilter(''); await enter(w.id);
+    setCanvasNavigation({ workspaceId: w.id, restore: true }); setActive(w.id); close(); setHits([]); setSearched(false); setFilter(''); await enter(w.id);
   }
   async function saveFile() {
     if (!opened || !draft) return;
@@ -218,14 +221,14 @@ function useWorkspaceController(tab: Tab) {
       setNotice(['Đã đưa bản khôi phục vào bản nháp. File trên đĩa chưa đổi.', 'The recovery copy is now your draft. The file on disk has not changed.']);
     });
   }
-  const created = async (folder: string, id: string) => { if (folder === active) await scan(folder); else await selectWorkspace(folder); await load(id); setSettings({ tab: 'edit' }); };
+  const created = async (folder: string, id: string) => { if (folder === active) await scan(folder); else await selectWorkspace(folder, false); await load(id); setSettings({ tab: 'edit' }); };
   const openLog = (id: string) => { if (id !== active) void selectWorkspace(id); setSettings({ tab: 'log' }); };
   const comparisonInput = { onRecorded: setRecorded, onFact: setOperationDiff, selection: comparison, setSelection: setComparison, documents: everything,
     load: async (ids: string[]) => { const known = workspaces.map(w => w.id), needed = ids.filter(id => known.includes(id)); const fresh = await readAll(needed.filter(id => !loaded[id])); show(...needed); return [...everything, ...fresh]; },
     onLoaded: (result: DocumentComparison) => { for (const source of [result.left, result.right]) { const doc = source.kind === 'current' && everything.find(d => d.id === source.documentId); if (doc) patchDocument({ ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 }); } } };
   const operationInput = { visible: tab === 'audit', workspaceId: active, pending: pendingSelection, diff: operationDiff, documents, opened, draft: draft?.content, apply: (text: string) => { changeContent(text); setSettings({ tab: 'edit' }); }, created: async (id: string) => { await scan(active); await load(id); setSettings({ tab: 'edit' }); } };
   return {
-    tab, L, say, when, n, adv, files,
+    tab, L, say, when, n, adv, files, initialized, canvasNavigation,
     lang, area, split, recorded, workspaces, active, root,
     setRoot, loaded, shown, documents, everything, filter, setFilter,
     comparison, setComparison, opened, setOpened, draft, query, setQuery,
@@ -241,6 +244,7 @@ function useWorkspaceController(tab: Tab) {
   };
 }
 type Session = ReturnType<typeof useWorkspaceController> & {
+  trialModel: ReturnType<typeof useTrialSession>;
   studioModel: ReturnType<typeof useStudioSession>;
   sectionModel: ReturnType<typeof useSectionAuditSession>;
   manualModel: ReturnType<typeof useManualCheckSession>;
@@ -255,6 +259,7 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
   const workspace = useWorkspaceController(useUi().tab);
   const studioModel = useStudioSession();
   const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession({ ...workspace.operationInput, visible: studioModel.isOpen('audit') && workspace.tab === 'audit' });
+  const trialModel = useTrialSession({ workspaceId: workspace.active, initializing: !workspace.initialized, restoreCanvas: workspace.canvasNavigation.workspaceId !== workspace.active || workspace.canvasNavigation.restore, studio: studioModel, comparison: workspace.comparison, comparisonKey: comparisonModel.result ? `${comparisonModel.result.left.contentHash}:${comparisonModel.result.right.contentHash}:${comparisonModel.stale}` : '', setComparison: workspace.setComparison, hydrate: workspace.comparisonInput.load });
   const material = operationModel.selections.length === 1 && operationModel.mode === 'ai' && !operationModel.stale(operationModel.selections[0]) ? operationModel.selections[0] : null;
   const checks = operationModel.operation === 'audit' ? operationModel.own.set : null;
   const sectionModel = useSectionAuditSession({ material, workspaceId: workspace.active, provider: operationModel.provider, model: operationModel.model, userRequest: operationModel.userRequest, checks: checks ? { name: checks.path, key: checks.key, checks: checks.checks } : undefined });
@@ -272,6 +277,6 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
     studioModel.setReading('document');
     return workspace.openDocument(id, line);
   };
-  return <Context.Provider value={{ ...workspace, openDocument, studioModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...workspace, openDocument, studioModel, trialModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}>{children}</Context.Provider>;
 }
 export function useWorkspaceSession() { const session = useContext(Context); if (!session) throw new Error('WorkspaceSessionProvider is required'); return session; }

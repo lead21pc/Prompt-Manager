@@ -22,7 +22,7 @@ Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recover
 | M7 | Trình duyệt tích hợp. |
 | M8 | Hồi quy và hoàn thiện. |
 
-M0, M1 và M2 đã được cho phép triển khai; commit local riêng khi từng mốc đạt, chưa push. M3 trở đi chưa được triển khai. Thiết kế demo được đối chiếu với mã và kiểm thử hành vi cho từng mốc.
+M0–M3 đã được cho phép triển khai; commit local riêng khi từng mốc đạt, chưa push. M4 trở đi chưa được triển khai. Thiết kế demo được đối chiếu với mã và kiểm thử hành vi cho từng mốc.
 
 ## Chạy hai bản và bảo toàn dữ liệu
 
@@ -119,3 +119,27 @@ Kết quả kiểm chứng bản sửa hoàn chỉnh:
 - Checkout v0.5.0 vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Không thay backend/API/schema hay chạm hồ sơ thật trong vòng kiểm thử này. Ảnh ứng dụng thật với dữ liệu fixture: `.cache/canvas-shell-initial.png`, `.cache/canvas-shell.png`.
 
 Giới hạn giữ nguyên: vị trí node, cách gắn, nguồn dán và phiên RAM chưa được hứa phục hồi sau restart; draft/recovery và dữ liệu đã lưu dùng cơ chế cũ. Không mở/migrate hồ sơ thật để thử UI. Node cấu hình/tình huống và manifest phiên thử bền vững thuộc M3; chưa triển khai trong lần sửa UI này. Chưa thử provider/model thật, đóng gói EXE, migration Local Storage, push, tag hoặc release.
+
+## M3 · cấu hình, tình huống và manifest phiên thử bền vững
+
+M3 tiếp tục trên nền toàn bộ UI canvas ở `4fe59afe3481433b256a52e5510228ab25ea8195`. Khay **Chuẩn bị phiên thử** có ba mục kéo vào canvas: **Cấu hình chạy**, **Tình huống thử**, **Phiên thử đã lưu**. Mỗi mục vẫn là một vùng tách/gắn của chủ phiên, không tạo controller hoặc engine chạy mới. Editor hiện tên cấu hình/tình huống đã chọn và mở node chuẩn bị manifest; các đường nối thể hiện đầu vào khi các node nổi cùng mở.
+
+- Cấu hình lưu tên, loại tài liệu, tuyến thử, tham chiếu provider/model, effort, nền tảng đích và workspace mẫu. AGENTS.md dùng CLI hoặc API; CI/prompt dùng trình duyệt ngoài/tích hợp. CLI test drive và API so phản hồi có ý nghĩa bằng chứng riêng; API không chứng minh agent đã đọc file từ đĩa. Chỉ lưu các trường được cho phép, không sao chép cấu hình AI hay API key vào record/manifest.
+- Tình huống lưu tên, nhiệm vụ/đầu vào và tiêu chí đánh giá. Có nhiều cấu hình/tình huống theo từng workspace; **Lưu cấu hình** và **Lưu tình huống** là thao tác ghi rõ ràng. Đóng node, tách/gắn hoặc chuyển workspace giữ buffer đang sửa trong RAM. Lỗi ghi giữ nguyên form. Khi có yêu cầu ghi đang chờ, quay lại workspace không được mở khóa form trước phản hồi. Khi thoát với form chưa lưu, ứng dụng cảnh báo phần đó sẽ mất.
+- Manifest yêu cầu cấu hình/tình huống đã lưu, A/B đã phân giải và xác nhận rõ ràng. Backend đọc lại nguồn CURRENT/revision/văn bản dán bằng `comparisonSource`, đối chiếu hash với lần phân giải, rồi đóng băng **toàn bộ A/B** cùng nguồn, workspace, hash, revision nếu có và bản sao cấu hình/tình huống đúng revision. Nguồn hoặc record đổi sẽ trả xung đột, không tạo manifest. Đổi A/B/kết quả phân giải/cấu hình/tình huống bỏ xác nhận cũ. Sửa file hoặc cấu hình sau này không thay bản đã lưu.
+- Manifest có trạng thái `prepared`, `execution: null`, chưa có kết quả; phân biệt `instruction-file`, `api-instructions`, `instruction-field`, `user-message`. M3 không gọi provider/CLI/trình duyệt mới và không biến manifest thành bằng chứng hành vi hoặc mục changelog. Engine behavior cũ giữ nguyên; M4–M7 chưa triển khai.
+- **Lưu canvas** ghi vị trí/kích thước/thứ tự node, các node đang mở/đóng, cách gắn, viewport, bản đang đọc, tham chiếu nguồn A/B và toàn bộ văn bản dán, cùng ID cấu hình/tình huống/manifest đã chọn. Đây là thao tác lưu rõ ràng; thay bố cục hoặc A/B sau đó cần bấm lưu lại. Các form cấu hình/tình huống có nút lưu riêng. Canvas tự khôi phục khi vào workspace hoặc restart, kể cả khi Local Storage đã xóa. Không tự chạy lại phân giải hay thực thi phiên cũ. File nguồn mất/không đọc được giữ tham chiếu và báo lỗi, không thế bằng nguồn khác.
+- Khôi phục canvas đợi luồng nạp workspace/tài liệu/draft ban đầu hoàn tất. Đã tái hiện lỗi tài liệu gần đây trả về muộn mở lại vùng đọc vốn được lưu đóng, rồi sửa thứ tự này và giữ kiểm thử với phản hồi draft bị làm chậm. Khôi phục bố cục không thay chủ buffer hay hàng ghi draft M1.
+- Điều hướng nội bộ để mở file vừa tạo giữ canvas và cặp A/B đang làm việc. Đã tái hiện lỗi “Tạo bộ test mẫu” của behavior đổi sang thư mục B rồi khôi phục nhầm canvas cũ, làm mất cặp đang thử. `created` chuyển workspace với ý định giữ canvas; chọn workspace từ danh sách vẫn khôi phục bố cục đã lưu. Kiểm thử behavior cũ nay còn phủ trường hợp B có canvas trống đã lưu từ trước, tiếp tục chạy đủ tám lời gọi fixture và ghi đúng changelog.
+
+Dữ liệu M3 nằm trong các khóa `studio:m3:<workspaceId>:` của bảng `state` SQLite hiện có. Không đổi schema (vẫn 5), dependency, định dạng file/draft/recovery/revision/snapshot hay dữ liệu legacy. Cấu hình, tình huống và canvas có revision để chặn ghi đè từ phiên khác; ghi trong transaction và rollback khi lỗi. Manifest chỉ có đường tạo/đọc. JSON/metadata/version hỏng được báo lỗi và giữ nguyên, không coi là dữ liệu trống rồi ghi đè.
+
+Các file chính: `src/trial-types.ts`, `src/sessions/trial-session.ts`, `studio-session.ts`, `WorkspaceSession.tsx`, `src/components/TrialNodes.tsx`, `StudioCanvas.tsx`, `src/trial.css`, `src/messages.ts`, `backend/trial.ts`, `workspace-api.ts`. Hộp thoại thoát Electron bổ sung cảnh báo form M3 chưa lưu. Các kiểm thử M3 remake nằm trong `tests/remake-m3.test.ts`, `remake-m3-ui.test.ts`, `remake-m3-desktop.test.ts`, dùng helper `remake-m3-helpers.ts`; đã đưa vào script test hiện có.
+
+Kiểm chứng M3 dùng SQLite, HTTP, React Flow, Edge và Electron thật trên file/profile fixture riêng. Bao phủ restart SQLite, manifest bất biến với CURRENT/revision/văn bản dán đầy đủ, BOM/CRLF không đổi, draft/recovery cũ, nguồn đổi/xung đột revision, tách biệt workspace, ghi lỗi/rollback, dữ liệu hỏng không reset, kéo node/resize/tách/gắn/đóng/mở, buffer và yêu cầu ghi thuộc đúng workspace, xóa Local Storage rồi khôi phục, cùng đổi VI/EN giữ dữ liệu. Không mở hay migrate hồ sơ thật để thử M3; chưa thử model thật, gói EXE hoặc migration origin.
+
+Kết quả bản M3 hoàn chỉnh ngày 2026-12-31 (commit chứa cập nhật này là checkpoint M3):
+
+- TypeScript, build web/backend, desktop compile và `node desktop/launch.mjs --check` đạt. Cảnh báo bundle lớn vẫn còn như trước.
+- **122/122 backend, 24/24 trình duyệt, 14/14 Electron đạt; không skip.** Log: `.cache/m3-verified-backend.log`, `.cache/m3-verified-ui.log`, `.cache/m3-verified-desktop.log`, `.cache/m3-verified-launcher.log`. Các bài provider/CLI dùng fixture cục bộ; không gọi model thật.
+- Checkout legacy vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`; không dùng hồ sơ thật để kiểm thử M3. Không đổi dependency/schema/định dạng dữ liệu cũ. Chưa push, tag, release hoặc đóng gói EXE. M4 trở đi chưa triển khai.

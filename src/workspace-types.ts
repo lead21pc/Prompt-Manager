@@ -29,7 +29,7 @@ export interface SearchHit { document: WorkspaceDocument; line: number; preview:
 export type ComparisonSource =
   | { kind: 'current'; documentId: string }
   | { kind: 'revision'; revisionId: string }
-  /** Text pasted by the person. It is compared and checked, never stored, so it cannot be changelog evidence. */
+  /** Pasted text is not changelog evidence. M3 may explicitly freeze it in a saved canvas or trial manifest. */
   | { kind: 'text'; text: string };
 export interface ComparisonProvenance {
   kind: 'current' | 'revision' | 'text'; documentId: string; revisionId?: string;

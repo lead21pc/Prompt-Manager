@@ -33,6 +33,12 @@ test('behaviour test browser: AGENTS.md area only, a sample set, a copied folder
     const { workspaces } = await local('/workspaces'), id = (folder: string) => workspaces.find((w: any) => w.rootPath === folder).id;
     const doc = async (folder: string) => (await local(`/workspaces/${id(folder)}/scan`, {})).documents.find((d: any) => d.relativePath === 'AGENTS.md');
     const [a, b] = [await doc(old), await doc(next)];
+    // M3: an internal jump to B to edit a newly created test file must keep the active comparison, even if B has a saved blank canvas.
+    await page.getByLabel('Workspace đã đăng ký').selectOption(id(next));
+    await page.getByRole('button', { name: 'Lưu canvas', exact: true }).waitFor();
+    const savedCanvas = page.waitForResponse(r => r.url().endsWith(`/workspaces/${id(next)}/studio/canvas`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Lưu canvas', exact: true }).click(); assert.equal((await savedCanvas).status(), 200);
+    await page.getByLabel('Workspace đã đăng ký').selectOption(id(sample));
 
     // The AGENTS.md area offers a behaviour view; the Custom Instruction area does not.
     const area = async (name: RegExp) => { await goTab(page, 'home'); await page.getByRole('button', { name }).first().click(); await goTab(page, 'diff'); };

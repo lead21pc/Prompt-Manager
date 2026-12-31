@@ -1,6 +1,6 @@
 # PromptManager
 
-> Remake v0.1.0 dùng canvas làm màn hình chính của toàn ứng dụng: kéo công cụ hoặc tài liệu từ khay bên ngoài vào thành node, làm việc với Editor kiểu KSampler, hai cột thêm/bớt từ A/B và các vùng đọc/sửa tách/gắn được. Bản v0.5.0 được giữ riêng ở `../Prompt-Manager`. Chưa push hay phát hành remake. Xem [kế hoạch và tiến độ](docs/REMAKE.md).
+> Remake v0.1.0 dùng canvas làm màn hình chính của toàn ứng dụng: kéo công cụ hoặc tài liệu từ khay bên ngoài vào thành node, làm việc với Editor kiểu KSampler, hai cột thêm/bớt từ A/B và các vùng đọc/sửa tách/gắn được. M3 thêm node cấu hình, tình huống, manifest phiên thử bất biến và nút **Lưu canvas** để phục hồi bố cục cùng nguồn A/B từ SQLite. Manifest hiện là phiên đã chuẩn bị, chưa thực thi. Bản v0.5.0 được giữ riêng ở `../Prompt-Manager`. Chưa push hay phát hành remake. Xem [kế hoạch và tiến độ](docs/REMAKE.md).
 
 **Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
 

@@ -10,6 +10,7 @@ import { previewOperation, runOperation, resolveOperation } from './llm-operatio
 import { BehaviorStore } from './behavior';
 import { ChangelogStore } from './changelog';
 import { VersionStore } from './versions';
+import { TrialStore } from './trial';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
 /** The sample plugin that comes with the app, if this copy has it. */
@@ -72,6 +73,11 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/versions/:id/deployed', (req, res) => res.json(new VersionStore(store).deployed(req.body?.workspaceId, req.params.id)));
   router.delete('/versions/:id', (req, res) => res.json(new VersionStore(store).remove(req.body?.workspaceId, req.params.id)));
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
+  router.get('/workspaces/:id/studio', (req, res) => res.json(new TrialStore(store).list(req.params.id)));
+  router.post('/workspaces/:id/studio/configs', (req, res) => res.json(new TrialStore(store).config(req.params.id, req.body)));
+  router.post('/workspaces/:id/studio/scenarios', (req, res) => res.json(new TrialStore(store).scenario(req.params.id, req.body)));
+  router.post('/workspaces/:id/studio/manifests', (req, res) => res.status(201).json(new TrialStore(store).prepare(req.params.id, req.body)));
+  router.put('/workspaces/:id/studio/canvas', (req, res) => res.json(new TrialStore(store).saveCanvas(req.params.id, req.body)));
   router.post('/workspaces', (req, res) => res.status(201).json(store.register(req.body.rootPath, req.body.activate !== false)));
   router.post('/workspaces/:id/scan', (req, res) => res.json(store.scan(req.params.id, req.body?.activate !== false)));
   router.get('/workspaces/:id/search', (req, res) => res.json(store.search(req.params.id, String(req.query.q || ''))));

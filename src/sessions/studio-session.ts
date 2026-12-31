@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { applyNodeChanges } from '@xyflow/react';
 import type { Node, NodeChange, Viewport, XYPosition } from '@xyflow/react';
 
-export type Placement = 'embedded' | 'floating' | 'docked';
-export const SURFACES = ['delta', 'reader', 'home', 'diff', 'audit', 'log', 'ver', 'lib', 'set', 'plug'] as const;
-export type Surface = typeof SURFACES[number];
-export type CanvasItem = 'A' | 'B' | 'editor' | Surface | `file:${string}`;
+import { SURFACES, isSurface } from '../trial-types';
+import type { CanvasSnapshot, CanvasItem, Surface, Placement } from '../trial-types';
+export { SURFACES, isSurface };
+export type { CanvasItem, Surface, Placement };
 export type StudioNode = Node<{ role: CanvasItem }>;
-const widths: Record<Surface, number> = { delta: 650, reader: 880, home: 640, diff: 1120, audit: 1000, log: 1100, ver: 1100, lib: 880, set: 980, plug: 900 };
-export const isSurface = (id: string): id is Surface => (SURFACES as readonly string[]).includes(id);
+const widths: Record<Surface, number> = { delta: 650, reader: 880, home: 640, diff: 1120, audit: 1000, log: 1100, ver: 1100, lib: 880, set: 980, plug: 900, config: 560, scenario: 560, trial: 720 };
 export function initialStudioNodes(): StudioNode[] {
   const base: { id: CanvasItem; x: number; y: number; width: number }[] = [
     { id: 'A', x: 40, y: 60, width: 270 }, { id: 'B', x: 40, y: 500, width: 270 },
@@ -52,5 +51,13 @@ export function useStudioSession() {
     setNodes(previous => previous.map((node, i) => ({ ...node, position: defaults.find(n => n.id === node.id)?.position || { x: 1100 + i % 3 * 340, y: 80 + Math.floor(i / 3) * 400 } })));
     setFitRequest(n => n + 1);
   }
-  return { nodes, onNodesChange, viewport, setViewport, active, isOpen, open, close, placement, place, reading, setReading, arrange, fitRequest, fitted, setFitted, focusRequest };
+  function restore(saved: CanvasSnapshot) {
+    const initial = initialStudioNodes();
+    setNodes([...saved.nodes.map(n => ({ id: n.id, position: n.position, style: { width: n.width, ...(n.height ? { height: n.height } : {}) }, ...(n.height ? { height: n.height } : {}), zIndex: n.zIndex, data: { role: n.id }, type: 'studio', dragHandle: '.studio-grip', deletable: false })), ...initial.filter(n => !saved.nodes.some(s => s.id === n.id))]);
+    setActive(new Set(saved.active)); setPlacement(saved.placement); setReading(saved.reading); setViewport(saved.viewport); setFitted(fitRequest); setFocusRequest(null);
+  }
+  function snapshot() {
+    return { nodes: nodes.map(n => ({ id: n.id as CanvasItem, position: n.position, width: Number(n.style?.width) || 300, ...(n.style?.height ? { height: Number(n.style.height) } : {}), ...(n.zIndex == null ? {} : { zIndex: n.zIndex }) })), active: [...active], viewport, placement, reading };
+  }
+  return { nodes, onNodesChange, viewport, setViewport, active, isOpen, open, close, placement, place, reading, setReading, arrange, fitRequest, fitted, setFitted, focusRequest, restore, snapshot };
 }
