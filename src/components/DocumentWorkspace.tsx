@@ -27,9 +27,9 @@ import type { WorkspaceDocument, SearchHit, DocumentDiff } from '../workspace-ty
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const CARET = 'pm-caret';
 const NONE: WorkspaceDocument[] = [];
-export default function DocumentWorkspace({ tab }: { tab: Tab }) {
+export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extras?: Partial<Record<'lib' | 'set' | 'plug', React.ReactNode>> }) {
   const {
-    L, say, when, n, adv, files, lang,
+    L, say, when, n, adv, files, lang, studioModel,
     area, split, recorded, workspaces, active, root, setRoot,
     loaded, shown, documents, everything, filter, setFilter, comparison,
     setComparison, opened, setOpened, draft, query, setQuery, hits,
@@ -65,10 +65,9 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
     if (area && position) { area.setSelectionRange(position.start, position.end); area.scrollTop = position.top; }
   }, [opened?.document.id]);
   const remember = (area: HTMLTextAreaElement) => { if (opened) rememberPosition(opened.document.id, { start: area.selectionStart, end: area.selectionEnd, top: area.scrollTop }); };
-  const off = (...tabs: Tab[]) => !tabs.includes(tab);
   const here = documents.filter(d => !d.kind || d.kind === area), elsewhere = documents.filter(d => !here.includes(d));
   const named = (list: WorkspaceDocument[]) => list.filter(d => d.relativePath.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
-  const showFiles = tab === 'edit' ? files || !opened : tab !== 'ver' || history, empty = <p className="box pad">{!active ? L('Chọn thư mục chứa file .txt, .md, .mdc, .yaml hoặc .yml. Không cần API key.', 'Choose a folder with .txt, .md, .mdc, .yaml or .yml files. No API key is needed.') : here.length ? L('Chọn một file trong danh sách để bắt đầu.', 'Choose a file from the list to start.')
+  const empty = <p className="box pad">{!active ? L('Chọn thư mục chứa file .txt, .md, .mdc, .yaml hoặc .yml. Không cần API key.', 'Choose a folder with .txt, .md, .mdc, .yaml or .yml files. No API key is needed.') : here.length ? L('Chọn một file trong danh sách để bắt đầu.', 'Choose a file from the list to start.')
     : L('Khu này chưa có file. Tạo file mới, hoặc mở một file ở “Khu khác” rồi đổi khu cho nó.', 'This area has no files yet. Create one, or open a file under “Other areas” and move it here.')}</p>;
   const revisionOptions = opened?.revisions.map((r, i) => <option key={r.id} value={r.id}>{i + 1} · {when(r.observedAt)}{adv ? ` · ${r.id.slice(0, 8)}` : ''}</option>);
   const choose = window.promptManagerDesktop && <button type="button" disabled={busy} onClick={() => void perform(async () => {
@@ -108,16 +107,14 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
       <summary title={workspaces.find(w => w.id === id)?.rootPath}><span>{name}</span> <small>{n(docs.length)} {L('file', docs.length === 1 ? 'file' : 'files')}</small>
         <button type="button" aria-label={`${L('Đóng thư mục', 'Close folder')} ${name}`} title={L('Đóng thư mục. File trên đĩa và cặp đang so không đổi.', 'Close the folder. Files on disk and the current pair stay as they are.')} onClick={e => { e.preventDefault(); hide(id); }}>×</button></summary>
       <FileTree documents={docs} open={() => {}} candidates={comparison.candidates} toggle={id => setComparison(previous => tick(previous, id))} sides={{ A: comparison.left.documentId, B: comparison.right.documentId }} /></details>; })}</fieldset></>;
-  return <div id="document-workspace" hidden={off('home', 'edit', 'diff', 'audit', 'log', 'ver')}>
-    {error && <div role="alert" className="note bad">{say(error)}</div>}
-    {notice && <div role="status" className="note">{say(notice)}</div>}
-    {!!warnings.length && <div role="alert" className="note">{warnings.map(say).join('\n')}</div>}
-    {tab === 'home' && <Home documents={documents} unsaved={unsaved} pick={pickArea} open={id => { setSettings({ tab: 'edit' }); void openDocument(id); }}
-      resume={[...new Set([...documents.filter(d => unsaved.has(d.id)), ...resumable(documents)])].slice(0, 6)}>
-      <p>{L('File mới thuộc khu đang chọn', 'A new file belongs to the chosen area')}: <strong>{say(AREAS[area].name)}</strong></p>{folders}</Home>}
-    <div style={{ '--top': split ? `${split}px` : 'clamp(190px, 37%, 420px)' } as React.CSSProperties} className={tab === 'diff' ? 'work pair' : showFiles && !off('edit', 'ver') ? 'work' : 'work alone'}>
-      <aside ref={list} hidden={!showFiles || off('edit', 'diff', 'ver')} className="box files" aria-label={L('Danh sách file', 'File list')}>
-        {tab === 'diff' ? compareFiles : <>{tab !== 'home' && folders}
+  const kindControl = opened && <label className="studio-control"><span>{L('Loại tài liệu', 'Document kind')}</span><select aria-label={L('Khu của file', 'Area of this file')} disabled={busy} value={opened.document.kindBasis === 'set' ? opened.document.kind! : ''} onChange={e => void perform(async () => {
+          const document = await api<WorkspaceDocument>(`/documents/${opened.document.id}`, { kind: e.target.value || null }, 'PATCH');
+          setOpened(previous => previous && { ...previous, document }); patchDocument(document); if (document.kind) setSettings({ area: document.kind });
+        })}>
+          <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
+          {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>;
+  const fileList = <aside ref={list} hidden={!files && !!opened} className="box files" aria-label={L('Danh sách file', 'File list')}>
+        {tab === 'diff' ? compareFiles : <>{folders}
         <hr />
         {nameFilter}
         <form className="inline" onSubmit={e => { e.preventDefault(); void perform(async () => {
@@ -134,14 +131,46 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
         </div> : <fieldset disabled={busy}><FileTree documents={named(here)}
           selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} />
           {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>}
-      </aside>
-      <div hidden={off('edit')} className="write">
-        <StudioCanvas controls={opened && <label className="studio-control"><span>{L('Loại tài liệu', 'Document kind')}</span><select aria-label={L('Khu của file', 'Area of this file')} disabled={busy} value={opened.document.kindBasis === 'set' ? opened.document.kind! : ''} onChange={e => void perform(async () => {
-          const document = await api<WorkspaceDocument>(`/documents/${opened.document.id}`, { kind: e.target.value || null }, 'PATCH');
-          setOpened(previous => previous && { ...previous, document }); patchDocument(document); if (document.kind) setSettings({ area: document.kind });
-        })}>
-          <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
-          {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>}>{!opened || !draft ? empty : <div className="stack">
+      </aside>;
+  const surfaces = {
+    home: <Home documents={documents} unsaved={unsaved} pick={pickArea} open={id => { setSettings({ tab: 'edit' }); void openDocument(id); }}
+      resume={[...new Set([...documents.filter(d => unsaved.has(d.id)), ...resumable(documents)])].slice(0, 6)}>
+      <p>{L('File mới thuộc khu đang chọn', 'A new file belongs to the chosen area')}: <strong>{say(AREAS[area].name)}</strong></p></Home>,
+    diff: <div className="work pair canvas-comparison" style={{ '--top': split ? `${split}px` : '250px' } as React.CSSProperties}><div className="cells"><ComparisonPanel /></div></div>,
+    ver: <div className="stack">
+        <div className="seg" role="group" aria-label={L('Loại phiên bản', 'Kind of versions')}><button aria-pressed={!history} onClick={() => setHistory(false)}>{L('Cây phiên bản', 'Version tree')}</button>
+          <button aria-pressed={history} onClick={() => setHistory(true)}>{L('Lịch sử lưu của file', 'Save history of a file')}</button></div>
+        <div hidden={history}><VersionPanel visible={studioModel.isOpen('ver') && !history} workspaceId={active} documents={documents} opened={opened?.document.id} /></div>
+        {history && (!opened ? empty : <section aria-label={L('Lịch sử revision', 'Revision history')} className="stack">
+          <div className="box pad">
+            <h2>{opened.document.relativePath}</h2>
+            <p>{n(opened.revisions.length)} {L('bản đã lưu', opened.revisions.length === 1 ? 'saved revision' : 'saved revisions')}</p>
+            <div className="row">
+              <label>{L('Bản cũ', 'Old')}<select aria-label={L('Revision cũ', 'Old revision')} value={oldId} onChange={e => { setOldId(e.target.value); setDiff(null); }}>{revisionOptions}</select></label>
+              <label>{L('Bản mới', 'New')}<select aria-label={L('Revision mới', 'New revision')} value={newId} onChange={e => { setNewId(e.target.value); setDiff(null); }}>{revisionOptions}</select></label>
+            </div>
+            <div className="row">
+              <button className="go" disabled={busy || !oldId || !newId} onClick={() => void perform(async () => setDiff(await api<DocumentDiff>(`/diff?old=${oldId}&new=${newId}`)))}>{L('So sánh', 'Compare')}</button>
+              <button disabled={busy || !oldId} onClick={() => void perform(async () => {
+                const data = await api<{ content: string }>(`/revisions/${oldId}`); setSnapshot({ id: oldId, content: data.content });
+              })}>{L('Đọc snapshot cũ', 'Read the old revision')}</button>
+            </div>
+          </div>
+          {diff && <div className="box"><PhysicalDiff diff={diff} /></div>}
+          {snapshot && <div className="box"><details open><summary>{L('Nội dung bản cũ', 'Text of the old revision')}{adv ? ` · ${snapshot.id}` : ''}</summary><pre data-testid="snapshot-content">{snapshot.content}</pre></details>
+            {adv && <details><summary>{L('Chọn đoạn trong snapshot', 'Select a passage in this revision')}</summary><textarea aria-label={L('Nội dung snapshot', 'Revision text')} readOnly value={normalized(snapshot.content)} onSelect={e => capture(e.currentTarget, { kind: 'revision', revisionId: snapshot.id }, opened.revisions.find(r => r.id === snapshot.id)!.contentHash)} />
+              <div className="foot row"><button disabled={pendingSelection?.source.kind !== 'revision'} onClick={() => setSettings({ tab: 'audit' })}>{L('Đưa sang Kiểm tra', 'Take to Audit')}</button></div></details>}</div>}
+        </section>)}
+      </div>,
+    log: <ChangelogPanel key={active} visible={studioModel.isOpen('log')} workspaceId={active} documents={documents} recorded={recorded} />,
+    audit: <OperationPanel />,
+    ...extras,
+  };
+  return <div id="document-workspace">
+    {error && <div role="alert" className="note bad">{say(error)}</div>}
+    {notice && <div role="status" className="note">{say(notice)}</div>}
+    {!!warnings.length && <div role="alert" className="note">{warnings.map(say).join('\n')}</div>}
+    <StudioCanvas controls={kindControl} files={fileList} surfaces={surfaces}>{!opened || !draft ? empty : <div className="stack">
           <div className="head bare">
             <button className="icon" aria-pressed={!files} aria-label={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} title={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} onClick={() => setSettings({ files: !files })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14" /></svg></button>
             <h2>{opened.document.relativePath}</h2>
@@ -176,35 +205,5 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           {panels.map(p => <PluginFrame key={p.manifest.id} plugin={p} point="panel" />)}
           {adv && <p data-testid="structure-check" className="tech">{L('Kiểm tra cấu trúc bản đã lưu:', 'Structure check of the saved file:')} {structureSummary(opened.stats, lang)}</p>}
         </div>}</StudioCanvas>
-      </div>
-      <div hidden={off('diff')} className="cells"><ComparisonPanel /></div>
-      <div hidden={off('ver')} className="stack">
-        <div className="seg" role="group" aria-label={L('Loại phiên bản', 'Kind of versions')}><button aria-pressed={!history} onClick={() => setHistory(false)}>{L('Cây phiên bản', 'Version tree')}</button>
-          <button aria-pressed={history} onClick={() => setHistory(true)}>{L('Lịch sử lưu của file', 'Save history of a file')}</button></div>
-        <div hidden={history}><VersionPanel visible={tab === 'ver' && !history} workspaceId={active} documents={documents} opened={opened?.document.id} /></div>
-        {history && (!opened ? empty : <section aria-label={L('Lịch sử revision', 'Revision history')} className="stack">
-          <div className="box pad">
-            <h2>{opened.document.relativePath}</h2>
-            <p>{n(opened.revisions.length)} {L('bản đã lưu', opened.revisions.length === 1 ? 'saved revision' : 'saved revisions')}</p>
-            <div className="row">
-              <label>{L('Bản cũ', 'Old')}<select aria-label={L('Revision cũ', 'Old revision')} value={oldId} onChange={e => { setOldId(e.target.value); setDiff(null); }}>{revisionOptions}</select></label>
-              <label>{L('Bản mới', 'New')}<select aria-label={L('Revision mới', 'New revision')} value={newId} onChange={e => { setNewId(e.target.value); setDiff(null); }}>{revisionOptions}</select></label>
-            </div>
-            <div className="row">
-              <button className="go" disabled={busy || !oldId || !newId} onClick={() => void perform(async () => setDiff(await api<DocumentDiff>(`/diff?old=${oldId}&new=${newId}`)))}>{L('So sánh', 'Compare')}</button>
-              <button disabled={busy || !oldId} onClick={() => void perform(async () => {
-                const data = await api<{ content: string }>(`/revisions/${oldId}`); setSnapshot({ id: oldId, content: data.content });
-              })}>{L('Đọc snapshot cũ', 'Read the old revision')}</button>
-            </div>
-          </div>
-          {diff && <div className="box"><PhysicalDiff diff={diff} /></div>}
-          {snapshot && <div className="box"><details open><summary>{L('Nội dung bản cũ', 'Text of the old revision')}{adv ? ` · ${snapshot.id}` : ''}</summary><pre data-testid="snapshot-content">{snapshot.content}</pre></details>
-            {adv && <details><summary>{L('Chọn đoạn trong snapshot', 'Select a passage in this revision')}</summary><textarea aria-label={L('Nội dung snapshot', 'Revision text')} readOnly value={normalized(snapshot.content)} onSelect={e => capture(e.currentTarget, { kind: 'revision', revisionId: snapshot.id }, opened.revisions.find(r => r.id === snapshot.id)!.contentHash)} />
-              <div className="foot row"><button disabled={pendingSelection?.source.kind !== 'revision'} onClick={() => setSettings({ tab: 'audit' })}>{L('Đưa sang Kiểm tra', 'Take to Audit')}</button></div></details>}</div>}
-        </section>)}
-      </div>
-      <div hidden={off('log')}><ChangelogPanel key={active} visible={tab === 'log'} workspaceId={active} documents={documents} recorded={recorded} /></div>
-      <div hidden={off('audit')}><OperationPanel /></div>
-    </div>
   </div>;
 }

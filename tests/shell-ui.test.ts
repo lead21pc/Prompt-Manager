@@ -39,7 +39,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     await rail.getByRole('button', { name: 'English' }).click();
     assert.match(await alert.innerText(), /The file was changed outside the app\. Your draft is kept/);
     assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
-    assert.deepEqual(await rail.locator('nav button').allInnerTexts(), ['Home', 'Write', 'Compare', 'Audit', 'Changelog', 'Versions', 'Library', 'Settings']);
+    assert.deepEqual(await rail.locator('nav button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Home', 'Write', 'Compare', 'Audit', 'Changelog', 'Versions', 'Library', 'Settings']);
     // Nothing on any screen, in either mode, stays Vietnamese except the text the person wrote.
     for (const mode of ['Simple', 'Advanced']) {
       await rail.getByRole('button', { name: mode }).click();
@@ -93,8 +93,9 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     const box = (selector: string) => page.locator(selector).evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
     const near = (a: number, b: number, what: string, slack = 2) => assert.ok(Math.abs(a - b) <= slack, `${what}: ${a} vs ${b}`);
     const filesBox = await box('.files'), sideA = await box('.side[data-side=A]'), sideB = await box('.side[data-side=B]'), result = await box('.result');
-    near(sideA.width, sideB.width, 'equal sides'); near(filesBox.top, sideA.top, 'same top'); near(sideA.top, sideB.top, 'same top');
-    near(result.left, filesBox.left, 'diff starts at the files'); near(result.right, sideB.right, 'diff ends at side B'); near(result.bottom, 900, 'diff reaches the window bottom', 40);
+    near(sideA.width, sideB.width, 'equal sides'); near(sideA.top, sideB.top, 'same top');
+    near(result.left, sideA.left, 'diff starts at source A inside its node'); near(result.right, sideB.right, 'diff ends at side B');
+    assert.ok(filesBox.right <= (await box('.studio-work')).left + 1, 'the document tray stays outside the canvas');
     for (const [name, text] of [['A', left], ['B', right]]) {
       await page.getByRole('button', { name: `Sao chép ${name}`, exact: true }).click(); await page.getByRole('status').filter({ hasText: `Đã sao chép ${name}.` }).waitFor();
       // The Windows clipboard stores line breaks as CRLF.

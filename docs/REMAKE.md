@@ -14,7 +14,7 @@ Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recover
 | --- | --- |
 | M0 | Giữ hai bản chạy riêng; nhận diện remake 0.1.0; sao lưu/đối chiếu hash và phục hồi thử; kiểm chứng workspace, revision, draft, recovery, changelog, version và dữ liệu thử. |
 | M1 | Tách chủ sở hữu phiên/buffer/hàng ghi khỏi view; các view chung một buffer và một hàng ghi; chọn nguồn và thao tác sống độc lập với việc tháo/gắn view; giữ hành vi cũ và kiểm thử unmount/remount, chuyển tài liệu, restart, xung đột. |
-| M2 | Canvas, Editor và các vùng tách/gắn; hai vùng delta căn hàng. |
+| M2 | Toàn bộ UI dùng canvas làm màn hình chính; khay bên ngoài kéo công cụ/tài liệu vào thành node; Editor và các vùng tách/gắn, hai vùng delta căn hàng. |
 | M3 | Node cấu hình, tình huống, manifest phiên thử lưu trữ. |
 | M4 | Liên kết nơi cài đặt, đối chiếu phiên bản thực tế và trace file cấu hình. |
 | M5 | Test drive AGENTS.md qua CLI/API. |
@@ -73,9 +73,9 @@ Kiểm chứng trên bản M1 hoàn chỉnh:
 
 M1 là nền cho M2 bên dưới. Node cấu hình mới, trace nơi cài và tuyến test drive mới thuộc các mốc tiếp theo. Chưa push, tạo tag/release hay gói EXE.
 
-## M2 · canvas, Editor và vùng đọc/sửa tách/gắn
+## M2 cơ sở tại f272e73 · chưa đạt phạm vi toàn bộ UI
 
-Trong tab **Soạn**, canvas thật thay bố cục soạn cố định. Thêm dependency `@xyflow/react` ghim ở `12.12.1` cho kéo node, pan/zoom và đổi kích thước theo phạm vi M2 đã duyệt. Giữ nguyên backend, API, schema SQLite, snapshot, định dạng draft và các khóa Local Storage hiện có.
+Commit `f272e7386ef5ac8402b195d86cd8b15e4bfbf7aa` đặt canvas trong tab Soạn của shell cũ. Người dùng đã đính chính rằng cách triển khai đó **chưa đạt M2 về UI**: yêu cầu là toàn bộ ứng dụng theo demo và có khay kéo các mục vào canvas. Các bảo đảm về phiên/dữ liệu và bộ delta dưới đây vẫn dùng làm nền; không coi kết quả kiểm thử của commit này là bằng chứng đã đạt yêu cầu toàn bộ giao diện. Dependency `@xyflow/react` giữ ghim `12.12.1`; không đổi backend, API, schema SQLite, snapshot, định dạng draft hay các khóa Local Storage.
 
 - Hai node **Bản A · nền** và **Bản B · đề xuất** dùng cùng lựa chọn nguồn với tab So sánh. Chọn file CURRENT, revision hoặc văn bản dán đầy đủ; có thể thả file từ danh sách vào node. File/revision chỉ đọc tại đây, còn văn bản dán sửa trực tiếp. Mở bản đầy đủ đưa nguồn vào vùng đọc; không thay bản nháp tài liệu đang sửa.
 - **Editor chính** có các hàng điều khiển kiểu KSampler, gồm loại tài liệu đang sửa, thông tin nguồn A/B, chiều đối chiếu và nút Phân giải/Đổi A/B. Phân loại tài liệu dùng thao tác đã có; không tạo cấu hình thực thi giả. Tab So sánh vẫn cung cấp dashboard, nhận xét, diff đầy đủ, changelog và hành vi kế thừa.
@@ -96,4 +96,26 @@ Kiểm chứng M2:
 - Hồi quy M1 giữ phản hồi đến muộn, prompt từng tài liệu, kiểm từng phần và vòng behavior khi tháo/gắn toàn bộ view. Hai bài UI kế thừa đổi selector từ textarea đầu trang sang `textarea[data-document]`; giữ nguyên các kiểm tra nội dung, lưu, tìm kiếm, cuộn và vùng chọn.
 - Bản v0.5.0 tại `../Prompt-Manager` vẫn sạch ở `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Không mở/migrate hồ sơ thật để kiểm thử M2; các bài chạy bằng thư mục/profile fixture riêng.
 
-Điểm tiếp tục: M3 node cấu hình, tình huống và manifest phiên thử bền vững, cần quyền triển khai mốc tiếp theo. Chưa thử provider/model thật, đóng gói EXE, migration Local Storage, push, tag hoặc release.
+## M2 sửa phạm vi · toàn ứng dụng là một xưởng canvas
+
+Theo yêu cầu sửa đã được duyệt, `App.tsx` bỏ shell chuyển trang và đưa canvas lên màn hình chính. Thanh đầu, khay bên ngoài, thanh công cụ, nền chấm, node và vùng gắn cạnh được bố trí lại theo demo. Giá trị `tab` đã lưu vẫn được đọc để tập trung công cụ tương ứng; không còn dùng nó để thay toàn bộ màn hình.
+
+- Khay **Khối làm việc** chứa Workspace, Soạn/Editor, So sánh, Kiểm tra, Nhật ký, Phiên bản, Thư viện, Cài đặt và các plugin được bật. Kéo một mục vào nền để mở node ở điểm thả; bấm để mở/tìm node. Mỗi công cụ dùng một vùng trình bày của chủ phiên hiện có; kéo lại mục đang mở chuyển vị trí vùng đó, không nhân đôi controller hay writer.
+- Khay **Tài liệu** giữ đăng ký thư mục, tạo file, lọc, tìm nội dung và chọn nguồn. File có thể kéo vào nền để tạo node nguồn CURRENT chỉ đọc, rồi dùng làm A/B hoặc mở để sửa. Node file được nhận diện theo ID tài liệu, không sao chép nội dung sang một kho khác. Danh sách file ngoài canvas vẫn truy cập được khi thu gọn bộ chọn nguồn bên trong node So sánh.
+- Mở một công cụ giữ các node khác trên canvas. Node/vùng có nút đóng; đóng chỉ bỏ phần trình bày. Host portal được cất ngoài DOM đang hiển thị và gắn lại, giữ cùng component/textarea, buffer, vùng chọn và cuộn. Vùng delta, đọc/sửa và các công cụ có thể tách node, gắn cạnh hoặc gắn trong Editor.
+- Các controller tiếp tục ở `WorkspaceSessionProvider`. Trở lại node Audit làm mới kết nối AI như đường điều hướng cũ; đóng node không hủy phản hồi đang chờ. Khôi phục draft, kiểm xung đột, ghi snapshot/revision, export, changelog và các tuyến provider/CLI dùng logic cũ.
+- Canvas có hệ pan/zoom riêng. Tỉ lệ giao diện đã lưu áp dụng cho thanh đầu, khay, thanh công cụ và vùng gắn cạnh; không phóng CSS toàn cây React Flow vì làm sai tọa độ cổng/đường nối. Phép thả chuyển tọa độ màn hình sang tọa độ canvas. Vùng resize được loại padding từ lớp `.line` cũ; kết quả so sánh và preview có kích thước thực trong node để các nút không bị vùng cuộn che.
+
+Các file chính: `src/App.tsx`, `src/components/DocumentWorkspace.tsx`, `StudioCanvas.tsx`, `FileTree.tsx`, `src/sessions/studio-session.ts`, `WorkspaceSession.tsx`, `src/canvas-app.css`. Không thêm dependency hay đổi schema trong bản sửa này.
+
+Kiểm chứng đặc trưng nằm trong `tests/remake-canvas-shell-ui.test.ts`: canvas là màn hình chính, khay ở ngoài canvas, kéo công cụ/file bằng thao tác thật, đúng vị trí thả trước/sau pan/zoom, nhiều node cùng mở, đóng/mở lại giữ textarea và một lần ghi draft, file chỉ đổi sau Lưu, cùng ba chiều rộng cửa sổ. Bài Electron thêm kéo mục từ khay; M1 thêm đóng riêng node Audit khi đang chờ phản hồi và nhận lại kết quả khi mở node. Các test cũ giữ kiểm tra dữ liệu/hành vi và cập nhật giả định hình học/selector theo từng node.
+
+Kết quả kiểm chứng bản sửa hoàn chỉnh:
+
+- TypeScript, build web/backend, desktop compile và `node desktop/launch.mjs --check` đạt; launcher fingerprint đúng source. Build còn cảnh báo bundle lớn.
+- 114/114 backend, 23/23 trình duyệt và 13/13 Electron đạt, không skip. Log: `.cache/canvas-shell-backend.log`, `.cache/canvas-shell-verified-ui.log`, `.cache/canvas-shell-verified-desktop.log`, `.cache/canvas-shell-launcher.log`.
+- Đã tái hiện rồi sửa ca đóng vùng đọc và mở lại cùng ID tài liệu: hành động mở file luôn mở lại vùng đọc qua chủ phiên, giữ buffer/hàng ghi cũ. Bài thử giữ draft, cùng textarea và số lần ghi đúng sau khi mở lại file từ khay.
+- Hồi quy gồm ba khu tài liệu, draft/recovery qua restart, BOM/CRLF, xung đột ngoài app, revision/snapshot, prompt/megaprompt, phản hồi đến muộn, vòng behavior, changelog/evidence, phiên bản, plugin, export, VI/EN, cài đặt và các kích thước màn hình đến 4K. Provider/CLI đều là fixture cục bộ.
+- Checkout v0.5.0 vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Không thay backend/API/schema hay chạm hồ sơ thật trong vòng kiểm thử này. Ảnh ứng dụng thật với dữ liệu fixture: `.cache/canvas-shell-initial.png`, `.cache/canvas-shell.png`.
+
+Giới hạn giữ nguyên: vị trí node, cách gắn, nguồn dán và phiên RAM chưa được hứa phục hồi sau restart; draft/recovery và dữ liệu đã lưu dùng cơ chế cũ. Không mở/migrate hồ sơ thật để thử UI. Node cấu hình/tình huống và manifest phiên thử bền vững thuộc M3; chưa triển khai trong lần sửa UI này. Chưa thử provider/model thật, đóng gói EXE, migration Local Storage, push, tag hoặc release.

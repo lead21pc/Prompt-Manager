@@ -27,6 +27,6 @@ export default function FileTree({ documents, selected, open, candidates, toggle
       ? <label title={doc.relativePath} className={doc.missing ? 'gone' : ''} draggable={!doc.missing} onDragStart={e => { e.dataTransfer.setData(FILE_DRAG, doc.id); e.dataTransfer.effectAllowed = 'copy'; }}>
         <input type="checkbox" aria-label={`${L('Chọn so sánh', 'Compare')} ${doc.relativePath}`} aria-description={[doc.missing && L('đã xóa', 'deleted'), ...(['A', 'B'] as const).filter(side => sides?.[side] === doc.id).map(side => `${L('bên', 'side')} ${side}`)].filter(Boolean).join(', ') || undefined} checked={candidates.includes(doc.id)} onChange={() => toggle(doc.id)} /><span>{label}</span>
         {(['A', 'B'] as const).filter(side => sides?.[side] === doc.id).map(side => <b key={side}>{side}</b>)}</label>
-      : <button disabled={!!doc.missing} title={doc.relativePath} className={doc.missing ? 'gone' : ''} aria-current={selected === doc.id ? 'true' : undefined} onClick={() => open(doc.id)}>{label}</button>}</li>;
+      : <button disabled={!!doc.missing} draggable={!doc.missing} onDragStart={e => { e.dataTransfer.setData(FILE_DRAG, doc.id); e.dataTransfer.effectAllowed = 'copy'; }} title={doc.relativePath} className={doc.missing ? 'gone' : ''} aria-current={selected === doc.id ? 'true' : undefined} onClick={() => open(doc.id)}>{label}</button>}</li>;
   })}</ul>;
 }

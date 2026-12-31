@@ -18,7 +18,12 @@ test('remake M2 Electron: real canvas detach, resize, shared draft and complete-
     // Only the blocking native confirmation is supplied by the harness, as in the existing restart test.
     await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
-    await page.locator('#rail').waitFor(); await addFolder(page, root); await page.getByRole('button', { name: /canvas.md markdown/ }).click();
+    await page.locator('#pm.canvas-app #rail').waitFor();
+    assert.equal(await page.locator('.react-flow__node[data-id=ver]').count(), 0);
+    await page.locator('#rail [data-tray-item=ver]').dragTo(page.locator('.react-flow__pane'), { targetPosition: { x: 320, y: 140 } });
+    const versionNode = page.locator('.react-flow__node[data-id=ver]'); await versionNode.waitFor();
+    await versionNode.getByRole('button', { name: 'Đóng node Phiên bản', exact: true }).click();
+    await addFolder(page, root); await page.getByRole('button', { name: /canvas.md markdown/ }).click();
     const reader = page.getByTestId('reader-surface'), editor = page.getByLabel('Nội dung tài liệu', { exact: true });
     const draft = '# Rules\nPreserve all files and drafts.\n'; await editor.fill(draft);
     await reader.getByRole('button', { name: 'Tách node', exact: true }).click();

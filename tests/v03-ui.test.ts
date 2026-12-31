@@ -38,7 +38,7 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await row('Global v8.9').dragTo(side('A')); await row('FTH v3.4').dragTo(side('B')); await dash.waitFor();
     assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']); assert.equal(await editor.inputValue(), 'bản nháp');
     // The picker folds into one line with the folder of each side, and the overview comes first.
-    assert.match(await strip.innerText(), /A\s+Global v8\.9\.md\s+global[\s\S]*B\s+FTH v3\.4\.md\s+project/); assert.equal(await row('Global v8.9').isVisible(), false);
+    assert.match(await strip.innerText(), /A\s+Global v8\.9\.md\s+global[\s\S]*B\s+FTH v3\.4\.md\s+project/); assert.equal(await row('Global v8.9').isVisible(), true); assert.equal(await side('A').isVisible(), false);
     const overview = dash.getByTestId('overview'); assert.match(await overview.innerText(), /^1 câu của A không còn trong B\n/);
     assert.match(await overview.innerText(), /Mất · có “every”\s+Mark every claim that was not checked\./); assert.match(await overview.innerText(), /A 184 \/ 5\.000 ký tự/);
     await unfold(); assert.deepEqual(await page.locator('.tree label > b').allInnerTexts(), ['A', 'B']);
@@ -47,7 +47,7 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await row('FTH v3.4').dragTo(side('A')); assert.deepEqual(await chosen(), ['FTH v3.4.md', 'Global v8.9.md']); await page.getByTestId('physical-diff').waitFor();
     // An open picker stays open for the next pair, until it is folded again.
     await row('Global v8.9').dragTo(side('A')); await page.getByTestId('physical-diff').waitFor(); assert.equal(await row('Global v8.9').isVisible(), true);
-    await strip.getByRole('button', { name: 'Thu gọn khung chọn' }).click(); assert.equal(await row('Global v8.9').isVisible(), false);
+    await strip.getByRole('button', { name: 'Thu gọn khung chọn' }).click(); assert.equal(await row('Global v8.9').isVisible(), true); assert.equal(await side('A').isVisible(), false);
 
     // Only the differences, by kind, filtered from the ring.
     const rows = dash.locator('article'), legend = dash.getByRole('group', { name: 'Lọc theo loại khác biệt' });
@@ -113,7 +113,8 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
 
     // Drag the splitter; the height, the open folders and the pair come back after a restart.
     await goTab(page, 'diff'); await unfold(); const height = () => side('A').evaluate(el => el.closest('.sides')!.clientHeight), before = await height(), bar = (await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).boundingBox())!;
-    await page.mouse.move(bar.x + 300, bar.y + 8); await page.mouse.down(); await page.mouse.move(bar.x + 300, bar.y - 72, { steps: 4 }); await page.mouse.up(); assert.ok(Math.abs(before - await height() - 80) <= 2, `${before} ${await height()}`);
+    const canvasScale = await side('A').evaluate(el => { const sides = el.closest('.sides') as HTMLElement; return sides.getBoundingClientRect().height / sides.clientHeight; });
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2); await page.mouse.down(); await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 80 * canvasScale, { steps: 4 }); await page.mouse.up(); assert.ok(Math.abs(before - await height() - 80) <= 2, `${before} ${await height()}`);
     const small = await height(); await page.reload(); await row('FTH v3.4').waitFor(); await row('Global v8.9').waitFor(); assert.ok(Math.abs(await height() - small) <= 1);
     await page.locator('.recent button').first().click(); await dash.waitFor(); await unfold(); assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']);
     await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).focus(); await page.keyboard.press('ArrowDown'); assert.ok(Math.abs(await height() - small - 24) <= 1);

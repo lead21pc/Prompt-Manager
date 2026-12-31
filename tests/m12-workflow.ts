@@ -35,8 +35,8 @@ export async function verifyPanes(page: Page, comparison: Locator) {
   assert.equal(await left.evaluate(el => el.scrollTop), leftTop);
   assert.equal(await comparison.getByRole('separator', { name: 'Vạch chia hai bản' }).isVisible(), true);
   const divider = await comparison.getByRole('separator', { name: 'Vạch chia hai bản' }).evaluate(el => ({ width: el.getBoundingClientRect().width, css: getComputedStyle(el).width }));
-  // Electron can round the nominal 4 CSS pixels to 3.99943 at Windows display scaling.
-  assert.ok(divider.width >= 3.99, JSON.stringify(divider));
+  // Canvas zoom scales the rendered divider; its nominal 4 CSS pixels remain unchanged.
+  assert.ok(parseFloat(divider.css) >= 3.99 && divider.width > 0, JSON.stringify(divider));
   const change = comparison.getByLabel('Chọn vùng thay đổi');
   const facts = await change.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value));
   assert.equal(facts.length, 5);

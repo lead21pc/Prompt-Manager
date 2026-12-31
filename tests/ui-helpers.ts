@@ -11,7 +11,13 @@ export async function classicCompareNow(page: Page) {
   await page.evaluate(() => { localStorage.setItem('pm-picker', '"open"'); localStorage.setItem('pm-compare-view', '"full"'); });
   await page.reload(); await page.locator('#rail').waitFor();
 }
-export const goTab = (page: Page, tab: Tab) => page.locator(`#rail [data-tab=${tab}]`).click();
+/** The saved tool key now focuses a canvas surface; wait for React Flow to measure its first presentation. */
+export async function goTab(page: Page, tab: Tab) {
+  await page.locator(`#rail [data-tab=${tab}]`).click();
+  if (await page.locator('#pm.canvas-app').count()) {
+    await (tab === 'edit' ? page.locator('.react-flow__node[data-id=editor]') : page.getByTestId(`${tab}-surface`)).waitFor({ state: 'visible' });
+  }
+}
 /** The save history of one file sits behind the second half of the Versions tab. */
 export async function goHistory(page: Page) { await goTab(page, 'ver'); await page.getByRole('button', { name: 'Lịch sử lưu của file', exact: true }).click(); }
 /** Hashes, sources, ranges and revision selections are Advanced controls. */

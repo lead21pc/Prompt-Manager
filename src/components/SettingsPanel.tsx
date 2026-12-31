@@ -40,7 +40,7 @@ function OldPrompts() {
     setBusy(true); setError(''); setNote('');
     try {
       const { workspaces, activeWorkspaceId } = await api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces'), target = workspaces.find(w => w.id === activeWorkspaceId); setFolder(target);
-      if (!target) { setError(['Hãy mở một thư mục ở Trang đầu trước.', 'Open a folder on the Home page first.']); return; }
+      if (!target) { setError(['Hãy mở một thư mục trong khay Tài liệu trước.', 'Open a folder in the Documents tray first.']); return; }
       const done = await api<{ folder: string; created: number; skipped: number }>(`/workspaces/${target.id}/old-prompts`, {}), at = `${target.rootPath} › ${done.folder}`;
       setNote([`Đã ghi ${done.created} file vào ${at}.${done.skipped ? ` Bỏ qua ${done.skipped} file đã có.` : ''}`, `${done.created} files written to ${at}.${done.skipped ? ` ${done.skipped} existing files were left alone.` : ''}`]);
     } catch (e) { setError(toMessage(e)); } finally { setBusy(false); }

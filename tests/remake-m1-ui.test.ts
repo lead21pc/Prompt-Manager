@@ -47,7 +47,7 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     const a = scanned.documents.find((d: any) => d.relativePath === 'a.md'), b = scanned.documents.find((d: any) => d.relativePath === 'b.md');
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } }); page.setDefaultTimeout(10000);
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /cannot update|maximum update|unmounted component/i.test(m.text())) errors.push(m.text()); });
-    const puts: string[] = []; page.on('request', r => { if (r.method() === 'PUT' && /\/documents\/[^/]+\/draft$/.test(r.url())) puts.push(r.url()); });
+    const puts: string[] = [], firstDraftObserved = gate(); page.on('request', r => { if (r.method() === 'PUT' && /\/documents\/[^/]+\/draft$/.test(r.url())) { puts.push(r.url()); firstDraftObserved.release(); } });
     await page.goto(base + '/__remake_session');
     await page.waitForFunction(() => window.sessionHarness?.workspaces.length && !window.sessionHarness.busy);
     const open = async (id: string) => { await page.evaluate(id => window.sessionHarness.openDocument(id), id); await page.waitForFunction(id => window.sessionHarness.opened?.document.id === id, id); };
@@ -58,7 +58,7 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     await toggle(); await page.waitForFunction(() => !document.querySelector('[data-testid=views]'));
     for (let i = 0; i < 40 && !(await get(`/api/local/documents/${a.id}/draft`))?.content; i++) await new Promise(r => setTimeout(r, 50));
     assert.equal((await get(`/api/local/documents/${a.id}/draft`)).content, 'draft A shared by every view');
-    assert.equal(puts.length, 1); await toggle(); assert.equal(await one.inputValue(), 'draft A shared by every view');
+    await within(firstDraftObserved.promise); assert.equal(puts.length, 1); await toggle(); assert.equal(await one.inputValue(), 'draft A shared by every view');
     await two.fill('newest A'); await page.getByRole('button', { name: 'remount layout', exact: true }).click();
     assert.equal(await one.inputValue(), 'newest A'); await page.evaluate(() => window.sessionHarness.flush()); assert.equal(puts.length, 2);
     const mainEditor = page.getByRole('textbox', { name: 'Nội dung tài liệu', exact: true });
@@ -86,6 +86,13 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     await page.waitForFunction(() => window.sessionHarness.operationModel.response?.result?.operation === 'explain');
     await toggle(); assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
     await page.getByRole('button', { name: 'remount layout', exact: true }).click();
+    assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
+    // Closing only the canvas node keeps its owner and the in-flight call alive too.
+    block('explain'); await page.evaluate(() => { void window.sessionHarness.operationModel.run(); }); await within(started.promise);
+    await page.getByTestId('audit-surface').getByRole('button', { name: 'Đóng vùng Kiểm tra', exact: true }).click();
+    assert.equal(await page.getByTestId('audit-surface').count(), 0);
+    finish.release(); hold = ''; await page.waitForFunction(() => window.sessionHarness.operationModel.response?.result?.operation === 'explain');
+    await page.locator('#rail [data-tab=audit]').click(); await page.getByTestId('operation-output').waitFor();
     assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
     block('explain'); await page.evaluate(() => { void window.sessionHarness.operationModel.run(); }); await within(started.promise);
     await toggle(); await page.evaluate(() => window.sessionHarness.operationModel.setUserRequest('new request invalidates the old response'));

@@ -33,7 +33,7 @@ test('v0.2 browser: three areas, create and sort files, drafts that survive a cl
   const old = { prompts: [{ id: 'p1', name: 'Thư cũ', versions: [{ id: 'v1', version: '1.0', template: 'Xin chào' }], activeVersionId: 'v1' }] };
   const { root, base, page, errors, close } = await open({ 'Global CI v1.md': '# CI\n- Ngắn gọn.\n', 'thư prompt.md': 'Viết cho {{tên}}.\n', 'AGENTS.md': '# Dự án\n', 'linh tinh.md': 'không rõ\n' }, old);
   try {
-    await page.goto(base); assert.deepEqual(await page.locator('.dial strong').allInnerTexts(), ['Custom Instruction', 'Prompt / Megaprompt', 'AGENTS.md']);
+    await page.goto(base); await goTab(page, 'home'); assert.deepEqual(await page.locator('.dial strong').allInnerTexts(), ['Custom Instruction', 'Prompt / Megaprompt', 'AGENTS.md']);
     assert.ok((await page.locator('.dial strong + span').allInnerTexts()).every(caption => caption.length > 20));
     await addFolder(page, root); await list(page).first().waitFor();
     await area(page, 'prompt'); assert.match((await list(page).allInnerTexts()).join('|'), /linh tinh.*thư prompt|thư prompt.*linh tinh/s); assert.equal(await list(page).count(), 2);

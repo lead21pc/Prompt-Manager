@@ -53,19 +53,20 @@ test('remake M2: canvas movement, aligned A/B deltas and detached editors preser
     }
     await page.waitForTimeout(1000); assert.equal(writes.length, 1); assert.equal(fs.readFileSync(file, 'utf8'), original);
     // Drag and zoom are real input, independent of editable content.
-    await canvas.scrollIntoViewIfNeeded();
-    const grip = page.locator('.react-flow__node[data-id=A] .studio-grip'), before = await grip.boundingBox(); assert.ok(before);
-    await page.mouse.move(before.x + 35, before.y + 15); await page.mouse.down(); await page.mouse.move(before.x + 100, before.y + 70, { steps: 10 }); await page.mouse.up();
+    await canvas.scrollIntoViewIfNeeded(); await page.getByRole('button', { name: 'Vừa khung', exact: true }).click();
+    const grip = page.locator('.react-flow__node[data-id=A] .studio-grip'); await grip.hover();
+    const before = await grip.boundingBox(); assert.ok(before);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2); await page.mouse.down(); await page.mouse.move(before.x + before.width / 2 + 65, before.y + before.height / 2 + 55, { steps: 10 }); await page.mouse.up();
     const after = await grip.boundingBox(); assert.ok(after && after.x > before.x + 40);
     const transform = () => page.locator('.react-flow__viewport').getAttribute('style'); const moved = await transform();
     await page.locator('.react-flow__controls-zoomin').click(); assert.notEqual(await transform(), moved);
     await page.getByLabel('Bản đang đọc').getByRole('button', { name: 'Bản đầy đủ A', exact: true }).click();
     assert.match(await page.getByLabel('Nguồn đầy đủ đang đọc').inputValue(), /Old line/); assert.equal(await page.getByLabel('Nguồn đầy đủ đang đọc').getAttribute('readonly'), '');
     await page.getByLabel('Bản đang đọc').getByRole('button', { name: 'a.md', exact: true }).click();
-    const retainedViewport = await transform();
-    await goTab(page, 'diff'); await goTab(page, 'edit'); assert.equal(await editor.inputValue(), draft); assert.equal(await transform(), retainedViewport);
+    await goTab(page, 'diff'); await goTab(page, 'edit'); assert.equal(await editor.inputValue(), draft);
+    assert.equal(await page.getByTestId('diff-surface').isVisible(), true, 'focusing the Editor keeps the comparison node open');
     await page.getByRole('button', { name: 'Sắp xếp lại canvas', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('.react-flow__node[data-id=A]')?.getAttribute('style')?.includes('translate(30px, 40px)'));
+    await page.waitForFunction(() => document.querySelector('.react-flow__node[data-id=A]')?.getAttribute('style')?.includes('translate(40px, 60px)'));
     // Source edits invalidate the old result; requests keep the entire pasted texts.
     await page.getByLabel('Nguồn canvas A').selectOption(''); await page.getByLabel('Nguồn canvas B').selectOption('');
     const fullA = 'Shared context.\nRemoved part.\nEnd context.', fullB = 'Shared context.\nAdded part.\nEnd context.';

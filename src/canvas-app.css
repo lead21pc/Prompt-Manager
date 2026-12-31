@@ -1,0 +1,101 @@
+/* The application is one studio. Existing tool styles stay inside movable surfaces. */
+#pm.canvas-app { zoom: 1; height: 100vh; display: flex; flex-direction: column; background: var(--paper); font-size: calc(var(--fs) * .8125); }
+#pm.canvas-app :is(.canvas-chrome, #rail, .studio-toolbar, .studio-status, .studio-dock) { zoom: var(--zoom); }
+#pm.canvas-app .canvas-chrome { display: flex; align-items: center; gap: 14px; height: 46px; min-height: 46px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--paper); }
+#pm.canvas-app #logo { display: flex; align-items: center; gap: 8px; padding: 0; font-size: 13px; white-space: nowrap; }
+#pm.canvas-app #logo b { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 7px; font-size: 10px; }
+#pm.canvas-app .canvas-chrome > span { border-left: 1px solid var(--line); padding-left: 14px; color: var(--soft); font-size: 11px; }
+#pm.canvas-app .canvas-chrome > small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pm.canvas-app #update { min-height: 28px; margin: 0; padding: 3px 10px; border-radius: 6px; }
+#pm.canvas-app main { display: flex; flex: 1; padding: 0; min-height: 0; overflow: hidden; container-type: normal; }
+#pm.canvas-app main > * { max-width: none; width: 100%; margin: 0; }
+#pm.canvas-app #document-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
+#pm.canvas-app #document-workspace > .note { flex: none; margin: 0; padding: 6px 12px; border-radius: 0; max-height: 82px; overflow: auto; font-size: 12px; }
+#pm.canvas-app main button { min-height: 30px; padding: 4px 10px; border-radius: 6px; font-size: 12px; }
+#pm.canvas-app main :is(input:not([type=checkbox], [type=range], [type=color]), select) { min-height: 32px; border-radius: 6px; font-size: 12px; padding-inline: 8px; }
+#pm.canvas-app small { font-size: 11px; }
+#pm.canvas-app .studio { display: grid; grid-template: calc(44px * var(--zoom)) minmax(0, 1fr) calc(26px * var(--zoom)) / calc(228px * var(--zoom)) minmax(0, 1fr); flex: 1; min-height: 0; border: 0; border-radius: 0; background: var(--desk); }
+#pm.canvas-app #rail { grid-area: 1 / 1 / -1 / 2; display: flex; flex-direction: column; min-height: 0; padding: 0; gap: 0; background: var(--paper); border-right: 1px solid var(--line); backdrop-filter: none; overflow: auto; }
+#pm.canvas-app .tray-title { display: grid; gap: 3px; padding: 12px 12px 6px; }
+#pm.canvas-app .tray-title strong { font-size: 12px; }
+#pm.canvas-app .tray-title small { font-size: 10px; }
+#pm.canvas-app #rail nav { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 6px 10px 10px; }
+#pm.canvas-app #rail nav button { position: relative; display: flex; gap: 4px; min-height: 34px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 7px; font-size: 10.5px; background: var(--paper); cursor: grab; white-space: nowrap; }
+#pm.canvas-app #rail nav button:active { cursor: grabbing; }
+#pm.canvas-app #rail nav button > span:first-child { color: var(--link); font-size: 14px; }
+#pm.canvas-app #rail nav button[aria-current=page] { background: var(--tint); box-shadow: none; }
+#pm.canvas-app .tray-dot { position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
+#pm.canvas-app .tray-dot[data-open=true] { background: var(--link); }
+#pm.canvas-app #rail .tray-parts, #pm.canvas-app #rail .tray-documents { margin: 0; border-top: 1px solid var(--line); }
+#pm.canvas-app #rail > details > summary { padding: 8px 12px; font-size: 11px; font-weight: 650; cursor: pointer; }
+#pm.canvas-app .tray-parts > div { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 0 10px 10px; }
+#pm.canvas-app #rail .tray-parts button { min-height: 29px; padding: 5px; border: 1px solid var(--line); font-size: 10px; border-radius: 6px; cursor: grab; background: var(--paper); white-space: normal; }
+#pm.canvas-app .tray-documents { flex: 1; min-height: 140px; overflow: auto; }
+#pm.canvas-app #rail .files { border: 0; box-shadow: none; border-radius: 0; background: transparent; padding: 0 10px 12px; display: grid; gap: 8px; overflow: visible; contain: none; }
+#pm.canvas-app .files form, #pm.canvas-app .files fieldset { display: grid; gap: 6px; }
+#pm.canvas-app .files label { font-size: 11px; }
+#pm.canvas-app .files .inline { grid-template-columns: minmax(0, 1fr) auto; }
+#pm.canvas-app .files details { margin: 0; }
+#pm.canvas-app .files details > summary { font-size: 11px; padding: 2px 0; }
+#pm.canvas-app .files .row { gap: 5px; }
+#pm.canvas-app .files .row button { flex: 1; }
+#pm.canvas-app .files .tree button, #pm.canvas-app .files .tree label { min-height: 31px; padding: 5px 7px; gap: 4px; font-size: 11px; border-radius: 5px; cursor: grab; }
+#pm.canvas-app .files .tree small { font-size: 9px; }
+#pm.canvas-app .files .tree input[type=checkbox] { width: 15px; height: 15px; }
+#pm.canvas-app .files .tree label > span { flex: 1; }
+#pm.canvas-app #switches { padding: 7px 10px; margin: 0; gap: 5px; border-top: 1px solid var(--line); background: var(--paper); }
+#pm.canvas-app #switches > div { display: grid; grid-template-columns: 1fr 1fr; }
+#pm.canvas-app #switches button { justify-content: center; min-height: 25px; padding: 3px; font-size: 10px; border-radius: 4px; }
+#pm.canvas-app .studio-toolbar { grid-area: 1 / 2; padding: 5px 12px; gap: 8px; flex-wrap: nowrap; overflow: hidden; }
+#pm.canvas-app .studio-toolbar > strong { white-space: nowrap; font-size: 11px; }
+#pm.canvas-app .studio-toolbar #area { margin: 0; padding: 0; background: transparent; color: var(--ink); border-radius: 0; }
+#pm.canvas-app .studio-toolbar > small { white-space: nowrap; }
+#pm.canvas-app .studio-toolbar-actions { margin-left: auto; display: flex; gap: 6px; flex: none; }
+#pm.canvas-app .studio-toolbar-actions > button { white-space: nowrap; font-size: 10px; }
+#pm.canvas-app .studio-workspace-dot { height: 6px; width: 6px; border-radius: 50%; background: var(--link); flex: none; }
+#pm.canvas-app .studio-work { grid-area: 2 / 2; min-height: 0; height: 100%; }
+#pm.canvas-app .studio-work.studio-has-dock { grid-template-columns: minmax(200px, 1fr) minmax(360px, 43%); }
+#pm.canvas-app .studio-flow { min-height: 0; height: 100%; overflow: hidden; }
+#pm.canvas-app .studio-canvas-label { position: absolute; left: 16px; top: 12px; z-index: 3; font-size: 9px; letter-spacing: 1px; color: var(--soft); pointer-events: none; }
+#pm.canvas-app .studio-status { grid-area: 3 / 2; display: flex; justify-content: space-between; align-items: center; padding: 4px 12px; font-size: 9px; border-top: 1px solid var(--line); background: var(--paper); color: var(--soft); overflow: hidden; white-space: nowrap; }
+#pm.canvas-app .studio-node { display: flex; flex-direction: column; background: var(--paper); border-radius: 12px; font-size: 12px; box-shadow: 0 4px 15px #0000000b; }
+#pm.canvas-app .studio-grip { min-height: 38px; padding: 8px 10px; gap: 8px; border-radius: 12px 12px 0 0; flex: none; }
+#pm.canvas-app .studio-grip h2 { font-size: 12px; margin: 0; }
+#pm.canvas-app .studio-grip small { font-size: 9px; }
+#pm.canvas-app .studio-node-body { overflow: auto; max-height: 660px; min-height: 0; flex: 1; border-radius: 0 0 12px 12px; }
+#pm.canvas-app .react-flow__resize-control.line { padding: 0; }
+#pm.canvas-app .studio button.node-close { min-height: 20px; width: 20px; padding: 0; border: 0; background: transparent; color: var(--soft); font-size: 16px; font-weight: 400; flex: none; }
+#pm.canvas-app .studio-source textarea { font-size: 11px; height: 110px; }
+#pm.canvas-app .studio-control { display: grid; grid-template-columns: 90px minmax(0, 1fr); min-height: 31px; padding: 5px 10px; }
+#pm.canvas-app .studio-control select { width: 100%; min-height: 24px; border: 0; padding: 0; background: transparent; text-align: right; }
+#pm.canvas-app .studio-control strong { text-align: right; }
+#pm.canvas-app .studio-dock { min-height: 0; max-height: none; height: 100%; overflow: auto; align-self: stretch; padding: 8px; border-left: 1px solid var(--line); background: var(--paper); }
+#pm.canvas-app .studio-surface-head { padding: 7px 8px; }
+#pm.canvas-app .studio-surface-head > strong { font-size: 11px; }
+#pm.canvas-app .studio-placement button { padding: 3px 6px; min-height: 25px; font-size: 10px; }
+#pm.canvas-app .studio-reader-content > .stack { padding: 10px; display: grid; gap: 10px; }
+#pm.canvas-app .studio .side-pane { contain: none; height: 540px; min-height: 420px; }
+#pm.canvas-app .studio-tool-content { padding: 12px; }
+#pm.canvas-app .studio-tool-content .stack { gap: 14px; }
+#pm.canvas-app .studio-tool-content .two { grid-auto-rows: auto; }
+#pm.canvas-app .studio-tool-content .pad { padding: 14px; gap: 10px; }
+#pm.canvas-app .studio-tool-content .box { box-shadow: none; border-color: var(--line); border-radius: 8px; background: var(--paper); }
+#pm.canvas-app .studio-tool-content h1 { font-size: 22px; }
+#pm.canvas-app .studio-tool-content h2 { font-size: 15px; }
+#pm.canvas-app .studio .head.bare h2 { font-size: 13px; }
+#pm.canvas-app .studio-tool-content .head, #pm.canvas-app .studio-tool-content .bar { padding: 10px; gap: 7px; }
+#pm.canvas-app .studio-tool-content .row { gap: 8px; }
+#pm.canvas-app .studio-tool-content .tech { font-size: 11px; }
+#pm.canvas-app .canvas-comparison.work.pair { display: grid; align-items: stretch; height: 740px; min-height: 500px; grid-template: auto minmax(150px, var(--top)) 16px minmax(240px, 1fr) / minmax(0, 1fr); gap: 0; }
+#pm.canvas-app .canvas-comparison .strip { grid-area: 1 / 1; margin-bottom: 8px; }
+#pm.canvas-app .canvas-comparison .sides { grid-area: 2 / 1; }
+#pm.canvas-app .canvas-comparison .splitter { grid-area: 3 / 1; }
+#pm.canvas-app .canvas-comparison .result { grid-area: 4 / 1; min-height: 0; overflow: auto; }
+#pm.canvas-app .canvas-comparison:has(.strip[data-folded]) { grid-template-rows: auto 0 0 minmax(240px, 1fr); }
+#pm.canvas-app .canvas-comparison .side textarea { min-height: 0; height: 100%; font-size: 12px; }
+@media (max-width: 1100px) {
+  #pm.canvas-app .studio { grid-template-columns: calc(200px * var(--zoom)) minmax(0, 1fr); }
+  #pm.canvas-app .studio-toolbar > small { display: none; }
+  #pm.canvas-app .studio-work.studio-has-dock { grid-template-columns: minmax(150px, 1fr) minmax(300px, 52%); }
+  #pm.canvas-app .studio-status > span:first-child { display: none; }
+}

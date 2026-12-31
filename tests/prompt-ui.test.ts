@@ -27,7 +27,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     await b.fill('Trả lời đầy đủ.\nKhông bịa nguồn.'); await compare.click(); await page.getByTestId('physical-diff').waitFor();
     assert.match(await page.getByTestId('diff-old-pane').locator('mark').first().innerText(), /ngắn/); assert.equal(await page.getByRole('button', { name: 'Ghi Change' }).count(), 0);
     assert.equal(await b.inputValue(), 'Trả lời đầy đủ.\nKhông bịa nguồn.');
-    await page.getByRole('button', { name: 'Đổi A/B', exact: true }).click(); assert.match(await a.inputValue(), /đầy đủ/);
+    await page.getByRole('region', { name: 'So sánh tài liệu', exact: true }).getByRole('button', { name: 'Đổi A/B', exact: true }).click(); assert.match(await a.inputValue(), /đầy đủ/);
     // A file on one side, pasted text on the other; the pasted text survives registering the folder.
     await a.fill(''); await addFolder(page, root); await page.getByLabel('Chọn so sánh mine.md').check();
     assert.equal(await a.count(), 0); assert.equal(await b.inputValue(), 'Trả lời ngắn.\nKhông bịa nguồn.');
