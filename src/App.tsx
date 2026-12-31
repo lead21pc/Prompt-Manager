@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { WorkspaceSessionProvider } from './sessions/WorkspaceSession';
 import DocumentWorkspace from './components/DocumentWorkspace';
 import Library from './components/Library';
 import SettingsPanel from './components/SettingsPanel';
@@ -32,14 +33,16 @@ const ICONS: Record<Tab, React.ReactNode> = {
   plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />,
 };
 
-export default function App() {
+export default function App() { return <WorkspaceSessionProvider><AppView /></WorkspaceSessionProvider>; }
+
+function AppView() {
   const { lang, tab, area, adv, hide, L, say, plugin } = useUi();
   const tabs = usePlugins().plugins.filter(p => live(p, 'tab')), shown = tab === 'plug' ? tabs.find(p => p.manifest.id === plugin) : undefined;
   useEffect(() => setPluginContext({ lang }), [lang]);
   const main = useRef<HTMLElement>(null), [update, setUpdate] = useUpdates();
   useEffect(() => { main.current?.scrollTo(0, 0); }, [tab]);
   return (
-    /* The workspace stays mounted behind every tab, area and language, so an open draft is never dropped. */
+    /* Session ownership stays above the shell and its views, independently of their layout. */
     <div id="pm">
       <aside id="rail">
         <div id="logo">Prompt<br /><b>Manager</b></div>

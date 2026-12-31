@@ -1,32 +1,12 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo } from 'react';
+import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 import InstructionPreview from './InstructionPreview';
 import { PhysicalDiff } from './PhysicalDiff';
 import { isUsable } from './PromptAIIntegration';
 import { copyText } from './clipboard';
-import { api, request } from '../api';
-import { fillVariables, variables } from '../document-kind';
-import type { DocumentKind } from '../document-kind';
 import { similarRules, splitSections } from '../sections';
 import { toMessage, useUi } from '../settings';
-import type { Message, Pair } from '../settings';
-import type { AIIntegrationState } from '../types';
-import type { DocumentComparison } from '../workspace-types';
-
-type Case = { name: string; values: Record<string, string>; expect: string };
-type Result = { text: string; from: string };
-type Work = { cases: Case[]; at: number; A: Result; B: Result };
-type RunResult = { text: string; success: boolean; error?: string; latencyMs: number; tokensUsed?: number; actualModel?: string; truncated?: boolean };
-const empty = (): Work => ({ cases: [{ name: '', values: {}, expect: '' }], at: 0, A: { text: '', from: '' }, B: { text: '', from: '' } });
-const text = (value: any) => typeof value === 'string' ? value : '';
-/** Values and answers belong to one file and stay on this computer; they never go into the prompt file. */
-function load(key: string): Work {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key)!), side = (r: any): Result => ({ text: text(r?.text), from: text(r?.from) });
-    const cases = saved.cases.map((c: any): Case => ({ name: text(c?.name), expect: text(c?.expect), values: Object.fromEntries(Object.entries(c?.values || {}).filter(([, v]) => typeof v === 'string')) as Record<string, string> }));
-    if (cases.length) return { cases, at: Number.isInteger(saved.at) && cases[saved.at] ? saved.at : 0, A: side(saved.A), B: side(saved.B) };
-  } catch { /* First use or damaged storage. */ }
-  return empty();
-}
+import type { Pair } from '../settings';
 
 export function Outline({ value, goLine }: { value: string; goLine: (line: number) => void }) {
   const { L, n } = useUi(), settled = useDeferredValue(value);
@@ -46,41 +26,16 @@ export function Outline({ value, goLine }: { value: string; goLine: (line: numbe
 
 type Pane = 'fill' | 'run' | 'outline' | 'preview';
 const PANES: Record<Pane, Pair> = { fill: ['Điền biến', 'Fill blanks'], run: ['Chạy thử', 'Trial run'], outline: ['Dàn ý', 'Outline'], preview: ['Xem trước', 'Preview'] };
-/** Everything beside the editor. Mount with key={documentId}. */
-export default function SidePane({ documentId, path, value, kind, goLine }: { documentId: string; path: string; value: string; kind: DocumentKind; goLine: (line: number) => void }) {
-  const { L, say, n, adv } = useUi(), key = `prompt-work-${documentId}`;
-  const panes: Pane[] = kind === 'prompt' ? ['fill', 'run', 'outline'] : ['preview', 'outline'];
-  const [pick, setPick] = useState<Pane>('preview'), pane = panes.includes(pick) ? pick : panes[0];
-  const [work, setWork] = useState(() => load(key)), [note, setNote] = useState<Message>('');
-  const [providers, setProviders] = useState<AIIntegrationState>({ providers: {} }), [provider, setProvider] = useState(''), [model, setModel] = useState('');
-  const [busy, setBusy] = useState<'' | 'A' | 'B'>(''), [error, setError] = useState<Message>(''), [diff, setDiff] = useState<DocumentComparison | null>(null);
-  const names = useMemo(() => variables(value), [value]), current = work.cases[work.at], filled = fillVariables(value, current.values), left = variables(filled);
-  /** Reads the stored state first, so an answer that arrives after another file was opened still lands in the right place. */
-  function update(change: (w: Work) => Work) {
-    const next = change(load(key)); setWork(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { setNote(['Không lưu được giá trị trên máy này; chúng sẽ mất khi đóng app.', 'These values could not be stored on this computer and will be lost when the app closes.']); }
-  }
-  const edit = (patch: Partial<Case>) => update(w => ({ ...w, cases: w.cases.map((c, i) => i === w.at ? { ...c, ...patch } : c) }));
-  useEffect(() => { setNote(''); }, [value, work]);
-  useEffect(() => { setDiff(null); }, [work.A.text, work.B.text]);
-  useEffect(() => {
-    if (pane !== 'run') return;
-    request<AIIntegrationState>('/api/ai/state').then(state => {
-      setProviders(state); const first = Object.entries(state.providers).find(([, p]) => isUsable(p));
-      if (!provider && first) { setProvider(first[0]); setModel(first[1].defaultModel); }
-    }, e => setError(toMessage(e)));
-  }, [pane]);
-  async function run(side: 'A' | 'B') {
-    setBusy(side); setError('');
-    try {
-      const result = await request<RunResult>('/api/ai/run', { provider, model, text: filled });
-      if (!result.success) { setError(result.error || ['Lần chạy thất bại.', 'The run failed.']); return; }
-      const from = [`${provider}/${result.actualModel || model}`, current.name || `${L('Bộ', 'Set')} ${work.at + 1}`, `${n(Math.round(result.latencyMs / 100) / 10)} s`, result.tokensUsed !== undefined && `${n(result.tokensUsed)} token`, result.truncated && L('bị cắt vì hết giới hạn độ dài', 'cut off at the length limit')].filter(Boolean).join(' · ');
-      update(w => ({ ...w, [side]: { text: result.text, from } }));
-    } catch (e) { setError(toMessage(e)); } finally { setBusy(''); }
-  }
-  const expected = current.expect.split('\n').map(line => line.trim()).filter(Boolean), usable = Object.values(providers.providers).some(isUsable);
-  const has = (answer: string, wanted: string) => answer.normalize('NFC').toLocaleLowerCase().includes(wanted.normalize('NFC').toLocaleLowerCase());
+/** Views read one per-document session; mounting another view does not create another runner. */
+export default function SidePane({ documentId, path, value, goLine }: { documentId: string; path: string; value: string; goLine: (line: number) => void }) {
+  const { promptModel } = useWorkspaceSession();
+  const {
+    L, say, n, adv, panes, pane, setPick,
+    work, note, setNote, providers, provider, setProvider, model,
+    setModel, busy, error, diff, names, current, filled,
+    left, update, edit, run, expected, usable, has,
+    compareAnswers
+  } = promptModel;
   return <div className="box side-pane">
     <div className="bar"><div className="seg" role="group" aria-label={L('Phần bên cạnh', 'Side panel')}>{panes.map(p => <button key={p} aria-pressed={p === pane} onClick={() => setPick(p)}>{say(PANES[p])}</button>)}</div>
       {(pane === 'fill' || pane === 'run') && <><select aria-label={L('Bộ giá trị', 'Set of values')} value={work.at} onChange={e => update(w => ({ ...w, at: Number(e.target.value) }))}>{work.cases.map((c, i) => <option key={i} value={i}>{c.name || `${L('Bộ', 'Set')} ${i + 1}`}</option>)}</select>
@@ -108,7 +63,7 @@ export default function SidePane({ documentId, path, value, kind, goLine }: { do
         <textarea aria-label={`${L('Câu trả lời', 'Answer')} ${side}`} placeholder={L('Chạy, hoặc dán câu trả lời vào đây', 'Run it, or paste an answer here')} value={work[side].text} onChange={e => update(w => ({ ...w, [side]: { text: e.target.value, from: '' } }))} />
         {!!work[side].text.trim() && expected.map(wanted => <p key={wanted} data-testid={`expect-${side}`}>{has(work[side].text, wanted) ? '✓' : '✕'} {wanted}{!has(work[side].text, wanted) && ` · ${L('không thấy', 'not found')}`}</p>)}</div>)}</div>
       <label>{L('Câu trả lời cần có (mỗi dòng một ý)', 'The answer must contain (one per line)')}<textarea className="short" value={current.expect} onChange={e => edit({ expect: e.target.value })} /></label>
-      <div className="row"><button disabled={!work.A.text.trim() || !work.B.text.trim()} onClick={() => void api<DocumentComparison>('/diff', { left: { kind: 'text', text: work.A.text }, right: { kind: 'text', text: work.B.text } }).then(setDiff, e => setError(toMessage(e)))}>{L('So hai câu trả lời', 'Compare the two answers')}</button></div>
+      <div className="row"><button disabled={!work.A.text.trim() || !work.B.text.trim()} onClick={() => void compareAnswers()}>{L('So hai câu trả lời', 'Compare the two answers')}</button></div>
       {diff && <PhysicalDiff diff={diff} heads={[<p key="a">{work.A.from || 'A'}</p>, <p key="b">{work.B.from || 'B'}</p>]} />}
       {adv && <p><small>{L('Hai câu trả lời chỉ là hai mẫu. Chạy lại cùng một prompt cũng có thể ra khác.', 'Two answers are only two samples. The same prompt can answer differently when run again.')}</small></p>}
     </div>}

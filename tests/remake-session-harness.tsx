@@ -1,0 +1,29 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import DocumentWorkspace from '../src/components/DocumentWorkspace';
+import { WorkspaceSessionProvider, useWorkspaceSession } from '../src/sessions/WorkspaceSession';
+import { setSettings, startSettings, useUi } from '../src/settings';
+
+declare global { interface Window { sessionHarness: ReturnType<typeof useWorkspaceSession> } }
+function Mirror({ name }: { name: string }) {
+  const session = useWorkspaceSession();
+  return <textarea aria-label={name} value={session.draft?.content || ''} disabled={session.busy} onChange={e => session.changeContent(e.target.value)} />;
+}
+function Harness() {
+  const session = useWorkspaceSession(), { tab } = useUi();
+  const [views, setViews] = useState(true), [layout, setLayout] = useState(0);
+  useEffect(() => { window.sessionHarness = session; }, [session]);
+  return <div id="pm"><aside id="rail"><nav>
+    <button onClick={() => setViews(v => !v)}>toggle views</button>
+    <button onClick={() => setLayout(n => n + 1)}>remount layout</button>
+    <button onClick={() => setSettings({ tab: 'edit' })}>editor</button>
+    <button onClick={() => setSettings({ tab: 'diff' })}>compare</button>
+    <button onClick={() => setSettings({ tab: 'audit' })}>operation</button>
+    <button onClick={() => setSettings({ lang: 'en' })}>language</button>
+  </nav></aside><main>{views && <div key={layout} data-testid="views">
+    <Mirror name="shared buffer one" /><Mirror name="shared buffer two" />
+    <DocumentWorkspace tab={tab} />
+  </div>}</main></div>;
+}
+startSettings();
+createRoot(document.getElementById('root')!).render(<React.StrictMode><WorkspaceSessionProvider><Harness /></WorkspaceSessionProvider></React.StrictMode>);

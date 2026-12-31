@@ -12,11 +12,11 @@ import type { AIIntegrationState } from '../types';
 /** What the person chose: one provider, model and reasoning level, and how many differences go into one call. */
 export interface Choice { provider: string; model: string; effort?: string; label: string; perCall: number }
 export interface Usage { input: number; output: number; reasoning: number; calls: number }
-type Saved = { family?: Family | 'other' | 'local'; route?: Route; model?: string; custom?: boolean; effort?: string; other?: string; server?: Server; perCall?: number };
+export type Saved = { family?: Family | 'other' | 'local'; route?: Route; model?: string; custom?: boolean; effort?: string; other?: string; server?: Server; perCall?: number };
 type Server = keyof LocalServers;
 const SERVERS: Server[] = ['ollama', 'lmstudio'];
 const KEY = 'prompt-manager-agent';
-function readSaved(): Saved {
+export function readSaved(): Saved {
   try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }
 const LEVELS: Record<string, Pair> = { none: ['Không', 'None'], minimal: ['Tối thiểu', 'Minimal'], low: ['Thấp', 'Low'], medium: ['Vừa', 'Medium'], high: ['Cao', 'High'], xhigh: ['Rất cao', 'X-high'], max: ['Tối đa', 'Max'] };
@@ -25,12 +25,14 @@ const short = (value: number, n: (v: number) => string) => value >= 10000 ? `${n
 
 /** Picks the agent. Simple mode: a tile, answered at the quickest level. Advanced: the route, the model, the reasoning level and the size of each call.
  * estimate is the input the next ask would send; used is what the last asks reported. cli: only the command-line tools, which can read a folder. */
-export default function AgentBox({ onChoice, estimate, calls, used, active, cli = false, children }: {
+export default function AgentBox({ onChoice, estimate, calls, used, active, cli = false, children, preferences }: {
+  preferences?: { saved: Saved; setSaved: React.Dispatch<React.SetStateAction<Saved>> };
   onChoice: (choice: Choice | null) => void; estimate?: number; calls: number; used?: Usage; active: boolean; cli?: boolean; children?: React.ReactNode;
 }) {
   const { L, say, n, adv } = useUi();
   const [state, setState] = useState<AIIntegrationState | null>(null), [error, setError] = useState<Message>(''), [local, setLocal] = useState<LocalServers | null>(null);
-  const [saved, setSaved] = useState<Saved>(readSaved), loading = useRef(0), [again, setAgain] = useState(0);
+  const [fallback, setFallback] = useState<Saved>(readSaved), loading = useRef(0), [again, setAgain] = useState(0);
+  const { saved, setSaved } = preferences || { saved: fallback, setSaved: setFallback };
   useEffect(() => {
     // Also when coming back from Settings, where a provider may just have been connected.
     if (!active) return;
@@ -63,7 +65,7 @@ export default function AgentBox({ onChoice, estimate, calls, used, active, cli 
       label: `${a.models.find(m => m.id === model)?.label || model} · ${state!.providers[provider].name}` };
   }
   const key = choice && `${choice.provider} ${choice.model} ${choice.effort} ${choice.perCall}`;
-  useEffect(() => { onChoice(choice); }, [key]);
+  useEffect(() => { if (state) onChoice(choice); }, [key, !!state, onChoice]);
   function save(patch: Saved) {
     // The agent shown is the one the setting belongs to, also when it was picked for the person.
     const next = { ...saved, family, ...patch }; setSaved(next);

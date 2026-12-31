@@ -41,7 +41,7 @@ Phục hồi vào một thư mục trống mới, so sánh danh sách file, kíc
 
 ## Tiến độ
 
-M0 đã đạt kiểm chứng ngày 2026-12-31, trước commit local của mốc này. M1 chưa bắt đầu.
+M0 đã đạt kiểm chứng ngày 2026-12-31 và commit local `d998ebff75b9451c8a4ed75f301f7238d06778e0`. M1 đã đạt các điều kiện dưới đây; commit milestone chứa cập nhật này. M2 chưa bắt đầu.
 
 - Backup thật: `../Prompt-Manager/.cache/recovery/m0-20261231-165531`; 430 file, 24.268.306 byte; manifest SHA-256 khớp nguồn, bản sao và bản phục hồi trước khi mở; SQLite integrity `ok`.
 - Hồ sơ nguồn schema 4 được giữ nguyên. Mở bản phục hồi qua migration sẵn có lên 5 giữ 4 workspace và đọc đủ 325 snapshot revision.
@@ -49,3 +49,26 @@ M0 đã đạt kiểm chứng ngày 2026-12-31, trước commit local của mố
 - Hai bản Electron chạy đồng thời, đúng tên/version/profile/cổng; sao chép hồ sơ remake và mở lại giữ ID cùng draft; file gốc không đổi.
 - TypeScript, build web/backend và desktop compile đạt; 110 test backend, 12 test desktop, 3 test browser (editor, Shell và export) đạt. Các tên test M1/M2/M3 có sẵn thuộc dòng cũ, không có nghĩa các milestone remake tương ứng đã triển khai.
 - Giới hạn: chưa có gói EXE/release, chưa thử provider thật, chưa có công cụ migration Local Storage giữa hai origin. Những phần đó không nằm trong M0/M1.
+
+
+## M1 · trạng thái phiên độc lập với view
+
+Nguyên nhân cần thay đổi: `DocumentWorkspace` giữ buffer và hàng ghi; các bảng kiểm tra/so sánh cùng bảng con giữ cấu hình, kết quả và vòng chạy. Tháo component làm mất trạng thái hoặc dừng vòng chạy. M1 đặt `WorkspaceSessionProvider` phía trên shell; các view chỉ đọc controller hiện có, không tạo một controller mới cho mỗi bản trình bày.
+
+- `src/sessions/WorkspaceSession.tsx`: chủ sở hữu tài liệu, draft dùng chung theo ID, chọn nguồn, ngữ cảnh plugin và điều hướng. DOM đo dòng/scroll vẫn ở view. Vùng chọn và vị trí editor được nhớ trong phiên theo tài liệu.
+- `src/sessions/draft-writer.ts`: một hàng ghi tuần tự cho draft, xóa draft, lưu file và phục hồi; từng tài liệu có mục chờ riêng. Lỗi cũ không được ghi đè draft mới hoặc khôi phục draft đã xóa.
+- Các controller `comparison-session`, `compare-review-session`, `operation-session`, `prompt-session`, `behavior-session`, `section-audit-session`, `manual-check-session` giữ trạng thái vốn nằm trong panel. Cặp nguồn thay đổi sẽ vô hiệu hóa kết quả/callback cũ theo ngữ nghĩa sẵn có; chỉ thay bố cục không hủy phiên.
+- Giá trị, model, trạng thái gọi và câu trả lời prompt thuộc từng tài liệu. AgentBox nhận lựa chọn của owner hiện tại; lựa chọn mặc định dùng chung không ghi đè cấu hình phiên khi view gắn lại. Phản hồi đến muộn chỉ cập nhật đúng tài liệu/cặp nguồn.
+- Không thay dependency, framework, API backend, schema SQLite hay định dạng Local Storage. M1 vẫn dùng UI kế thừa. Các phiên đang chạy và cấu hình trong RAM không trở thành manifest bền vững sau restart; phần đó thuộc M3. Draft/recovery và các dữ liệu đã lưu tiếp tục theo cơ chế hiện có.
+
+Kiểm chứng trên bản M1 hoàn chỉnh:
+
+- TypeScript đạt; build web/backend, desktop compile và `node desktop/launch.mjs --check` đạt. Build còn cảnh báo kích thước bundle như trước.
+- 114 kiểm thử backend đạt (gồm 4 kiểm thử hàng ghi M1); 21 kiểm thử trình duyệt và 12 kiểm thử Electron đạt, không skip.
+- Harness dùng controller, component và backend thật dưới React StrictMode phát triển: tháo toàn bộ view, remount bố cục; hai editor cùng một buffer, không tăng số writer; ghi draft khi view không còn; chuyển tài liệu và giữ vùng chọn bằng bàn phím; lưu có kiểm tra xung đột.
+- Phản hồi operation/đánh giá/prompt đến khi view đã tháo vẫn được giữ đúng chủ; đổi yêu cầu vô hiệu hóa phản hồi cũ. Prompt trả về A trong lúc đang sửa B không đổi model hay câu trả lời của B.
+- Kiểm từng phần của prompt dài và vòng behavior CLI tiếp tục khi không có view. Câu trả lời tự kiểm tra trong RAM giữ qua remount ngay cả khi Local Storage không ghi được. Provider HTTP và CLI trong các bài thử là fixture cục bộ, không gọi model thật.
+- Hồi quy: BOM/CRLF, snapshot/revision, draft qua restart thật, recovery, changelog/evidence, phiên bản, export, plugin, ngôn ngữ, màn hình lớn, lỗi SQLite/snapshot và giới hạn regex.
+- Đã đối chiếu lại toàn bộ 430 file hồ sơ thật và bản backup với manifest M0: vẫn khớp. Checkout v0.5.0 sạch, HEAD vẫn `9702aa89178ea84123abb4a2238970b6dff9b7a7`.
+
+Điểm tiếp tục: M2 canvas/Editor/delta theo demo đã chốt. Chưa thêm React Flow, canvas, hai ô thêm/bớt, node cấu hình mới, trace nơi cài hoặc tuyến test drive mới. Chưa push, tạo tag/release hay gói EXE.
