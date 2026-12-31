@@ -29,7 +29,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     // A search hit far down a wrapped document must end up visible, not just selected.
     await page.getByLabel('Tìm nội dung').fill('câu cần tìm'); await page.getByRole('button', { name: 'Tìm', exact: true }).click();
     await page.getByRole('button', { name: /ci.md:62/ }).click();
-    await page.waitForFunction(() => { const a = document.querySelector('textarea')!; return a.value.slice(a.selectionStart, a.selectionEnd) === 'câu cần tìm ở cuối' && a.scrollTop > a.scrollHeight - a.clientHeight - 60; });
+    await page.waitForFunction(() => { const a = document.querySelector<HTMLTextAreaElement>('textarea[data-document]')!; return a.value.slice(a.selectionStart, a.selectionEnd) === 'câu cần tìm ở cuối' && a.scrollTop > a.scrollHeight - a.clientHeight - 60; });
 
     // Unsaved text plus a server error stay in place while every label and the error change language.
     await editor.fill('bản nháp chưa lưu'); fs.writeFileSync(file, 'đổi từ bên ngoài');

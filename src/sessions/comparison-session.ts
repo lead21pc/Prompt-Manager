@@ -66,7 +66,8 @@ export function useComparisonSession({ selection, setSelection, documents, load,
   useEffect(() => () => { generation.current++; }, []);
   function changeSide(side: SideName, value: ComparisonSide) {
     generation.current++;
-    setSelection(previous => ({ ...previous, [side]: value }));
+    setSelection(previous => ({ ...previous, [side]: value,
+      candidates: value.documentId && !previous.candidates.includes(value.documentId) ? [...previous.candidates, value.documentId] : previous.candidates }));
   }
   async function compare() {
     onFact(undefined);

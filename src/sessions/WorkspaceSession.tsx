@@ -17,6 +17,7 @@ import { usePromptSession } from './prompt-session';
 import { DraftWriter } from './draft-writer';
 import { useComparisonSession } from './comparison-session';
 import { useOperationSession } from './operation-session';
+import { useStudioSession } from './studio-session';
 const NONE: WorkspaceDocument[] = [];
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
@@ -240,6 +241,7 @@ function useWorkspaceController(tab: Tab) {
   };
 }
 type Session = ReturnType<typeof useWorkspaceController> & {
+  studioModel: ReturnType<typeof useStudioSession>;
   sectionModel: ReturnType<typeof useSectionAuditSession>;
   manualModel: ReturnType<typeof useManualCheckSession>;
   comparisonModel: ReturnType<typeof useComparisonSession>;
@@ -251,6 +253,7 @@ type Session = ReturnType<typeof useWorkspaceController> & {
 const Context = createContext<Session | null>(null);
 export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
   const workspace = useWorkspaceController(useUi().tab);
+  const studioModel = useStudioSession();
   const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession(workspace.operationInput);
   const material = operationModel.selections.length === 1 && operationModel.mode === 'ai' && !operationModel.stale(operationModel.selections[0]) ? operationModel.selections[0] : null;
   const checks = operationModel.operation === 'audit' ? operationModel.own.set : null;
@@ -264,6 +267,6 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
   const reviewDiff = compared ? { left: comparisonModel.source(compared.left), right: comparisonModel.source(compared.right), leftHash: compared.left.contentHash, rightHash: compared.right.contentHash } : null;
   const reviewModel = useCompareReviewSession({ result: compared, diff: reviewDiff, workspaceId: workspace.active });
   const behaviorModel = useBehaviorSession({ left: reviewDiff?.left, right: reviewDiff?.right, leftHash: reviewDiff?.leftHash || '', rightHash: reviewDiff?.rightHash || '', workspaceId: compared ? comparisonModel.owner(compared.right.documentId) || workspace.active : '', documents: workspace.everything, created: workspace.created });
-  return <Context.Provider value={{ ...workspace, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...workspace, studioModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}>{children}</Context.Provider>;
 }
 export function useWorkspaceSession() { const session = useContext(Context); if (!session) throw new Error('WorkspaceSessionProvider is required'); return session; }

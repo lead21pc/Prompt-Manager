@@ -13,6 +13,7 @@ import { live } from '../plugin-types';
 import SidePane from './PromptTools';
 import VersionPanel from './VersionPanel';
 import { PhysicalDiff } from './PhysicalDiff';
+import StudioCanvas from './StudioCanvas';
 import { ExpandButton, usePopout } from './popout';
 import { api } from '../api';
 import { AREAS, UiError, setSettings } from '../settings';
@@ -135,18 +136,17 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>}
       </aside>
       <div hidden={off('edit')} className="write">
-        {!opened || !draft ? empty : <div className="stack">
+        <StudioCanvas controls={opened && <label className="studio-control"><span>{L('Loại tài liệu', 'Document kind')}</span><select aria-label={L('Khu của file', 'Area of this file')} disabled={busy} value={opened.document.kindBasis === 'set' ? opened.document.kind! : ''} onChange={e => void perform(async () => {
+          const document = await api<WorkspaceDocument>(`/documents/${opened.document.id}`, { kind: e.target.value || null }, 'PATCH');
+          setOpened(previous => previous && { ...previous, document }); patchDocument(document); if (document.kind) setSettings({ area: document.kind });
+        })}>
+          <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
+          {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>}>{!opened || !draft ? empty : <div className="stack">
           <div className="head bare">
             <button className="icon" aria-pressed={!files} aria-label={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} title={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} onClick={() => setSettings({ files: !files })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14" /></svg></button>
             <h2>{opened.document.relativePath}</h2>
             <span className={`tag ${dirty ? 'mark' : ''}`}>{dirty ? L('chưa lưu', 'unsaved') : L('đã lưu', 'saved')}</span>
             {adv && <small>UTF-8{opened.bom ? ' BOM' : ''} · {opened.lineEnding}</small>}
-            <select aria-label={L('Khu của file', 'Area of this file')} disabled={busy} value={opened.document.kindBasis === 'set' ? opened.document.kind! : ''} onChange={e => void perform(async () => {
-              const document = await api<WorkspaceDocument>(`/documents/${opened.document.id}`, { kind: e.target.value || null }, 'PATCH');
-              setOpened(previous => previous && { ...previous, document }); patchDocument(document); if (document.kind) setSettings({ area: document.kind });
-            })}>
-              <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
-              {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select>
             {(adv || dirty || external) && <button disabled={busy} onClick={() => void openDocument(opened.document.id)}>{L('Mở lại file', 'Reopen file')}</button>}
             {dirty && <button disabled={busy} onClick={() => { if (window.confirm(L('Bỏ draft và nạp nội dung hiện tại trên đĩa? Bản nháp này vẫn nằm trong Bản khôi phục thêm 7 ngày.', 'Discard your draft and load the text on disk? The draft stays among the recovery copies for 7 days.'))) {
               const { id } = opened.document; void perform(async () => {
@@ -175,7 +175,7 @@ export default function DocumentWorkspace({ tab }: { tab: Tab }) {
           </div>
           {panels.map(p => <PluginFrame key={p.manifest.id} plugin={p} point="panel" />)}
           {adv && <p data-testid="structure-check" className="tech">{L('Kiểm tra cấu trúc bản đã lưu:', 'Structure check of the saved file:')} {structureSummary(opened.stats, lang)}</p>}
-        </div>}
+        </div>}</StudioCanvas>
       </div>
       <div hidden={off('diff')} className="cells"><ComparisonPanel /></div>
       <div hidden={off('ver')} className="stack">

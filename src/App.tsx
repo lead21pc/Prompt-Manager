@@ -14,7 +14,7 @@ const NAMES: Record<Tab, Pair> = { home: ['Trang đầu', 'Home'], edit: ['Soạ
   ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'], plug: ['Plugin', 'Plugin'] };
 const LEDES: Record<Tab, Pair> = {
   home: ['Chọn khu bạn muốn làm. Các công cụ bên trái dùng chung cho cả ba khu', 'Choose what you are working on. The tools on the left are the same for all three'],
-  edit: ['Viết ở một bên, xem kết quả gửi đi ở bên kia', 'Write on one side, see what will be sent on the other'],
+  edit: ['Bố trí nguồn, phân giải A/B và tách vùng đọc/sửa trên canvas', 'Arrange sources, compare A/B and detach reading surfaces on the canvas'],
   diff: ['Xem chính xác câu chữ nào đã đổi giữa hai bản', 'See exactly which words changed between two versions'],
   audit: ['Tìm chỗ mâu thuẫn, mơ hồ hoặc mất bảo đảm trong câu chữ', 'Find conflicts, vague wording and lost guarantees in the text'],
   log: ['Ghi lại điều gì đã đổi, dựa trên hai bản có thật', 'Record what changed, backed by two real versions'],

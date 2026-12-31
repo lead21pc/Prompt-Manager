@@ -38,13 +38,13 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
     assert.equal(fs.readFileSync(file, 'utf8'), '\uFEFF' + changed.replace(/\n/g, '\r\n'));
     await openFile(); // Reads the file from disk again.
-    await page.waitForFunction(() => document.querySelector('textarea')?.value.includes('changed'));
+    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('textarea[data-document]')?.value.includes('changed'));
     await page.reload();
     await openFile(); assert.equal(await editor.inputValue(), changed);
     await page.getByLabel('Tìm nội dung').fill('third line');
     await page.getByRole('button', { name: 'Tìm', exact: true }).click();
     await page.getByRole('button', { name: /Tài liệu.md:3/ }).click();
-    await page.waitForFunction(() => { const a = document.querySelector('textarea'); return a?.value.slice(a.selectionStart, a.selectionEnd) === 'third line'; });
+    await page.waitForFunction(() => { const a = document.querySelector<HTMLTextAreaElement>('textarea[data-document]'); return a?.value.slice(a.selectionStart, a.selectionEnd) === 'third line'; });
     await goHistory(page); await page.getByRole('region', { name: 'Lịch sử revision' }).getByRole('button', { name: 'So sánh', exact: true }).click();
     const diff = page.getByTestId('physical-diff'); await diff.waitFor();
     assert.equal(await diff.getAttribute('data-layout'), 'split');
@@ -77,7 +77,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     await page.getByRole('status').filter({ hasText: 'file trên đĩa đã thay đổi' }).waitFor();
     page.once('dialog', (d: any) => d.accept());
     await page.getByRole('button', { name: 'Bỏ draft / nạp lại', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('textarea')?.value === 'external content');
+    await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('textarea[data-document]')?.value === 'external content');
     await page.getByRole('button', { name: /invalid.yaml yaml/ }).click();
     await page.getByRole('alert').filter({ hasText: 'YAML không hợp lệ' }).waitFor();
     await editor.fill('bad: [still invalid');

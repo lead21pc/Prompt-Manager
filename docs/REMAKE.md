@@ -22,7 +22,7 @@ Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recover
 | M7 | Trình duyệt tích hợp. |
 | M8 | Hồi quy và hoàn thiện. |
 
-Chỉ M0 rồi M1 được phép triển khai hiện tại. Commit local riêng khi từng mốc đạt, chưa push. M2 trở đi chưa bắt đầu. Thiết kế demo không phải bằng chứng triển khai.
+M0, M1 và M2 đã được cho phép triển khai; commit local riêng khi từng mốc đạt, chưa push. M3 trở đi chưa được triển khai. Thiết kế demo được đối chiếu với mã và kiểm thử hành vi cho từng mốc.
 
 ## Chạy hai bản và bảo toàn dữ liệu
 
@@ -41,7 +41,7 @@ Phục hồi vào một thư mục trống mới, so sánh danh sách file, kíc
 
 ## Tiến độ
 
-M0 đã đạt kiểm chứng ngày 2026-12-31 và commit local `d998ebff75b9451c8a4ed75f301f7238d06778e0`. M1 đã đạt các điều kiện dưới đây; commit milestone chứa cập nhật này. M2 chưa bắt đầu.
+M0 đã đạt kiểm chứng ngày 2026-12-31 và commit local `d998ebff75b9451c8a4ed75f301f7238d06778e0`. M1 ở commit local `f24a6a00aca17cbcf4e982ffecd38e249c5a88a6`. M2 được mô tả và kiểm chứng ở phần cuối; commit milestone chứa cập nhật này.
 
 - Backup thật: `../Prompt-Manager/.cache/recovery/m0-20261231-165531`; 430 file, 24.268.306 byte; manifest SHA-256 khớp nguồn, bản sao và bản phục hồi trước khi mở; SQLite integrity `ok`.
 - Hồ sơ nguồn schema 4 được giữ nguyên. Mở bản phục hồi qua migration sẵn có lên 5 giữ 4 workspace và đọc đủ 325 snapshot revision.
@@ -71,4 +71,29 @@ Kiểm chứng trên bản M1 hoàn chỉnh:
 - Hồi quy: BOM/CRLF, snapshot/revision, draft qua restart thật, recovery, changelog/evidence, phiên bản, export, plugin, ngôn ngữ, màn hình lớn, lỗi SQLite/snapshot và giới hạn regex.
 - Đã đối chiếu lại toàn bộ 430 file hồ sơ thật và bản backup với manifest M0: vẫn khớp. Checkout v0.5.0 sạch, HEAD vẫn `9702aa89178ea84123abb4a2238970b6dff9b7a7`.
 
-Điểm tiếp tục: M2 canvas/Editor/delta theo demo đã chốt. Chưa thêm React Flow, canvas, hai ô thêm/bớt, node cấu hình mới, trace nơi cài hoặc tuyến test drive mới. Chưa push, tạo tag/release hay gói EXE.
+M1 là nền cho M2 bên dưới. Node cấu hình mới, trace nơi cài và tuyến test drive mới thuộc các mốc tiếp theo. Chưa push, tạo tag/release hay gói EXE.
+
+## M2 · canvas, Editor và vùng đọc/sửa tách/gắn
+
+Trong tab **Soạn**, canvas thật thay bố cục soạn cố định. Thêm dependency `@xyflow/react` ghim ở `12.12.1` cho kéo node, pan/zoom và đổi kích thước theo phạm vi M2 đã duyệt. Giữ nguyên backend, API, schema SQLite, snapshot, định dạng draft và các khóa Local Storage hiện có.
+
+- Hai node **Bản A · nền** và **Bản B · đề xuất** dùng cùng lựa chọn nguồn với tab So sánh. Chọn file CURRENT, revision hoặc văn bản dán đầy đủ; có thể thả file từ danh sách vào node. File/revision chỉ đọc tại đây, còn văn bản dán sửa trực tiếp. Mở bản đầy đủ đưa nguồn vào vùng đọc; không thay bản nháp tài liệu đang sửa.
+- **Editor chính** có các hàng điều khiển kiểu KSampler, gồm loại tài liệu đang sửa, thông tin nguồn A/B, chiều đối chiếu và nút Phân giải/Đổi A/B. Phân loại tài liệu dùng thao tác đã có; không tạo cấu hình thực thi giả. Tab So sánh vẫn cung cấp dashboard, nhận xét, diff đầy đủ, changelog và hành vi kế thừa.
+- **Phần bớt / Phần thêm** là hai cột chỉ đọc, lấy từ các `facts` và `rows` do bộ so sánh hiện có trả về. Mỗi cụm là một hàng grid chung chiều cao, có dòng nguồn A/B; phần không đổi được lược khỏi vùng delta. Dòng trống thật được phân biệt với phía không có đối ứng. Thay nguồn loại bỏ kết quả cũ. Yêu cầu so sánh và các controller chạy thử tiếp tục dùng nguồn A/B đầy đủ.
+- Vùng **Nội dung thay đổi** và **Đọc / sửa** chuyển độc lập giữa **Gắn vào Editor**, **Tách node** và **Gắn cạnh**. Host portal giữ cùng cây component/DOM khi đổi vị trí; giữ textarea, vùng chọn, cuộn, buffer và các phiên con. Chụp/phục hồi cuộn quanh thao tác chuyển host xử lý việc trình duyệt đặt lại scroll khi reparent DOM.
+- `src/sessions/studio-session.ts` thuộc `WorkspaceSessionProvider`: giữ node, vị trí, kích thước, pan/zoom, cách gắn và bản đang đọc trong phiên. Tách/gắn hoặc chuyển tab không tạo writer, controller hay nguồn dữ liệu khác. Canvas tự căn khung khi đổi cách gắn, và có nút Sắp xếp lại. Bố cục canvas và nguồn dán trong RAM chưa được hứa phục hồi sau restart; manifest/cấu hình bền vững thuộc M3. Draft và dữ liệu đã lưu vẫn phục hồi theo đường hiện có.
+
+Các file triển khai chính: `src/components/StudioCanvas.tsx`, `StudioDelta.tsx`, `src/sessions/studio-session.ts`, `src/studio.css`; tích hợp qua `DocumentWorkspace.tsx` và `WorkspaceSession.tsx`.
+
+Kiểm chứng M2:
+
+- `npm run lint`, build web/backend và desktop compile đạt. Build tiếp tục cảnh báo bundle lớn; chưa chia bundle trong phạm vi này.
+- Bộ backend gồm 114 bài đạt, giữ kiểm chứng backup/restore fixture, ID, revision/snapshot, draft/recovery, changelog/evidence, phiên bản và hàng ghi M1.
+- Bộ trình duyệt đầy đủ đạt 22/22, Electron đạt 13/13, không skip. Log local: `.cache/m2-backend-tests.log`, `.cache/m2-final-ui.log`, `.cache/m2-final-desktop.log`. Sau rà soát, sửa `comparison-session.ts` để file chọn trên canvas cũng có trong danh sách ứng viên của tab So sánh; bài thử chuyển tab kiểm đúng ID A/B.
+- Sau sửa tích hợp, bốn bài liên quan đạt lại trong `.cache/m2-final-integration.log`, canvas Electron đạt lại. Launcher `node desktop/launch.mjs --check` cài theo lockfile, build web/backend/desktop và fingerprint đúng source, báo sẵn sàng. Kiểm tra ảnh phát hiện hai node nguồn cần thêm khoảng cách khi có ô revision; đã tăng vị trí mặc định B và thêm kiểm tra không chồng node.
+- `tests/remake-m2-ui.test.ts`: thao tác kéo và zoom thật; chuyển ba cách gắn cho cả hai vùng; cùng textarea, nội dung, vùng chọn, cuộn và đúng một lần ghi draft; giữ viewport qua chuyển tab; A/B đầy đủ trong payload; nhiều cụm, chỉ xóa, thêm dòng trống, không đổi; đổi nguồn bỏ delta cũ; BOM/CRLF, xung đột, reload và ba kích thước cửa sổ.
+- `tests/remake-m2-desktop.test.ts`: canvas trong Electron production, tách node, kéo đổi kích thước, phân giải A/B, đóng/mở lại ứng dụng thật giữ draft; file gốc chỉ đổi khi bấm Lưu. Chỉ hộp thoại xác nhận đóng được harness trả lời bằng fixture như bộ kiểm thử restart hiện có.
+- Hồi quy M1 giữ phản hồi đến muộn, prompt từng tài liệu, kiểm từng phần và vòng behavior khi tháo/gắn toàn bộ view. Hai bài UI kế thừa đổi selector từ textarea đầu trang sang `textarea[data-document]`; giữ nguyên các kiểm tra nội dung, lưu, tìm kiếm, cuộn và vùng chọn.
+- Bản v0.5.0 tại `../Prompt-Manager` vẫn sạch ở `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Không mở/migrate hồ sơ thật để kiểm thử M2; các bài chạy bằng thư mục/profile fixture riêng.
+
+Điểm tiếp tục: M3 node cấu hình, tình huống và manifest phiên thử bền vững, cần quyền triển khai mốc tiếp theo. Chưa thử provider/model thật, đóng gói EXE, migration Local Storage, push, tag hoặc release.

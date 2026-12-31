@@ -1,0 +1,55 @@
+#pm .studio { display: flex; flex-direction: column; min-width: 0; flex: 1; background: var(--desk); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+#pm .studio-toolbar, #pm .studio-surface-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; background: var(--paper); }
+#pm .studio-toolbar { border-bottom: 1px solid var(--line); }
+#pm .studio-toolbar > button { margin-left: auto; }
+#pm .studio button { font-size: 12px; min-height: 30px; padding: 4px 9px; }
+#pm .studio small { font-size: 11px; }
+#pm .studio-work { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 720px; flex: 1; }
+#pm .studio-work.studio-has-dock { grid-template-columns: minmax(280px, 1fr) minmax(360px, 48%); }
+#pm .studio-flow { height: 780px; min-height: 720px; position: relative; }
+#pm .studio-flow > .react-flow { position: absolute; inset: 0; }
+#pm .studio-node { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 5px 20px #0002; font-size: 13px; height: 100%; overflow: visible; }
+#pm .studio-grip { display: flex; gap: 9px; align-items: center; padding: 12px; background: var(--well); border-radius: 14px 14px 0 0; border-bottom: 1px solid var(--line); cursor: grab; user-select: none; }
+#pm .studio-grip small { margin-left: auto; font: 10px var(--mono); }
+#pm .studio-node-editor > .studio-grip { background: var(--tint); }
+#pm .studio-source { padding: 12px; display: grid; gap: 10px; }
+#pm .studio-source textarea { height: 110px; min-height: 110px; resize: vertical; font: 11px/1.7 var(--mono); padding: 8px; }
+#pm .studio-source label { display: grid; gap: 5px; }
+#pm .studio-source select { width: 100%; font-size: 12px; }
+#pm .studio-controls { display: grid; gap: 8px; padding: 14px; }
+#pm .studio-control { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: var(--well); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; }
+#pm .studio-control > span { color: var(--soft); font-size: 11px; }
+#pm .studio-control > strong { font-size: 12px; }
+#pm .studio-control select { width: 65%; border: 0; background: transparent; text-align: right; font-size: 12px; padding: 0; }
+#pm .studio .react-flow__edge-path { stroke: var(--link); stroke-width: 1.5; }
+#pm .studio-controls .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#pm .studio-embedded { padding: 0 12px 12px; }
+#pm .studio-slot { min-width: 0; }
+#pm .studio-surface { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); }
+#pm .studio-surface-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; border-bottom: 1px solid var(--line); background: var(--well); }
+#pm .studio-placement { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+#pm .studio-placement button[aria-pressed=true], #pm .studio-reader-tabs button[aria-pressed=true] { background: var(--tint); color: var(--link); }
+#pm .studio-dock { padding: 10px; overflow: auto; max-height: 780px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+#pm .studio-reader-tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px; border-bottom: 1px solid var(--line); }
+#pm .studio [data-testid=reader-surface] > div > .stack { padding: 12px; display: grid; gap: 12px; }
+#pm .studio .head.bare { display: flex; flex-wrap: wrap; }
+#pm .studio .head.bare h2 { font-size: 14px; }
+#pm .studio .two { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; grid-auto-rows: auto; }
+#pm .studio .editor textarea { min-height: 340px; font: 13px/1.7 var(--mono); padding: 14px; }
+#pm .studio .editor .foot.row { flex-wrap: wrap; }
+#pm .studio-full-source { padding: 12px; }
+#pm .studio-full-source textarea { width: 100%; min-height: 500px; font: 13px/1.7 var(--mono); padding: 12px; resize: vertical; }
+#pm .studio-delta-head, #pm .studio-delta-group { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#pm .studio-delta-head > strong { padding: 10px; font-size: 12px; }
+#pm .studio-delta-head > :first-child, #pm .studio-delta-group > :first-child { color: var(--del); background: color-mix(in srgb, var(--del) 5%, var(--paper)); border-right: 1px solid var(--line); }
+#pm .studio-delta-head > :last-child, #pm .studio-delta-group > :last-child { color: var(--add); background: color-mix(in srgb, var(--add) 5%, var(--paper)); }
+#pm .studio-delta-scroll { max-height: 530px; overflow: auto; }
+#pm .studio-delta-group { border-top: 1px solid var(--line); }
+#pm .studio-delta-group > div { padding: 12px; }
+#pm .studio-delta-group pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.8 var(--mono); padding: 0; margin-top: 8px; }
+#pm .studio-hint { display: block; padding: 8px; border-top: 1px solid var(--line); }
+#pm .studio .react-flow__controls button { width: 28px; height: 28px; padding: 5px; color: #111; background: #fff; }
+#pm .studio .react-flow__attribution { font: 10px sans-serif; }
+#pm .studio-surface-controls { border-top: 1px solid var(--line); }
+#pm .studio-surface-controls .studio-placement { margin: 0; }
+@media (max-width: 1450px) { #pm .studio-work.studio-has-dock { grid-template-columns: minmax(0, 1fr); } #pm .studio-dock { border-left: 0; border-top: 1px solid var(--line); max-height: none; } }
