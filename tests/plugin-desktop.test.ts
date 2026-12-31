@@ -44,7 +44,7 @@ test('plugin desktop: the sample plugin runs in its frame under the window polic
     assert.deepEqual(hits, []);
     assert.ok(page.frames().some(f => f.url() === 'chrome-error://chromewebdata/'), 'the frame tried to leave');
     assert.ok(!page.frames().some(f => f.url().includes(away)));
-    outside.push(...(await app.evaluate(() => (globalThis as any).seen as string[])).filter(u => !u.startsWith('http://127.0.0.1:43127/') && !/^(devtools|data|blob):/.test(u)));
+    outside.push(...(await app.evaluate(() => (globalThis as any).seen as string[])).filter(u => !u.startsWith('http://127.0.0.1:43128/') && !/^(devtools|data|blob):/.test(u)));
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
   } finally { await app.close(); outsideHost.close(); fs.rmSync(directory, { recursive: true, force: true }); }

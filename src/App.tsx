@@ -42,7 +42,7 @@ export default function App() {
     /* The workspace stays mounted behind every tab, area and language, so an open draft is never dropped. */
     <div id="pm">
       <aside id="rail">
-        <div id="logo">Prompt<br /> <b>Manager</b></div>
+        <div id="logo">Prompt<br /><b>Manager</b></div>
         <nav aria-label={L('Phần việc', 'Sections')}>
           {TABS.filter(t => !hide.includes(t)).map(t => <React.Fragment key={t}><button data-tab={t} aria-current={t === tab ? 'page' : undefined} onClick={() => setSettings({ tab: t })}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>{say(NAMES[t])}</button>

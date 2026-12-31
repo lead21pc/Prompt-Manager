@@ -1,3 +1,5 @@
+> Remake PromptManager v0.1.0 dùng hồ sơ desktop `%APPDATA%\PromptManager` và cổng `43128`. Hồ sơ cũ `%APPDATA%\Prompt Manager` cùng cổng `43127` thuộc bản v0.5.0. Hướng dẫn bên dưới mô tả các chức năng kế thừa; xem [phục hồi và tách dữ liệu](REMAKE.md).
+
 # User guide
 
 [Back to README](../README.md) · [Development guide](DEVELOPMENT.md)

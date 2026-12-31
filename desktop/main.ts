@@ -3,11 +3,11 @@ import type { UtilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 
-app.setName('Prompt Manager');
+app.setName('PromptManager');
 // Explicit test override keeps fixtures away from real user data.
 let dataPathFailed = false;
 try {
-  if (process.env.PROMPT_MANAGER_USER_DATA) app.setPath('userData', path.resolve(process.env.PROMPT_MANAGER_USER_DATA));
+  app.setPath('userData', process.env.PROMPT_MANAGER_USER_DATA ? path.resolve(process.env.PROMPT_MANAGER_USER_DATA) : path.join(app.getPath('appData'), 'PromptManager'));
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
 } catch { dataPathFailed = true; }
 let backend: UtilityProcess | undefined;
@@ -29,7 +29,7 @@ function fail(message: string) {
   failed = true;
   log('fatal: ' + message);
   if (window && !window.isDestroyed()) window.hide();
-  dialog.showErrorBox(L('Prompt Manager — không thể tiếp tục', 'Prompt Manager — cannot continue'), `${message}\n${L('Dữ liệu không bị reset.', 'Your data was not reset.')}\n${L('Nhật ký', 'Log')}: ${logFile || L('không ghi được', 'could not be written')}`);
+  dialog.showErrorBox(L('PromptManager — không thể tiếp tục', 'PromptManager — cannot continue'), `${message}\n${L('Dữ liệu không bị reset.', 'Your data was not reset.')}\n${L('Nhật ký', 'Log')}: ${logFile || L('không ghi được', 'could not be written')}`);
   window?.destroy();
   app.quit();
 }
@@ -54,7 +54,7 @@ else {
     logFile = path.join(userData, 'desktop.log');
     log(`version=${app.getVersion()} startup; SQLite=${path.join(userData, 'workspace', 'workspace.sqlite')}`);
     const dev = !app.isPackaged && process.argv.includes('--desktop-dev');
-    const origin = `http://127.0.0.1:${43127}`;
+    const origin = `http://127.0.0.1:${43128}`;
     // The window loads nothing but this app's own server. A plugin frame that tries to reach elsewhere, by any means, is stopped here.
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !/^(devtools|data|blob):/.test(details.url) && !details.url.startsWith(origin + '/') }));
     ipcMain.handle('choose-workspace', async event => {
@@ -69,10 +69,10 @@ else {
       try { fs.writeFileSync(languageFile(), lang); } catch { log('language choice not saved'); }
     });
     backend = utilityProcess.fork(path.join(__dirname, 'backend.cjs'), [], {
-      serviceName: 'Prompt Manager Backend', stdio: 'pipe',
+      serviceName: 'PromptManager Backend', stdio: 'pipe',
       ...(dev ? { cwd: app.getAppPath() } : {}),
       env: { ...process.env, NODE_ENV: dev ? 'development' : 'production',
-        PROMPT_MANAGER_NO_LISTEN: '1', PROMPT_MANAGER_PORT: '43127',
+        PROMPT_MANAGER_NO_LISTEN: '1', PROMPT_MANAGER_PORT: '43128',
         PROMPT_MANAGER_DB_PATH: path.join(userData, 'db.json'),
         PROMPT_MANAGER_WORKSPACE_DATA: path.join(userData, 'workspace'),
         PROMPT_MANAGER_ASSETS: path.join(app.getAppPath(), 'dist') },
@@ -90,11 +90,11 @@ else {
       if (message?.type === 'storage-failure') log('storage failure: SQLite/schema/snapshots/workspace IO; xem thông báo trong cửa sổ');
       if (message?.type === 'failure') {
         clearTimeout(deadline);
-        fail(message.code === 'EADDRINUSE' ? L('Cổng loopback 43127 đang được sử dụng. Hãy đóng tiến trình đang dùng cổng này rồi mở lại.', 'Loopback port 43127 is in use. Close the program that uses it, then open the app again.') : L('Không khởi động được backend. Kiểm tra quyền ghi thư mục dữ liệu.', 'The local service could not start. Check write permission for the data folder.'));
+        fail(message.code === 'EADDRINUSE' ? L('Cổng loopback 43128 đang được sử dụng. Hãy đóng tiến trình đang dùng cổng này rồi mở lại.', 'Loopback port 43128 is in use. Close the program that uses it, then open the app again.') : L('Không khởi động được backend. Kiểm tra quyền ghi thư mục dữ liệu.', 'The local service could not start. Check write permission for the data folder.'));
       }
       if (message?.type !== 'ready' || window || quitting || failed) return;
       clearTimeout(deadline); log('backend ready');
-      window = new BrowserWindow({ title: 'Prompt Manager', width: 1440, height: 960, minWidth: 960, minHeight: 640,
+      window = new BrowserWindow({ title: 'PromptManager', width: 1440, height: 960, minWidth: 960, minHeight: 640,
         show: false, autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, devTools: dev } });
       window.removeMenu();

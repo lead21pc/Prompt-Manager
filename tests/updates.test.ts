@@ -43,3 +43,13 @@ test('updates: what GitHub has, taken only forward and never over the person’s
     assert.deepEqual(await checkUpdates(undefined), { source: 'none', version: '' }); assert.deepEqual((await applyUpdate(plain)).updated, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
 });
+
+
+test('remake does not discover or apply releases from the legacy product', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-remake-updates-'));
+  try {
+    write(dir, 'package.json', JSON.stringify({ name: 'promptmanager', version: '0.1.0', repository: 'https://github.com/lead21pc/Prompt-Manager.git' }));
+    assert.deepEqual(await checkUpdates(dir), { source: 'none', version: '0.1.0' });
+    assert.equal((await applyUpdate(dir)).updated, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

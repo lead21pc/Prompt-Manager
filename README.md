@@ -1,13 +1,15 @@
-# Prompt Manager
+# PromptManager
+
+> Nhánh remake v0.1.0 đang triển khai M0–M1. Bản v0.5.0 được giữ riêng ở `../Prompt-Manager`. Giao diện canvas trong demo chưa được triển khai. Xem [kế hoạch và tiến độ](docs/REMAKE.md).
 
 **Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-blue.svg)
+![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-blue.svg)
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
-Prompt Manager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit may have lost, which ones it may only have reworded, and which version is in use. AI can help, but nothing needs it.
+PromptManager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit may have lost, which ones it may only have reworded, and which version is in use. AI can help, but nothing needs it.
 
 ![A demo of Compare: two rule files from two folders, an overview of the differences by section, a lost and an added rule joined as one rewording, an agent's opinion under each difference, the Technical view, and a set of the user's own checks.](docs/images/demo.webp)
 
@@ -19,7 +21,7 @@ Prompt Manager helps you write, compare, check and version the instructions you 
 
 A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still demands the same thing. A plain text diff does not answer that: it marks every reworded sentence as deleted and added.
 
-Prompt Manager treats instructions as something you engineer:
+PromptManager treats instructions as something you engineer:
 
 - **Every version is kept** with its exact text, and you can see which one it came from.
 - **A change is described by the rule it affects**, with the two texts as evidence.
@@ -79,15 +81,15 @@ It covers three kinds of text: custom instructions, prompts and megaprompts, and
 
    Or use **Code › Download ZIP** on GitHub; such a copy can tell you about new releases but cannot update itself.
 
-2. Open the folder and double-click **`Prompt Manager.bat`**.
+2. Open the folder and double-click **`PromptManager.bat`**.
 
 The first start downloads the libraries and builds the app, which can take a few minutes. Later starts open the app directly.
 
 There is no `.exe`: the `.bat` file runs the source you have, so you can read it and change it. After you edit the source, open the same file and it rebuilds what changed. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs).
 
-**Update:** in **Settings › Updates**, press **Check for a new version**, then **Update**. The app checks once a day by itself unless you turn that off. It only moves forward to GitHub's version: if you edited the app's code or made commits of your own, it stops and says which. Then close the app and open the `.bat` file again. Your data is in `%APPDATA%\Prompt Manager`, outside the source folder.
+**Update:** in **Settings › Updates**, press **Check for a new version**, then **Update**. The app checks once a day by itself unless you turn that off. It only moves forward to GitHub's version: if you edited the app's code or made commits of your own, it stops and says which. Then close the app and open the `.bat` file again. Your data is in `%APPDATA%\PromptManager`, outside the source folder.
 
-**Uninstall:** delete the source folder. Delete `%APPDATA%\Prompt Manager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
+**Uninstall:** delete the source folder. Delete `%APPDATA%\PromptManager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
 
 ## Usage
 
@@ -130,7 +132,7 @@ Know this before you connect one:
 
 **Does it need an API key?** No. Writing, comparing, versioning, the changelog and checking by hand all work offline. AI is an option, and a signed-in command-line tool works without a key.
 
-**How is it different from `git diff`?** A text diff compares lines. Prompt Manager compares sentences and list items, ignores bullets and line breaks but not how items are nested, points to changed lines its sentences leave out, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
+**How is it different from `git diff`?** A text diff compares lines. PromptManager compares sentences and list items, ignores bullets and line breaks but not how items are nested, points to changed lines its sentences leave out, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
 
 **Can I use it for `AGENTS.md` or `CLAUDE.md`?** Yes. Agent rule files are one of the three areas, with a preview of how each tool reads them.
 
