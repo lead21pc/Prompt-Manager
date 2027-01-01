@@ -12,9 +12,9 @@ cd PromptManager
 npm ci
 ```
 
-Electron downloads its runtime the first time it is used. Do not use the archived package files for the current application.
+Electron downloads its runtime the first time it is used.
 
-The current offline workflow needs no environment file. The existing `.env.example` contains older deployment notes; it is not required setup for the document workspace. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
+The current offline workflow needs no environment file. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
 
 ## Run modes
 
