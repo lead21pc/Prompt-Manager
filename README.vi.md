@@ -132,7 +132,7 @@ Mỗi pull request đều chạy kiểm tra kiểu, 140 test backend, 46 test tr
 
 ## Đóng góp
 
-Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở pull request. Stack gồm React, TypeScript, Express, SQLite và Electron; [DEVELOPMENT.md](docs/DEVELOPMENT.md) hướng dẫn chạy và kiểm thử. Thư mục `legacy/` và `legacy_demo/` chỉ giữ để tham khảo, không thuộc ứng dụng.
+Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở pull request. Stack gồm React, TypeScript, Express, SQLite và Electron; [DEVELOPMENT.md](docs/DEVELOPMENT.md) hướng dẫn chạy và kiểm thử.
 
 ## Giấy phép
 

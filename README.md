@@ -132,7 +132,7 @@ Ideas and bug reports are welcome in [issues](https://github.com/lead21pc/Prompt
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The stack is React, TypeScript, Express, SQLite and Electron; [DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how to run and test it. The folders `legacy/` and `legacy_demo/` are kept for reference and are not part of the app.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The stack is React, TypeScript, Express, SQLite and Electron; [DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how to run and test it.
 
 ## License
 

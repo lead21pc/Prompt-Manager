@@ -147,7 +147,6 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `server.ts` | Express host, provider settings, and trial runs. |
 | `desktop/` | Electron host, preload, utility backend, build script, and launcher. |
 | `tests/` | Backend, browser, and desktop verification. |
-| `legacy/`, `legacy_demo/` | Historical source archives, excluded from current entry points. |
 
 Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, behaviour tests, export, Changes, and changelog Entries. Plugins (`/plugins`) install from a folder, start off, and are served in a sandboxed frame at `/plugins/:id/frame`; their data and AI calls are checked against what was allowed on the server too. Export (`POST /export`) writes only new files under an absolute folder; with `dry: true` it only reports which would be new and which are already there. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
