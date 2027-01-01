@@ -22,7 +22,7 @@ Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recover
 | M7 | Trình duyệt tích hợp. |
 | M8 | Hồi quy và hoàn thiện. |
 
-M0–M3 đã được cho phép triển khai; commit local riêng khi từng mốc đạt, chưa push. M4 trở đi chưa được triển khai. Thiết kế demo được đối chiếu với mã và kiểm thử hành vi cho từng mốc.
+M0–M4 đã được cho phép triển khai; commit local riêng khi từng mốc đạt, chưa push. M5 trở đi chưa được triển khai. Thiết kế demo được đối chiếu với mã và kiểm thử hành vi cho từng mốc.
 
 ## Chạy hai bản và bảo toàn dữ liệu
 
@@ -199,3 +199,29 @@ Rà checkpoint `955af72` tái hiện ba khoảng thiếu dù nhóm kiểm thử 
 `tests/remake-graph-independence-ui.test.ts` tái hiện trước sửa và kiểm sau sửa: kết quả/phản hồi muộn qua lưu file ngoài luồng, vô hiệu hóa CURRENT đúng lúc, revision bất biến, hai luồng Kiểm tra riêng, đích đóng/cổng bận/cổng trống, gửi lại không đổi dây, đầu vào sai chức năng qua lưu canvas/xóa Local Storage/reload, nguồn đổi kiểu sau khi nối, cổng chưa sẵn sàng, phục hồi đầu vào hợp lệ, VI/EN và BOM/CRLF. Không đổi dependency, backend, schema, snapshot v2 hoặc định dạng draft/recovery/manifest; vẫn dùng buffer/writer hiện có.
 
 Kết quả ngày 2027-01-01: **127/127 backend, 28/28 trình duyệt, 13/13 Electron đạt; không skip**, cùng TypeScript, build web/backend/desktop và launcher. `.cache/m2m3-independence-before.log` ghi các điều kiện sai trước sửa tại `955af72`; `.cache/m2m3-independence-extended.log` ghi bài mới sau sửa. Log toàn bộ: `.cache/m2m3-independence-backend.log`, `.cache/m2m3-independence-ui.log`, `.cache/m2m3-independence-desktop.log`, `.cache/m2m3-independence-lint.log`, `.cache/m2m3-independence-launcher.log`. Checkout legacy vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Chỉ dùng dữ liệu/profile và provider/CLI fixture, chưa thử hồ sơ người dùng hoặc model thật; chưa M4, push, tag, release hoặc EXE.
+
+## M4 · nơi cài đặt, đối chiếu phiên bản thực tế và trace cấu hình
+
+Triển khai trên baseline `055265bcbd1c36e88a03d686b12cc0692717da05` theo yêu cầu làm M4. Trước mốc này, Phiên bản có snapshot bất biến và xác nhận dán do người dùng khai báo, nhưng chưa liên kết file tại nơi cài đặt hay lưu lịch sử đọc cấu hình.
+
+Trong module **Phiên bản**, chọn phiên bản rồi dùng phần **Nơi cài đặt và trace**:
+
+1. Nhập tên nơi cài đặt và đường dẫn tuyệt đối tới file hướng dẫn đã cài. Có thể khai báo tối đa 20 file cấu hình đi kèm, mỗi dòng một đường dẫn tuyệt đối.
+2. Bấm **Liên kết nơi cài đặt**. Liên kết giữ workspace, phiên bản dự kiến, revision và hash snapshot. Một phiên bản có thể có nhiều nơi cài đặt. Thao tác liên kết chưa đọc/đối chiếu file.
+3. Bấm **Đối chiếu và ghi trace** để đọc lại file trên đĩa. Trạng thái file hướng dẫn là khớp byte, lệch phiên bản dự kiến, không tìm thấy, không đọc được hoặc bị chặn. Những phiên bản cùng dòng trong workspace có hash khớp cũng được ghi nhận. BOM và CRLF là một phần của định danh byte; không dùng draft làm nội dung đã cài.
+4. Xem **Lịch sử đối chiếu** để đọc thời điểm kiểm tra, đường dẫn, hash dự kiến/thực tế, số byte, trạng thái từng file cấu hình và các phiên bản khớp ở thời điểm đó. Trace chỉ thêm mới, không sửa theo file hoặc metadata phiên bản về sau. **Gỡ liên kết · giữ trace** bỏ liên kết nhưng giữ lịch sử. Phiên bản còn liên kết/trace không được xóa tên; có thể chuyển trạng thái sang lưu trữ để giữ đường truy cập lịch sử.
+
+Các file cấu hình chỉ giữ đường dẫn, SHA-256 và số byte, không sao chép nội dung có thể chứa khóa truy cập. Đường dẫn do người dùng chỉ định; M4 không tự dò hồ sơ công cụ, phân giải include, xác định thứ tự ưu tiên hay suy ra cấu hình hiệu lực. Mỗi file được đọc riêng; trace không phải snapshot nguyên tử của toàn bộ tập file. Trace phản ánh việc app đọc file trên đĩa ở thời điểm kiểm tra, không chứng minh CLI/agent đã nạp file hoặc làm theo luật. Xác nhận dán CI/prompt lên nền tảng vẫn dùng thao tác tự khai hiện có. Chạy thử CLI/API và trình duyệt thuộc M5–M7.
+
+Đường đọc không ghi file nguồn/cài đặt/cấu hình. Từ chối symlink/junction, thư mục metadata, đường dẫn không phải file và file lớn hơn 8 MiB; file hướng dẫn dùng quy tắc UTF-8 hiện có. Thay đổi kích thước/thời gian sửa hoặc định danh file phát hiện trong lúc đọc trả trạng thái không đọc được. Không coi đây là cơ chế chống mọi thay đổi đồng thời có chủ đích.
+
+Dữ liệu liên kết và trace nằm ở `studio:m4:<workspaceId>:` trong bảng `state` hiện có, tách khỏi dữ liệu M3. Không nâng schema SQLite (vẫn 5), thêm dependency hay thay snapshot, graph v2, draft/recovery, manifest, provider hoặc engine behavior. Metadata hỏng chặn đọc/ghi mới và giữ nguyên dữ liệu; lỗi SQLite không được báo thành đã lưu. Form lỗi ghi giữ nội dung đang nhập; các form liên kết chưa lưu chỉ thuộc phiên UI. Đổi phiên bản/workspace bỏ qua phản hồi UI cũ; thao tác đã ghi thành công vẫn thuộc workspace ban đầu.
+
+Các file chính: `backend/installations.ts`, `src/installation-types.ts`, `src/components/InstallationPanel.tsx`; tích hợp qua `workspace-api.ts`, `VersionPanel.tsx`, `versions.ts` và bản dịch `messages.ts`. Kiểm thử mới: `tests/remake-m4.test.ts`, `remake-m4-ui.test.ts`, `remake-m4-desktop.test.ts`, đã đưa vào các script kiểm thử hiện có.
+
+Kiểm chứng ngày 2027-01-01:
+
+- **130/130 backend, 29/29 trình duyệt, 14/14 Electron đạt; không skip.** TypeScript, build web/backend, desktop compile và `node desktop/launch.mjs --check` đạt. Build vẫn có cảnh báo kích thước bundle như trước.
+- M4 kiểm đường dẫn có dấu/khoảng trắng, nhiều nơi cài, BOM/CRLF, draft không đổi nội dung đã cài, phiên bản khác cùng dòng, file/config mất, encoding lỗi, symlink/junction, metadata, kích thước lớn, dữ liệu hỏng, lỗi ghi SQLite, gỡ liên kết giữ trace và chặn xóa phiên bản làm mất đường xem lịch sử. Edge kiểm form lỗi ghi, hai instance/workspace, phản hồi trace đến muộn, VI/EN, Lưu canvas/xóa Local Storage/reload; Electron kiểm restart tiến trình thật rồi đọc lại file đã sửa bên ngoài.
+- Hồi quy giữ nguồn/cổng độc lập, writer và draft/recovery, graph v1/v2, manifest M3, version/core, changelog/evidence, prompt, behavior, export, plugin và regex. Log: `.cache/m4-backend-verified.log`, `.cache/m4-all-ui.log`, `.cache/m4-all-desktop.log`, `.cache/m4-lint.log`, `.cache/m4-build.log`, `.cache/m4-desktop-compile.log`, `.cache/m4-launcher.log`. Lượt backend đầu trong sandbox bị kẹt ở CLI fixture đã dừng riêng cây tiến trình kiểm thử; kết quả 130/130 là lượt chạy lại ngoài sandbox.
+- Chỉ dùng file/profile và provider/CLI fixture, chưa kiểm trên hồ sơ người dùng hoặc model thật. Checkout legacy vẫn sạch ở `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Chưa làm M5, push, tag, release hoặc EXE.

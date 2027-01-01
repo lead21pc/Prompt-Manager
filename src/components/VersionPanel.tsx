@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PhysicalDiff } from './PhysicalDiff';
+import InstallationPanel from './InstallationPanel';
 import { api } from '../api';
 import { AREAS, toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
@@ -94,6 +95,8 @@ export default function VersionPanel({ visible, workspaceId, documents, opened, 
         <div className="row">{current.parentId && versions.some(v => v.id === current.parentId) && <button disabled={busy} onClick={() => void compare(versions.find(v => v.id === current.parentId)!, current)}>{L('So với bản trước', 'Compare with the previous')}</button>}
           {area !== 'agents' && <button disabled={busy} onClick={() => void act(async () => take(await api(`/versions/${current.id}/deployed`, { workspaceId })))}>{L('Tôi vừa dán bản này lên nền tảng', 'I just pasted this into the platform')}</button>}
           {current.deployedAt && <small>{L('Dán lần cuối', 'Last pasted')}: {when(current.deployedAt)}</small>}</div>
+        <hr />
+        <InstallationPanel key={current.id} version={current} />
         <hr />
         <label>{L('Phần core lấy từ', 'Core taken from')}<select aria-label={L('Phần core lấy từ', 'Core taken from')} disabled={busy} value={current.coreId || ''} onChange={e => void patch({ coreId: e.target.value || null })}><option value="">{L('Không ghi', 'Not recorded')}</option>
           {cores.map(v => <option key={v.id} value={v.id}>{v.label} · {lineName(v.target)} · {v.relativePath}</option>)}</select></label>

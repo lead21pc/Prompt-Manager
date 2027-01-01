@@ -11,6 +11,7 @@ import { BehaviorStore } from './behavior';
 import { ChangelogStore } from './changelog';
 import { VersionStore } from './versions';
 import { TrialStore } from './trial';
+import { InstallationStore } from './installations';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 
 /** The sample plugin that comes with the app, if this copy has it. */
@@ -66,6 +67,10 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
     void new BehaviorStore(store).call(req.params.id, req.body, stop.signal).then(call => res.json(call)).catch(next).finally(() => { calling = false; });
   });
   router.get('/versions', (req, res) => res.json(new VersionStore(store).list(String(req.query.workspaceId || ''))));
+  router.get('/workspaces/:id/installations', (req, res) => res.json(new InstallationStore(store).list(req.params.id)));
+  router.post('/workspaces/:id/installations', (req, res) => res.status(201).json(new InstallationStore(store).create(req.params.id, req.body)));
+  router.post('/workspaces/:id/installations/:binding/trace', (req, res) => res.status(201).json(new InstallationStore(store).trace(req.params.id, req.params.binding)));
+  router.delete('/workspaces/:id/installations/:binding', (req, res) => { new InstallationStore(store).remove(req.params.id, req.params.binding); res.json({ removed: true }); });
   router.get('/versions/all', (_req, res) => res.json(new VersionStore(store).names()));
   router.get('/versions/:id/core', (req, res) => res.json(new VersionStore(store).core(String(req.query.workspaceId || ''), req.params.id)));
   router.post('/versions', (req, res) => res.status(201).json(new VersionStore(store).register(req.body)));

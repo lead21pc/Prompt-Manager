@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { BehaviorStore } from './behavior';
+import { InstallationStore } from './installations';
 import { behaviorMatches } from '../src/agent-tests';
 import { deploymentTargets, joinTarget, PROMPT_TARGET, splitTarget } from '../src/instruction-platforms';
 import { suggestParent } from '../src/version-lineage';
@@ -168,6 +169,8 @@ export class VersionStore {
   }
   remove(workspaceId: string, id: string) {
     this.row(workspaceId, id);
+    const installations = new InstallationStore(this.store).list(workspaceId);
+    if (installations.installations.some(v => v.version.id === id) || installations.traces.some(v => v.installation.version.id === id)) throw new WorkspaceError('Phiên bản còn liên kết cài đặt hoặc trace; hãy chuyển sang trạng thái lưu trữ để giữ lịch sử đối chiếu.', 409);
     const children = this.rows(workspaceId).filter(v => v.parentId === id);
     if (children.length) throw new WorkspaceError(`Còn phiên bản nhận bản này làm cha: ${children.map(v => v.label).join(', ')}. Hãy đổi bản cha trước.`, 409);
     const borrowers = this.store.db.prepare('SELECT label FROM instruction_versions WHERE coreId=?').all(id) as { label: string }[];

@@ -6,6 +6,11 @@ export type Lang = 'vi' | 'en';
  * tests/messages.test.ts fails when the server gains a message that is missing here.
  */
 const TABLE: [vi: string, en: string][] = [
+  ['Dữ liệu liên kết cài đặt không hợp lệ; không ghi đè.', 'Installation data is invalid; refusing to overwrite it.'],
+  ['Dữ liệu M4 hỏng; giữ nguyên dữ liệu, không reset.', 'M4 data is damaged; nothing was reset.'],
+  ['Snapshot phiên bản không khớp hash.', 'The version snapshot does not match its hash.'],
+  ['Liên kết không tồn tại trong workspace.', 'The installation does not exist in this workspace.'],
+  ['Phiên bản còn liên kết cài đặt hoặc trace; hãy chuyển sang trạng thái lưu trữ để giữ lịch sử đối chiếu.', 'This version has installations or traces; archive it to keep the check history.'],
   ['Cổng không tương thích hoặc tạo vòng nối.', 'The ports are incompatible or would create a cycle.'],
   ['Đang ghi module này; hãy đợi.', 'This module is being saved; please wait.'],
   // Prepared trial manifests and canvas persistence (M3)
