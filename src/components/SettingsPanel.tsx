@@ -64,6 +64,7 @@ export default function SettingsPanel({ updates }: { updates?: React.ReactNode }
       { type: 'added', newLine: 3, newText: extra, factId: 's2' }] };
   }, [lang]);
   return <div className="stack" data-testid="settings">
+    <Segmented name="startupWorkbench" legend={L('Giao diện khi mở ứng dụng', 'Startup workbench')} options={[[ 'last', L('Dùng lần trước', 'Last used')], ['simple', 'Simple'], ['advanced', 'Advanced']]} />
     <div className="two">
       <section className="box set" aria-label={L('Giao diện', 'Appearance')}>
         <Segmented name="theme" legend={L('Nền', 'Background')} options={[['auto', L('Theo máy', 'System')], ['light', L('Sáng', 'Light')], ['dark', L('Tối', 'Dark')]]} />

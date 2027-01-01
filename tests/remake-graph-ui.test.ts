@@ -14,6 +14,7 @@ test('text graph UI: compact drawers, independent module instances, real typed w
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } }); page.setDefaultTimeout(12000); const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => { if (!localStorage.getItem('pm-settings')) localStorage.setItem('pm-settings', JSON.stringify({ workbench: 'advanced' })); });
     await page.goto(base); await page.locator('#rail').waitFor();
     assert.ok((await page.locator('#rail').boundingBox())!.width < 70); assert.equal(await page.locator('.desk-drawer').count(), 0); assert.equal(await page.locator('.react-flow__node').count(), 0);
     const workspaceId = await registerFolder(page, root), studio = () => page.request.get(`${base}/api/local/workspaces/${workspaceId}/studio`).then(r => r.json());

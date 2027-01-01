@@ -16,6 +16,7 @@ test('text graph routing: independent A/B outputs, pinned revisions and Version 
     const post = async (route: string, data: unknown) => { const response = await page.request.post(base + '/api/local' + route, { data }); assert.ok(response.ok(), await response.text()); return response.json(); };
     const w = await post('/workspaces', { rootPath: root }), w2 = await post('/workspaces', { rootPath: other, activate: false }), scan = await post(`/workspaces/${w.id}/scan`, {}), doc = scan.documents[0];
     const versions = await post('/versions', { workspaceId: w.id, target: 'agents-md#A', status: 'active', suggestParents: false, items: [{ documentId: doc.id, expectedHash: doc.currentHash, label: 'v1.0', kind: 'major' }] }), revision = versions[0].revisionId;
+    await page.addInitScript(() => { if (!localStorage.getItem('pm-settings')) localStorage.setItem('pm-settings', JSON.stringify({ workbench: 'advanced' })); });
     await page.goto(base); await page.waitForFunction(rootPath => document.querySelector('.studio-toolbar > small')?.textContent?.includes(rootPath), w.rootPath);
     const source = async (text: string) => { const id = await addModule(page, 'source'); await moduleView(page, id).getByRole('textbox').fill(text); return id; };
     const a = await source('Shared.\nA1.'), b = await source('Shared.\nB1.'), c = await source('Shared.\nC1.');

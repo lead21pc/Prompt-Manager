@@ -29,5 +29,5 @@ function Harness() {
     {controllerFixture ? <div style={{ overflow: 'auto' }}>{tab === 'edit' ? <DocumentEditor /> : tab === 'diff' ? <ComparisonPanel /> : tab === 'audit' && operationVisible ? <div data-testid="audit-surface"><button onClick={() => setOperationVisible(false)}>Đóng vùng Kiểm tra</button><OperationPanel /></div> : null}</div> : <DocumentWorkspace tab={tab} />}
   </div>}</main></div>;
 }
-startSettings();
+setSettings({ workbench: 'advanced' }); startSettings();
 createRoot(document.getElementById('root')!).render(<React.StrictMode><WorkspaceSessionProvider><Harness /></WorkspaceSessionProvider></React.StrictMode>);

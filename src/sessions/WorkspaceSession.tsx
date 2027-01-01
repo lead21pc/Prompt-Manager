@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { UiError, setSettings, toMessage, useUi } from '../settings';
+import { UiError, resolveInitialWorkbench, setSettings, toMessage, useUi } from '../settings';
 import type { Message, Tab } from '../settings';
 import { keep, stored } from '../storage';
 import type { DocumentKind } from '../document-kind';
@@ -8,6 +8,7 @@ import type { RecordedChange } from '../changelog-types';
 import type { TextSelection, OperationRequest } from '../operation-types';
 import type { Draft as StoredDraft, Workspace, WorkspaceDocument, OpenDocument, SearchHit, DocumentDiff, DocumentComparison } from '../workspace-types';
 import { emptyComparison } from './comparison-selection';
+import type { ComparisonSide } from './comparison-selection';
 import { useSectionAuditSession } from './section-audit-session';
 import { useManualCheckSession } from './manual-check-session';
 import { useCompareReviewSession } from './compare-review-session';
@@ -25,6 +26,9 @@ const draftKey = (id: string) => `document-draft-${id}`;
 type Draft = { content: string; expectedHash: string };
 /** Files opened lately, newest first, and where the caret was in the newest: the app starts again from there. */
 const RECENT = 'pm-recent', CARET = 'pm-caret';
+const SIMPLE_DOCUMENT = 'pm-simple-document', CANVAS_DOCUMENT = 'pm-canvas-document';
+const lastDocuments = (key: string): Record<string, string> => { const value = stored<any>(key, {}); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; };
+const rememberDocument = (key: string, workspaceId: string, documentId: string) => keep(key, { ...lastDocuments(key), [workspaceId]: documentId });
 /** Folders listed in Compare, in the order they were opened. */
 const FOLDERS = 'pm-folders';
 const recent = () => { const list = stored<unknown>(RECENT, []); return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []; };
@@ -112,7 +116,7 @@ function useWorkspaceController(tab: Tab) {
   async function enter(id: string, report?: (errors: string[]) => void) {
     const list = await scan(id, report), drafts = await api<StoredDraft[]>(`/workspaces/${id}/drafts`);
     setUnsaved(new Set([...drafts.map(d => d.documentId), ...list.map(d => d.id).filter(doc => localStorage.getItem(draftKey(doc)) !== null)]));
-    return resumable(list)[0];
+    return list.find(d => d.id === lastDocuments(SIMPLE_DOCUMENT)[id] && !d.missing) || resumable(list)[0];
   }
   const resumable = (list: WorkspaceDocument[]) => recent().flatMap(id => list.find(d => d.id === id && !d.missing) || []);
   useEffect(() => {
@@ -124,7 +128,7 @@ function useWorkspaceController(tab: Tab) {
       setShown(open); let earlier: string[] = [];
       if (data.activeWorkspaceId) try {
         setActive(data.activeWorkspaceId); const last = await enter(data.activeWorkspaceId, errors => { earlier = errors; }), caret = stored<{ id?: string; at?: number }>(CARET, {});
-        if (last && last.id === recent()[0]) await load(last.id, undefined, caret.id === last.id && Number.isInteger(caret.at) ? caret.at : undefined);
+        if (last && (last.id === recent()[0] || last.id === lastDocuments(SIMPLE_DOCUMENT)[data.activeWorkspaceId])) await load(last.id, undefined, caret.id === last.id && Number.isInteger(caret.at) ? caret.at : undefined);
       } catch (e) { setError(toMessage(e)); }
       const others = open.filter(id => id !== data.activeWorkspaceId);
       if (others.length) await readAll(others, data.workspaces, earlier);
@@ -161,6 +165,7 @@ function useWorkspaceController(tab: Tab) {
     setNewId(data.revisions.at(-1)?.id || ''); setDiff(null); setSnapshot(null);
     patchDocument(data.document);
     keep(RECENT, [id, ...recent().filter(other => other !== id)].slice(0, 30));
+    if (workbench === 'simple') rememberDocument(SIMPLE_DOCUMENT, data.document.workspaceId, id);
     if (data.document.kind) setSettings({ area: data.document.kind });
     setNotice(restored ? (restored.expectedHash !== data.hash ? ['Đã phục hồi draft; file trên đĩa đã thay đổi. Lưu sẽ bị chặn để tránh ghi đè.', 'Your draft was restored, but the file on disk has changed. Saving is blocked so nothing is overwritten.'] : ['Đã phục hồi draft chưa lưu.', 'Your unsaved draft was restored.']) : '');
     const shown = restored?.content ?? normalized(data.content);
@@ -221,7 +226,7 @@ function useWorkspaceController(tab: Tab) {
   async function createFile(onCreated?: (id: string) => void) {
     const name = fileName.trim(), relativePath = /\.[a-z]+$/i.test(name) ? name : `${name}.md`;
     const made = await api<WorkspaceDocument>(`/workspaces/${active}/files`, { relativePath, kind: area });
-    setFileName(''); await scan(active); await load(made.id); onCreated?.(made.id); setSettings({ tab: 'edit' });
+    setFileName(''); await scan(active); await load(made.id, undefined, undefined, !!onCreated); onCreated?.(made.id); setSettings({ [`${workbench}Tab`]: 'edit' });
   }
   async function selectWorkspace(id: string, restoreCanvas = true) {
     await perform(async () => {
@@ -276,6 +281,9 @@ function useWorkspaceController(tab: Tab) {
   };
 }
 export type Session = ReturnType<typeof useWorkspaceController> & {
+  openCanvasDocument: (id: string, line?: number) => Promise<void>;
+  toAdvanced: (kind: 'document' | 'comparison') => void;
+  toSimple: (left: ComparisonSide, right?: ComparisonSide) => Promise<void>;
   sendToAudit?: () => void;
   setModuleSplit?: (value: number) => void;
   trialModel: ReturnType<typeof useTrialSession>;
@@ -292,9 +300,11 @@ const Context = createContext<Session | null>(null);
 export function WorkspaceScope({ value, children }: { value: Session; children: React.ReactNode }) { return <Context.Provider value={value}>{children}</Context.Provider>; }
 export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
   const workspace = useWorkspaceController(useUi().tab);
+  const latest = useRef(workspace); latest.current = workspace;
   const studioModel = useStudioSession();
-  const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession({ ...workspace.operationInput, visible: workspace.tab === 'audit' && (workspace.workbench === 'simple' || studioModel.isOpen('audit')) });
+  const comparisonModel = useComparisonSession({ ...workspace.comparisonInput, publishContext: workspace.workbench === 'simple' }), operationModel = useOperationSession({ ...workspace.operationInput, visible: workspace.tab === 'audit' && (workspace.workbench === 'simple' || studioModel.isOpen('audit')) });
   const trialModel = useTrialSession({ workspaceId: workspace.active, currentDocumentId: workspace.opened?.document.id, initializing: !workspace.initialized, restoreCanvas: workspace.canvasNavigation.workspaceId !== workspace.active || workspace.canvasNavigation.restore, studio: studioModel, comparison: workspace.comparison, comparisonKey: comparisonModel.result ? `${comparisonModel.result.left.contentHash}:${comparisonModel.result.right.contentHash}:${comparisonModel.stale}` : '', setComparison: workspace.setComparison, hydrate: async ids => { const needed = ids.filter(id => workspace.workspaces.some(w => w.id === id) && !workspace.loaded[id]); if (needed.length) await workspace.readAll(needed); } });
+  useEffect(() => { if (workspace.initialized && trialModel.ready && !trialModel.loading) resolveInitialWorkbench(!!trialModel.data.canvas); }, [workspace.initialized, trialModel.ready, trialModel.loading]);
   const material = operationModel.selections.length === 1 && operationModel.mode === 'ai' && !operationModel.stale(operationModel.selections[0]) ? operationModel.selections[0] : null;
   const checks = operationModel.operation === 'audit' ? operationModel.own.set : null;
   const sectionModel = useSectionAuditSession({ material, workspaceId: workspace.active, provider: operationModel.provider, model: operationModel.model, userRequest: operationModel.userRequest, checks: checks ? { name: checks.path, key: checks.key, checks: checks.checks } : undefined });
@@ -312,12 +322,56 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
     return workspace.openDocument(id, line);
   };
   const created: typeof workspace.created = async (folder, id) => { await workspace.created(folder, id); if (workspace.workbench === 'advanced') { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); } };
-  const createFile: typeof workspace.createFile = () => workspace.createFile(workspace.workbench === 'advanced' ? id => { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); } : undefined);
-  useEffect(() => {
-    if (workspace.workbench === 'advanced' && workspace.initialized && trialModel.ready && !trialModel.loading && !trialModel.data.canvas && workspace.opened && !studioModel.nodes.some(n => n.data.role === 'editor' || n.data.role === 'reader')) {
-      const id = studioModel.open('reader', undefined, false); studioModel.patch(id, { documentId: workspace.opened.document.id });
+  const createFile: typeof workspace.createFile = () => workspace.createFile(workspace.workbench === 'advanced' ? id => { rememberDocument(CANVAS_DOCUMENT, workspace.active, id); keep(RECENT, [id, ...recent().filter(other => other !== id)].slice(0, 30)); if (latest.current.workbench === 'advanced' && latest.current.active === workspace.active) { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); } } : undefined);
+  const openCanvasDocument = async (id: string, line?: number) => {
+    await workspace.perform(async () => {
+      await workspace.loadPanel(id, true);
+      if (latest.current.workbench !== 'advanced' || latest.current.active !== workspace.active) return;
+      rememberDocument(CANVAS_DOCUMENT, workspace.active, id); keep(RECENT, [id, ...recent().filter(other => other !== id)].slice(0, 30));
+      const unwired = (id: string) => !studioModel.edges.some(e => e.target === id && e.targetHandle === 'source');
+      const existing = studioModel.nodes.find(n => ['reader', 'editor'].includes(n.data.role) && n.data.params.documentId === id && unwired(n.id)) || studioModel.nodes.find(n => n.data.role === 'reader' && unwired(n.id));
+      const panelId = existing ? studioModel.open(existing.id) : studioModel.add('reader', undefined, { documentId: id });
+      if (existing && existing.data.params.documentId !== id) studioModel.patch(panelId, { documentId: id });
+      if (line) workspace.goLine(line, workspace.documentPanel(id)!.draft.content, true, id);
+      studioModel.focus(panelId); setSettings({ tab: 'edit' });
+    });
+  };
+  const toAdvanced = (kind: 'document' | 'comparison') => {
+    if (kind === 'document') {
+      if (!workspace.opened) return;
+      const id = workspace.opened.document.id, existing = studioModel.nodes.find(n => ['reader', 'editor'].includes(n.data.role) && n.data.params.documentId === id && !studioModel.edges.some(e => e.target === n.id && e.targetHandle === 'source'));
+      if (existing) studioModel.open(existing.id); else studioModel.add('reader', undefined, { documentId: id });
+    } else {
+      const selection = { ...workspace.comparison, run: 0 }, existing = studioModel.nodes.find(n => n.data.role === 'diff' && JSON.stringify([n.data.params.selection?.left, n.data.params.selection?.right]) === JSON.stringify([selection.left, selection.right]) && !studioModel.edges.some(e => e.target === n.id && ['A', 'B'].includes(e.targetHandle)));
+      if (existing) studioModel.open(existing.id); else studioModel.add('diff', undefined, { selection, expanded: true });
     }
+    setSettings({ workbench: 'advanced', tab: kind === 'document' ? 'edit' : 'diff' });
+  };
+  const toSimple = async (left: ComparisonSide, right?: ComparisonSide) => {
+    if (!right && left.documentId && !left.revisionId) {
+      await workspace.perform(async () => {
+        const owner = workspace.everything.find(d => d.id === left.documentId)?.workspaceId;
+        if (owner && owner !== workspace.active) await workspace.selectWorkspace(owner);
+        await workspace.load(left.documentId);
+        rememberDocument(SIMPLE_DOCUMENT, workspace.documentPanel(left.documentId)!.opened.document.workspaceId, left.documentId);
+        if (latest.current.workbench === workspace.workbench) setSettings({ workbench: 'simple', tab: 'edit' });
+      });
+      return;
+    }
+    const next = { ...workspace.comparison, left: { ...left }, right: right ? { ...right } : workspace.comparison.right, run: 0 };
+    if (JSON.stringify([next.left, next.right]) !== JSON.stringify([workspace.comparison.left, workspace.comparison.right]) && [workspace.comparison.left, workspace.comparison.right].some(s => s.documentId || s.text) && !window.confirm(workspace.L('Thay nguồn trong khung So sánh của Simple bằng nguồn từ module này? Nội dung file và bản nháp không đổi.', 'Replace the sources in Simple Compare with this module’s sources? Files and drafts stay unchanged.'))) return;
+    next.candidates = [...new Set([...next.candidates, left.documentId, right?.documentId || ''].filter(Boolean))];
+    workspace.setComparison(next); setSettings({ workbench: 'simple', tab: 'diff' });
+  };
+  const initialReader = useRef(workspace.workbench === 'advanced');
+  useEffect(() => {
+    if (!workspace.initialized || !trialModel.ready || trialModel.loading) return;
+    const documentId = workspace.documents.find(d => d.id === lastDocuments(CANVAS_DOCUMENT)[workspace.active] && !d.missing)?.id || workspace.opened?.document.id;
+    if (initialReader.current && workspace.workbench === 'advanced' && !trialModel.data.canvas && documentId && !studioModel.nodes.some(n => n.data.role === 'editor' || n.data.role === 'reader')) {
+      const id = studioModel.open('reader', undefined, false); studioModel.patch(id, { documentId });
+    }
+    initialReader.current = false;
   }, [workspace.initialized, trialModel.ready, trialModel.loading, workspace.opened?.document.id]);
-  return <Context.Provider value={{ ...workspace, openDocument, created, createFile, studioModel, trialModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}><ModuleRuntimeProvider>{children}</ModuleRuntimeProvider></Context.Provider>;
+  return <Context.Provider value={{ ...workspace, openDocument, openCanvasDocument, toAdvanced, toSimple, created, createFile, studioModel, trialModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}><ModuleRuntimeProvider>{children}</ModuleRuntimeProvider></Context.Provider>;
 }
 export function useWorkspaceSession() { const session = useContext(Context); if (!session) throw new Error('WorkspaceSessionProvider is required'); return session; }

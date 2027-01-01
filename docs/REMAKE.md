@@ -271,3 +271,14 @@ Người dùng duyệt ba checkpoint triển khai tuần tự, kiểm thử và 
 - Package/lock ghi nhận nền Advanced `0.1.0-alpha.1`; chưa tạo tag hoặc phát hành.
 
 Kiểm chứng checkpoint 1: TypeScript và build đạt; 133/133 backend đạt; 10 ca trình duyệt liên quan đến Simple, phiên/controller, writer, canvas và VI/EN đã đạt. Ca controller phát hiện điều kiện tải provider bị thu hẹp đã được sửa và chạy lại cùng Simple, 2/2 đạt. Đã xem ảnh Simple thực tế. Chưa kiểm chứng chuyển giao diện hoặc restart Electron cho Simple; thuộc checkpoint 2/3.
+
+
+### Checkpoint 2 · chuyển giao diện và chuyển nguồn
+
+- Bộ chọn Simple/Advanced và VI/EN luôn ở thanh đầu. `adv` giữ ý nghĩa hiển thị thông số, đổi nhãn thành **Hiện chi tiết**; không quyết định giao diện. Cài đặt khởi động gồm Dùng lần trước / Simple / Advanced. Hồ sơ mới vào Simple; hồ sơ canvas cũ giữ Advanced, và hồ sơ chưa có lựa chọn nhưng có board đã lưu được nhận diện là Advanced.
+- Hai bố cục dùng host/portal hiện có để cất và gắn lại DOM; không tạo lại controller, editor hay form khi đổi giao diện. Tab và danh sách file được nhớ riêng qua các trường bổ sung trong `pm-settings`. Hai khóa `pm-simple-document`/`pm-canvas-document` giữ tài liệu gần nhất theo workspace, vẫn đọc danh sách `pm-recent` cũ để tương thích. Không đổi schema SQLite, graph, revision hoặc draft.
+- Switch chỉ quay lại ngữ cảnh của bên đó. **Mở trong Advanced** chuyển tài liệu/cặp A/B đầy đủ, tái sử dụng module tương ứng nếu phù hợp; không nối lại dây hoặc thay nguồn của module khác. **Mở trong Simple** nhận đúng nguồn/cặp của node, giữ revision ghim; nguồn dán/revision mở ở khung So sánh. Nếu thay một cặp đã có nội dung, hỏi xác nhận trước. Nguồn file hiện hành dùng cùng buffer/writer. Không sao chép kết quả hay tạo bằng chứng thực thi.
+- Duyệt file bình thường trong Advanced tiếp tục dùng reader duyệt file, đọc lại từ đĩa và giữ draft. Đường chuyển nguồn tường minh mới có thể tạo thêm module. Tác vụ tải file đã bắt đầu không tự đổi giao diện nếu người dùng đã rời Advanced. Canvas không tự fit hoặc chạy impact zone trong khi được cất khỏi DOM.
+- Bộ trợ giúp kiểm thử cũ chuyển sang Advanced trước khi thao tác drawer; fixture canvas đặt lựa chọn tường minh. Kiểm tra checkbox bộ lọc chỉ đếm ô chọn nguồn, tách khỏi checkbox Hiện chi tiết mới. Các kiểm tra dữ liệu/lưu/so sánh cũ được giữ.
+
+Kiểm chứng checkpoint 2: TypeScript/build đạt; 134/134 backend, 36/36 trình duyệt và 2/2 Electron liên quan đạt. Log cuối: `.cache/workbench-cp2-backend-final.log`, `.cache/workbench-cp2-verified-ui.log`, `.cache/workbench-cp2-verified-desktop.log`. Lượt kiểm thử đã phát hiện và sửa hồi quy tái sử dụng reader/nhớ tài liệu qua restart; các fixture canvas được điều chỉnh tường minh khi mặc định mới là Simple. Chưa đổi gói tích hợp lên alpha.2, chưa push/tag/release.

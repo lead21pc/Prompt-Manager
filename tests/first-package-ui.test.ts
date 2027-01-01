@@ -31,6 +31,7 @@ test('first friction package: cursor add, typed destination creation and truthfu
     const workspace = await post('/workspaces', { rootPath: root }), w2 = await post('/workspaces', { rootPath: other, activate: false }), doc = (await post(`/workspaces/${workspace.id}/scan`, {})).documents[0];
     const opened = await page.request.get(`${base}/api/local/documents/${doc.id}`).then(r => r.json()), revision = opened.revisions.at(-1).id;
     const board = () => page.request.get(`${base}/api/local/workspaces/${workspace.id}/studio`).then(r => r.json());
+    await page.addInitScript(() => { if (!localStorage.getItem('pm-settings')) localStorage.setItem('pm-settings', JSON.stringify({ workbench: 'advanced' })); });
     await page.goto(base); await page.locator('#rail').waitFor(); await page.waitForFunction(() => !document.querySelector('.studio-work[inert]'));
     let menu = await quick(page, 220, 170); await menu.getByRole('combobox').fill('Nguồn'); await page.keyboard.press('Enter'); await moduleView(page, 'source').waitFor();
     const box = (await page.locator('.react-flow__node[data-id=source]').boundingBox())!; assert.ok(Math.abs(box.x - 220) < 3 && Math.abs(box.y - 170) < 3, JSON.stringify(box));
@@ -83,7 +84,7 @@ test('first friction package navigation: pointer position follows pan/zoom, Engl
   const { startServer, localWorkspaceApi } = await import('../server'), server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`, browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
     for (const scale of [.9, 1.5]) {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await context.addInitScript(scale => { localStorage.setItem('pm-settings', JSON.stringify({ lang: 'en', scale })); }, scale);
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await context.addInitScript(scale => { localStorage.setItem('pm-settings', JSON.stringify({ workbench: 'advanced', lang: 'en', scale })); }, scale);
       const page = await context.newPage(); page.setDefaultTimeout(10000); await page.goto(base); await page.locator('#rail').waitFor(); await page.waitForFunction(() => !document.querySelector('.studio-work[inert]'));
       await page.mouse.click(210, 210); await page.keyboard.press('Space'); let menu = page.getByRole('dialog'); await menu.getByRole('combobox').fill('Text source'); await page.keyboard.press('Enter'); await moduleView(page, 'source').getByRole('textbox').fill('Complete input');
       await page.mouse.move(1250, 800); await page.mouse.down(); await page.mouse.move(1160, 760, { steps: 8 }); await page.mouse.up();

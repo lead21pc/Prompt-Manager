@@ -3,6 +3,8 @@ import { AREAS, TABS, setSettings, useUi } from '../settings';
 import { usePlugins } from '../plugin-host';
 import { live, textOf } from '../plugin-types';
 import type { Pair, Tab } from '../settings';
+import { useWorkspaceSession } from '../sessions/WorkspaceSession';
+import WorkbenchControls from './WorkbenchControls';
 
 const NAMES: Record<Tab, Pair> = { home: ['Trang đầu', 'Home'], edit: ['Soạn', 'Write'], diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'],
   ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'], plug: ['Plugin', 'Plugin'] };
@@ -29,9 +31,10 @@ const ICONS: Record<Tab, React.ReactNode> = {
 
 /** The v0.5.0 navigation, backed by the shared workspace session. */
 export default function SimpleShell({ children, update }: { children: React.ReactNode; update: React.ReactNode }) {
-  const { lang, tab, area, adv, hide, L, say, plugin } = useUi();
+  const { lang, area, hide, L, say, plugin } = useUi(), { tab, toAdvanced } = useWorkspaceSession();
   const tabs = usePlugins().plugins.filter(p => live(p, 'tab')), shown = tabs.find(p => p.manifest.id === plugin);
   return <>
+    <div className="workbench-chrome"><strong>PromptManager</strong><WorkbenchControls /></div>
     <aside id="rail">
       <div id="logo">Prompt<br /><b>Manager</b></div>
       <nav aria-label={L('Phần việc', 'Sections')}>
@@ -39,13 +42,9 @@ export default function SimpleShell({ children, update }: { children: React.Reac
         {tabs.map(p => <button key={p.manifest.id} data-tab="plug" data-plugin={p.manifest.id} aria-current={tab === 'plug' && plugin === p.manifest.id ? 'page' : undefined} onClick={() => setSettings({ tab: 'plug', plugin: p.manifest.id })}><svg viewBox="0 0 24 24" aria-hidden="true">{ICONS.plug}</svg>{textOf(p.manifest.contributes.tab!.title, lang)}</button>)}
       </nav>
       {update}
-      <div id="switches">
-        <div role="group" aria-label="Ngôn ngữ / Language"><button aria-label="Tiếng Việt" aria-pressed={lang === 'vi'} onClick={() => setSettings({ lang: 'vi' })}>VI</button><button aria-label="English" aria-pressed={lang === 'en'} onClick={() => setSettings({ lang: 'en' })}>EN</button></div>
-        <div role="group" aria-label={L('Chế độ', 'Mode')}><button aria-pressed={!adv} onClick={() => setSettings({ adv: false })}>{L('Đơn giản', 'Simple')}</button><button aria-pressed={adv} onClick={() => setSettings({ adv: true })}>{L('Nâng cao', 'Advanced')}</button></div>
-      </div>
     </aside>
     <main tabIndex={-1} className={tab === 'diff' || tab === 'edit' || tab === 'plug' ? 'fill' : ''}>
-      <header><h1>{shown && tab === 'plug' ? textOf(shown.manifest.contributes.tab!.title, lang) : say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p></header>
+      <header><h1>{shown && tab === 'plug' ? textOf(shown.manifest.contributes.tab!.title, lang) : say(NAMES[tab])}</h1><p>{say(LEDES[tab])}</p>{tab === 'diff' && <button onClick={() => toAdvanced('comparison')}>{L('Mở cặp A/B trong Advanced', 'Open A/B in Advanced')}</button>}</header>
       {children}
     </main>
   </>;

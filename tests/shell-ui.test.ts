@@ -84,14 +84,14 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
     assert.deepEqual(await rail.locator(':scope > button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Modules', 'Template', 'Documents', 'Workspace', 'Changelog', 'Library', 'Plugin', 'Settings']);
     // Nothing on any screen, in either mode, stays Vietnamese except the text the person wrote.
-    for (const mode of ['Simple', 'Advanced']) {
-      await drawer(page, 'set'); await page.getByRole('button', { name: mode, exact: true }).last().click(); await closeDrawer(page);
+    for (const mode of ['Hide details', 'Show details']) {
+      await drawer(page, 'set'); await page.getByRole('checkbox', { name: 'Show details', exact: true }).setChecked(mode === 'Show details'); await closeDrawer(page);
       for (const tab of ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
         await goTab(page, tab);
         const left = await page.evaluate(() => {
           const vietnamese = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i, found: string[] = [];
           for (const el of document.querySelectorAll<HTMLElement>('#pm *')) {
-            if (!el.checkVisibility() || el.closest('.preview, blockquote, textarea, .hit, #switches')) continue;
+            if (!el.checkVisibility() || el.closest('.preview, blockquote, textarea, .hit, #switches, [aria-label="Ngôn ngữ / Language"]')) continue;
             const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ');
             for (const text of [own, el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.title]) if (text && vietnamese.test(text)) found.push(text);
           }
@@ -104,7 +104,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     await alert.filter({ hasText: 'File đã thay đổi bên ngoài' }).waitFor(); assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(reloads, 0);
 
     // Simple mode hides measurements, never the safety messages.
-    await page.getByTestId('structure-check').waitFor(); await drawer(page, 'set'); await page.getByRole('button', { name: 'Đơn giản', exact: true }).last().click(); await closeDrawer(page);
+    await page.getByTestId('structure-check').waitFor(); await drawer(page, 'set'); await page.getByRole('checkbox', { name: 'Hiện chi tiết', exact: true }).uncheck(); await closeDrawer(page);
     assert.equal(await page.getByTestId('structure-check').count(), 0); assert.equal(await alert.isVisible(), true);
 
     await goTab(page, 'set'); const settings = page.getByTestId('settings');

@@ -16,7 +16,7 @@ import { KINDS } from '../document-kind';
 import type { WorkspaceDocument } from '../workspace-types';
 const CARET = 'pm-caret', normalized = (text: string) => text.replace(/\r\n/g, '\n');
 export default function DocumentEditor() {
-  const { L, say, lang, adv, files, opened, setOpened, patchDocument, draft, dirty, external, busy, openDocument, perform, flush, forget, load, recovery, setRecovery, exporting, setExporting, saveFile, restoreDraft, workspaces, active, scan, area, capture: captureSelection, pendingSelection, setPendingSelection, navigation, rememberPosition, positionFor, goLine, changeContent, sendToAudit } = useWorkspaceSession();
+  const { L, say, lang, adv, files, opened, setOpened, patchDocument, draft, dirty, external, busy, openDocument, perform, flush, forget, load, recovery, setRecovery, exporting, setExporting, saveFile, restoreDraft, workspaces, active, scan, area, capture: captureSelection, pendingSelection, setPendingSelection, navigation, rememberPosition, positionFor, goLine, changeContent, sendToAudit, workbench, toAdvanced } = useWorkspaceSession();
   const editor = useRef<HTMLTextAreaElement>(null), panels = usePlugins().plugins.filter(p => live(p, 'panel'));
   const empty = <p className="pad">{L('Chọn tài liệu hoặc nối nguồn vào module Soạn.', 'Choose a document or connect a source to the Write module.')}</p>;
   const capture = (area: HTMLTextAreaElement, source: TextSelection['source'], hash: string) => captureSelection({ start: area.selectionStart, end: area.selectionEnd }, area.value, source, hash);
@@ -44,6 +44,7 @@ export default function DocumentEditor() {
     const document = await api<WorkspaceDocument>(`/documents/${opened.document.id}`, { kind: e.target.value || null }, 'PATCH'); setOpened(previous => previous && { ...previous, document }); patchDocument(document); if (document.kind) setSettings({ area: document.kind });
   })}><option value="">{L('Để app tự đoán', 'Let the app guess')}</option>{KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>}{!opened || !draft ? empty : <div className="stack">
           <div className="head bare">
+            {workbench === 'simple' && <button onClick={() => toAdvanced('document')}>{L('Mở trong Advanced', 'Open in Advanced')}</button>}
             <button className="icon" aria-pressed={!files} aria-label={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} title={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} onClick={() => setSettings({ files: !files })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14" /></svg></button>
             <h2>{opened.document.relativePath}</h2>
             <span className={`tag ${dirty ? 'mark' : ''}`}>{dirty ? L('chưa lưu', 'unsaved') : L('đã lưu', 'saved')}</span>

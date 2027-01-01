@@ -61,7 +61,7 @@ test('Workspace drawer: compact contained icons, visible manual resizing, retain
       { width: 3840, height: 2160, scale: 0, lang: 'vi', fontSize: 21 },
     ];
     for (const layout of layouts) {
-      const context = await browser.newContext({ viewport: layout }); await context.addInitScript(settings => { localStorage.setItem('pm-settings', JSON.stringify(settings)); localStorage.setItem('pm-drawer', '"home"'); }, layout);
+      const context = await browser.newContext({ viewport: layout }); await context.addInitScript(settings => { localStorage.setItem('pm-settings', JSON.stringify({ ...settings, workbench: 'advanced' })); localStorage.setItem('pm-drawer', '"home"'); }, layout);
       const tab = await context.newPage(); await tab.goto(base); const p = tab.locator('.desk-drawer[data-drawer=home]'); await p.waitFor();
       const initial = await geometry(p); assert.equal(initial.overflow, 0, JSON.stringify({ layout, initial })); assert.ok(initial.icons.every(i => i.contained && i.width <= 90)); assert.ok(initial.right <= layout.width && initial.bottom <= layout.height);
       await dragWidth(tab, p, 120); const changed = await geometry(p); assert.ok(Math.abs(changed.width - initial.width - 120) < 3, JSON.stringify({ layout, initial, changed }));

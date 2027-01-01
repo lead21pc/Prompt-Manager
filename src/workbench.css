@@ -1,0 +1,11 @@
+#pm > .studio-slot, #pm > .studio-slot > div { display: contents; }
+#pm.simple-app { grid-template-rows: auto minmax(0, 1fr); }
+#pm .workbench-chrome { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 18px; border-bottom: 1px solid var(--line); background: var(--paper); }
+#pm .workbench-controls { display: flex; align-items: center; gap: 12px; flex: none; font-size: 12px; }
+#pm .workbench-controls > div { display: flex; gap: 3px; }
+#pm .workbench-controls button { min-height: 28px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); cursor: pointer; }
+#pm .workbench-controls button[aria-pressed=true] { background: var(--mark); color: #15161a; font-weight: 700; }
+#pm .workbench-controls label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#pm.canvas-app .canvas-chrome { flex-wrap: wrap; height: auto; padding-block: 5px; }
+#pm.canvas-app .canvas-chrome > span { display: none; }
+#pm:not(.canvas-app) main:not(.fill) { min-height: 0; }
