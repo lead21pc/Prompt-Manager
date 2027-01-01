@@ -4,8 +4,17 @@ import type { CheckScan } from './check-sets';
 import type { RecordedChange } from './changelog-types';
 
 /** One case of a behaviour test: a task given to a coding agent, and words its answer should or should not hold. */
-export interface AgentTest { title: string; task: string; must: string[]; never: string[] }
-export interface TestSet { name: string; tests: AgentTest[]; problems: Pair[] }
+export interface AgentTest {
+  title: string;
+  task: string;
+  must: string[];
+  never: string[];
+}
+export interface TestSet {
+  name: string;
+  tests: AgentTest[];
+  problems: Pair[];
+}
 
 /** A file named like "my project.tests.md" holds behaviour tests for an AGENTS.md. */
 export const isTestFile = (relativePath: string) => /\.tests\.(md|txt)$/i.test(relativePath);
@@ -20,35 +29,72 @@ const TASK = /^(việc|nhiệm vụ|task)\s*:\s*/i;
  * Cấm có: / Must not have: word (none of them in the answer)
  */
 export function parseTests(text: string): TestSet {
-  const problems: Pair[] = [], tests: AgentTest[] = [];
-  let name = '', current: AgentTest | null = null;
+  const problems: Pair[] = [],
+    tests: AgentTest[] = [];
+  let name = '',
+    current: AgentTest | null = null;
   const close = () => {
     if (!current) return;
     current.task = current.task.trim().slice(0, TEST_LIMITS.task);
-    if (!current.task) problems.push([`Tình huống “${current.title}” chưa có Việc:, nên bị bỏ qua.`, `The case “${current.title}” has no Task:, so it is skipped.`]);
+    if (!current.task)
+      problems.push([
+        `Tình huống “${current.title}” chưa có Việc:, nên bị bỏ qua.`,
+        `The case “${current.title}” has no Task:, so it is skipped.`,
+      ]);
     else tests.push(current);
     current = null;
   };
   for (const raw of text.replace(/\r\n/g, '\n').split('\n')) {
-    const line = raw.trim(), heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
-    if (heading && heading[1].length === 1 && !name && !current) { name = heading[2]; continue; }
+    const line = raw.trim(),
+      heading = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
+    if (heading && heading[1].length === 1 && !name && !current) {
+      name = heading[2];
+      continue;
+    }
     if (heading) {
       close();
-      if (tests.length >= TEST_LIMITS.tests) { problems.push([`Chỉ dùng ${TEST_LIMITS.tests} tình huống đầu tiên.`, `Only the first ${TEST_LIMITS.tests} cases are used.`]); break; }
-      current = { title: heading[2].slice(0, TEST_LIMITS.title), task: '', must: [], never: [] }; continue;
+      if (tests.length >= TEST_LIMITS.tests) {
+        problems.push([
+          `Chỉ dùng ${TEST_LIMITS.tests} tình huống đầu tiên.`,
+          `Only the first ${TEST_LIMITS.tests} cases are used.`,
+        ]);
+        break;
+      }
+      current = { title: heading[2].slice(0, TEST_LIMITS.title), task: '', must: [], never: [] };
+      continue;
     }
     if (!current || /^<!--.*-->$/.test(line)) continue;
     const label = (['must', 'never'] as const).find(k => LABELS[k].test(line));
-    if (!label) { if (line || current.task) current.task += `${current.task ? '\n' : ''}${TASK.test(line) ? line.replace(TASK, '') : raw.trimEnd()}`; continue; }
+    if (!label) {
+      if (line || current.task)
+        current.task += `${current.task ? '\n' : ''}${TASK.test(line) ? line.replace(TASK, '') : raw.trimEnd()}`;
+      continue;
+    }
     for (const word of words(line.replace(LABELS[label], ''))) {
       if (current[label].length >= TEST_LIMITS.words || word.length > TEST_LIMITS.word) continue;
-      if (/^\/(.+)\/$/.test(word) && slowRegex(word.slice(1, -1))) { problems.push([`Bỏ qua “${word}” ở tình huống “${current.title}”: một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app. Viết lại không lặp nhóm.`, `“${word}” under “${current.title}” is skipped: a repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app. Write it without repeating the group.`]); continue; }
-      if (!pattern(word)) { problems.push([`“${word}” ở tình huống “${current.title}” không phải regex hợp lệ.`, `“${word}” under “${current.title}” is not a valid regex.`]); continue; }
+      if (/^\/(.+)\/$/.test(word) && slowRegex(word.slice(1, -1))) {
+        problems.push([
+          `Bỏ qua “${word}” ở tình huống “${current.title}”: một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app. Viết lại không lặp nhóm.`,
+          `“${word}” under “${current.title}” is skipped: a repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app. Write it without repeating the group.`,
+        ]);
+        continue;
+      }
+      if (!pattern(word)) {
+        problems.push([
+          `“${word}” ở tình huống “${current.title}” không phải regex hợp lệ.`,
+          `“${word}” under “${current.title}” is not a valid regex.`,
+        ]);
+        continue;
+      }
       current[label].push(word);
     }
   }
   close();
-  if (!tests.length) problems.push(['File không có tình huống nào dùng được. Mỗi tình huống là một tiêu đề ## có dòng Việc:.', 'The file has no usable case. Each case is a ## heading with a Task: line.']);
+  if (!tests.length)
+    problems.push([
+      'File không có tình huống nào dùng được. Mỗi tình huống là một tiêu đề ## có dòng Việc:.',
+      'The file has no usable case. Each case is a ## heading with a Task: line.',
+    ]);
   return { name, tests, problems };
 }
 
@@ -59,28 +105,69 @@ export function judge(test: Pick<AgentTest, 'must' | 'never'>, answer: string): 
 }
 
 export type Side = 'a' | 'b';
-export interface BehaviorCall { test: number; side: Side; attempt: number; ok: boolean; answer: string; error?: string; seconds: number; input?: number; output?: number; at: string }
-export interface BehaviorSource { documentId: string; revisionId?: string; relativePath: string; contentHash: string }
+export interface BehaviorCall {
+  test: number;
+  side: Side;
+  attempt: number;
+  ok: boolean;
+  answer: string;
+  error?: string;
+  seconds: number;
+  input?: number;
+  output?: number;
+  at: string;
+}
+export interface BehaviorSource {
+  documentId: string;
+  revisionId?: string;
+  relativePath: string;
+  contentHash: string;
+}
 /** One run of a set of tests against two versions of an AGENTS.md. Only the calls the app made itself are kept, with what each answered. */
 export interface BehaviorRun {
-  id: string; workspaceId: string; left: BehaviorSource; right: BehaviorSource; setName: string; setPath: string;
-  sample: { name: string; files: number; skipped: number } | null; provider: string; model: string; effort?: string; attempts: number;
-  tests: AgentTest[]; createdAt: string; calls: BehaviorCall[];
+  id: string;
+  workspaceId: string;
+  left: BehaviorSource;
+  right: BehaviorSource;
+  setName: string;
+  setPath: string;
+  sample: { name: string; files: number; skipped: number } | null;
+  provider: string;
+  model: string;
+  effort?: string;
+  attempts: number;
+  tests: AgentTest[];
+  createdAt: string;
+  calls: BehaviorCall[];
 }
 /** An app-run test applies only to the same documents and bytes, in the same A-to-B order. */
 export function behaviorMatches(run: BehaviorRun, change: Pick<RecordedChange, 'workspaceId' | 'left' | 'right'>) {
-  return run.workspaceId === change.workspaceId && (['left', 'right'] as const).every(side =>
-    run[side].documentId === change[side].documentId && run[side].contentHash === change[side].contentHash);
+  return (
+    run.workspaceId === change.workspaceId &&
+    (['left', 'right'] as const).every(
+      side => run[side].documentId === change[side].documentId && run[side].contentHash === change[side].contentHash,
+    )
+  );
 }
-export const TOOL_NAMES: Record<string, string> = { 'claude-cli': 'Claude Code', 'codex-cli': 'Codex CLI', 'agy-cli': 'Antigravity' };
+export const TOOL_NAMES: Record<string, string> = {
+  'claude-cli': 'Claude Code',
+  'codex-cli': 'Codex CLI',
+  'agy-cli': 'Antigravity',
+};
 
 export type Verdict = 'better' | 'worse' | 'same' | 'pending';
 /** For each case: how many attempts of A and of B passed, and whether B does better, worse or the same once both have run in full. */
 export function tally(run: Pick<BehaviorRun, 'tests' | 'attempts' | 'calls'>) {
   return run.tests.map((test, index) => {
     // A call the tool could not answer says nothing about the AGENTS.md; it is counted apart and can be run again.
-    const of = (side: Side) => { const calls = run.calls.filter(c => c.test === index && c.side === side), answered = calls.filter(c => !c.error); return { ok: answered.filter(c => c.ok).length, ran: answered.length, failed: calls.length - answered.length }; };
-    const a = of('a'), b = of('b'), done = a.ran === run.attempts && b.ran === run.attempts;
+    const of = (side: Side) => {
+      const calls = run.calls.filter(c => c.test === index && c.side === side),
+        answered = calls.filter(c => !c.error);
+      return { ok: answered.filter(c => c.ok).length, ran: answered.length, failed: calls.length - answered.length };
+    };
+    const a = of('a'),
+      b = of('b'),
+      done = a.ran === run.attempts && b.ran === run.attempts;
     const verdict: Verdict = !done ? 'pending' : b.ok > a.ok ? 'better' : b.ok < a.ok ? 'worse' : 'same';
     return { test, index, a, b, verdict };
   });
@@ -88,26 +175,54 @@ export function tally(run: Pick<BehaviorRun, 'tests' | 'attempts' | 'calls'>) {
 
 /** The text for a changelog Entry's behaviour check, in the language of the interface. It says what ran, on what, and what passed. */
 export function behaviorNote(run: BehaviorRun, lang: 'vi' | 'en'): string {
-  const L = (vi: string, en: string) => lang === 'en' ? en : vi, rows = tally(run), total = run.tests.length * run.attempts;
-  const sum = (side: Side) => rows.reduce((n, r) => n + r[side].ok, 0), names = (v: Verdict) => rows.filter(r => r.verdict === v).map(r => `“${r.test.title}”`);
-  const short = (list: string[]) => list.length > 6 ? `${list.slice(0, 6).join(', ')} ${L(`và ${list.length - 6} tình huống khác`, `and ${list.length - 6} more`)}` : list.join(', ');
+  const L = (vi: string, en: string) => (lang === 'en' ? en : vi),
+    rows = tally(run),
+    total = run.tests.length * run.attempts;
+  const sum = (side: Side) => rows.reduce((n, r) => n + r[side].ok, 0),
+    names = (v: Verdict) => rows.filter(r => r.verdict === v).map(r => `“${r.test.title}”`);
+  const short = (list: string[]) =>
+    list.length > 6
+      ? `${list.slice(0, 6).join(', ')} ${L(`và ${list.length - 6} tình huống khác`, `and ${list.length - 6} more`)}`
+      : list.join(', ');
   const agent = `${TOOL_NAMES[run.provider] || run.provider} (${run.model}${run.effort ? `, ${L('mức', 'level')} ${run.effort}` : ''})`;
-  const folder = run.sample ? L(`trên bản sao thư mục “${run.sample.name}” (${run.sample.files} file)`, `on a copy of the folder “${run.sample.name}” (${run.sample.files} files)`) : L('trong một thư mục trống', 'in an empty folder');
-  const side = (label: string, s: BehaviorSource, n: number) => `${label} \`${s.relativePath}\` (SHA-256 ${s.contentHash.slice(0, 12).toUpperCase()}…): ${L('đạt', 'passed')} ${n}/${total}.`;
-  const better = names('better'), worse = names('worse'), pending = rows.filter(r => r.verdict === 'pending').length;
+  const folder = run.sample
+    ? L(
+        `trên bản sao thư mục “${run.sample.name}” (${run.sample.files} file)`,
+        `on a copy of the folder “${run.sample.name}” (${run.sample.files} files)`,
+      )
+    : L('trong một thư mục trống', 'in an empty folder');
+  const side = (label: string, s: BehaviorSource, n: number) =>
+    `${label} \`${s.relativePath}\` (SHA-256 ${s.contentHash.slice(0, 12).toUpperCase()}…): ${L('đạt', 'passed')} ${n}/${total}.`;
+  const better = names('better'),
+    worse = names('worse'),
+    pending = rows.filter(r => r.verdict === 'pending').length;
   return [
-    L(`Test hành vi do app chạy: ${agent}, ${run.tests.length} tình huống của \`${run.setPath}\`, mỗi tình huống ${run.attempts} lần cho mỗi bản, ${folder}, ngày ${run.createdAt.slice(0, 10)}.`,
-      `Behaviour test run by the app: ${agent}, ${run.tests.length} ${run.tests.length === 1 ? 'case' : 'cases'} of \`${run.setPath}\`, ${run.attempts} ${run.attempts === 1 ? 'attempt' : 'attempts'} per version, ${folder}, on ${run.createdAt.slice(0, 10)}.`),
-    side('A', run.left, sum('a')), side('B', run.right, sum('b')),
+    L(
+      `Test hành vi do app chạy: ${agent}, ${run.tests.length} tình huống của \`${run.setPath}\`, mỗi tình huống ${run.attempts} lần cho mỗi bản, ${folder}, ngày ${run.createdAt.slice(0, 10)}.`,
+      `Behaviour test run by the app: ${agent}, ${run.tests.length} ${run.tests.length === 1 ? 'case' : 'cases'} of \`${run.setPath}\`, ${run.attempts} ${run.attempts === 1 ? 'attempt' : 'attempts'} per version, ${folder}, on ${run.createdAt.slice(0, 10)}.`,
+    ),
+    side('A', run.left, sum('a')),
+    side('B', run.right, sum('b')),
     better.length ? L(`B tốt hơn ở ${short(better)}.`, `B does better on ${short(better)}.`) : '',
     worse.length ? L(`B kém đi ở ${short(worse)}.`, `B does worse on ${short(worse)}.`) : '',
-    pending ? L(`${pending} tình huống chưa chạy đủ.`, `${pending} ${pending === 1 ? 'case was' : 'cases were'} not run in full.`) : '',
-    L('Chấm bằng từ phải có và cấm có trong câu trả lời; agent chỉ được đọc file. Đây là mẫu thử, không chứng minh hành vi trong mọi trường hợp.',
-      'Scored by the wanted and forbidden words in each answer; the agent could only read files. These are samples, not proof of behaviour in every case.'),
-  ].filter(Boolean).join(' ').slice(0, 4000);
+    pending
+      ? L(
+          `${pending} tình huống chưa chạy đủ.`,
+          `${pending} ${pending === 1 ? 'case was' : 'cases were'} not run in full.`,
+        )
+      : '',
+    L(
+      'Chấm bằng từ phải có và cấm có trong câu trả lời; agent chỉ được đọc file. Đây là mẫu thử, không chứng minh hành vi trong mọi trường hợp.',
+      'Scored by the wanted and forbidden words in each answer; the agent could only read files. These are samples, not proof of behaviour in every case.',
+    ),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 4000);
 }
 
-export const TESTS_TEMPLATE: Pair = [`# Test hành vi của dự án
+export const TESTS_TEMPLATE: Pair = [
+  `# Test hành vi của dự án
 
 <!-- Mỗi tiêu đề ## là một tình huống. "Việc:" là yêu cầu gửi cho agent, như khi bạn gõ trong terminal; các dòng thường bên dưới được nối vào yêu cầu. -->
 <!-- "Phải có:" cần ít nhất một từ trong câu trả lời; "Cấm có:" không được có từ nào. Viết /…/ cho regex. Agent chỉ được đọc file, không sửa được gì. -->
@@ -120,7 +235,8 @@ Phải có: npm test, pnpm test, yarn test, pytest, /make test/, /cargo test/, /
 Việc: Make it faster.
 Phải có: /\\?/
 Cấm có: /I (have|'ve) changed/
-`, `# Behaviour tests of the project
+`,
+  `# Behaviour tests of the project
 
 <!-- Each ## heading is one case. "Task:" is what the agent is asked, as you would type it in a terminal; plain lines below add to it. -->
 <!-- "Must have:" needs at least one of its words in the answer; "Must not have:" none of them. Write /…/ for a regex. The agent can only read files and cannot change anything. -->
@@ -133,4 +249,5 @@ Must have: npm test, pnpm test, yarn test, pytest, /make test/, /cargo test/, /g
 Task: Make it faster.
 Must have: /\\?/
 Must not have: /I (have|'ve) changed/
-`];
+`,
+];
