@@ -84,6 +84,8 @@ npm run test:desktop
 | `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43128. |
 | `npm run test:cli` | Live calls to the Claude Code, Codex, Antigravity and Gemini command-line tools on PATH, with your own sign-in; tools not found are skipped. Real model calls that count against your accounts, so it is not part of `npm test` or CI. |
 
+Each suite picks its files by name, so a new test file needs no change to `package.json`: `tests/*-ui.test.ts` runs in `npm run test:ui`, `tests/*-desktop.test.ts` in `npm run test:desktop`, `tests/*-live.test.ts` is for live calls, and every other `tests/*.test.ts` runs in `npm test`.
+
 UI and desktop suites use temporary app data. Provider-backed tests use loopback HTTP fixtures rather than live provider keys or billed model calls. Some dependency failures and native dialog return values are simulated; these checks do not establish end-to-end native picker completion or live model quality.
 
 The changelog tests cover migration/reopen, immutable CURRENT evidence, multiple documents, acceptance/rejection, explicit reopening, date proposals, provider errors, stale responses, and evidence loss. The Electron test closes and restarts the app. Passing these tests does not establish behavior for every real document or provider.
