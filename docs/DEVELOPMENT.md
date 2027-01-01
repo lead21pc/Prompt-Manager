@@ -7,7 +7,7 @@
 Use Node.js 22.13.0 or later with `node:sqlite`, npm, and Git. Windows is the qualified desktop target. The checked-in `package-lock.json` is the dependency baseline.
 
 ```powershell
-git clone --branch v0.1.0-alpha.2 https://github.com/lead21pc/Prompt-Manager.git PromptManager
+git clone --branch v0.6.0 https://github.com/lead21pc/Prompt-Manager.git PromptManager
 cd PromptManager
 npm ci
 ```

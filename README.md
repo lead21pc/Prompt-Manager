@@ -1,66 +1,83 @@
 # Prompt Manager
 
-**Viết, so sánh và quản lý phiên bản prompt, custom instruction và tài liệu hướng dẫn agent ngay trên máy của bạn.**
+**Write, compare, test and version the instructions you give to AI: custom instructions, prompts and agent rule files such as `AGENTS.md`. A local-first desktop app for Windows, open source, with optional AI.**
 
-[![Giấy phép MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Bản tích hợp alpha.2](https://img.shields.io/badge/release-0.1.0--alpha.2-orange.svg)](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2)
-![Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
+[![Test](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml/badge.svg)](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/lead21pc/Prompt-Manager?sort=semver&display_name=tag)](https://github.com/lead21pc/Prompt-Manager/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
+![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
-**Prompt Manager v0.5/0.1.0-alpha.2** là bản tích hợp hai giao diện dùng chung tài liệu và bản nháp:
+English · [Tiếng Việt](README.vi.md)
 
-| Giao diện | Cách làm việc | Nền phiên bản |
+![A demo: an AGENTS.md is edited and saved in Simple, compared with the shipped version in an overview and a list of differences, then opened on the Advanced canvas, where two text sources feed a Compare module and a two-sided diff, a module is added at the cursor with Space, and a trial is prepared from a template.](docs/images/demo.webp)
+
+*The demo runs the real app on sample files. No AI is called.*
+
+[Install](#install) · [Quick start](#quick-start) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [Roadmap](#roadmap) · [Contributing](CONTRIBUTING.md)
+
+## Why
+
+A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still asks for the same thing. A plain text diff does not answer that: it marks every reworded sentence as deleted and added.
+
+Prompt Manager treats instructions as something you engineer:
+
+- **Every version is kept** with its exact text and SHA-256, and you can see which one it came from.
+- **A change is described by the rule it affects**, with the two full texts as evidence.
+- **Measurements stay apart from opinions.** What the app measured, what an AI thinks about the wording, and what a model was seen to do are three different things, and the app never presents one as another.
+
+## Two ways to work
+
+| | Simple | Advanced |
 | --- | --- | --- |
-| **Simple** | Điều hướng theo tab: Soạn, So sánh, Kiểm tra, Nhật ký và Phiên bản. | `0.5.0` |
-| **Advanced** | Canvas với các module độc lập; nối nguồn, so sánh, kiểm tra và cấu hình theo công việc. | `0.1.0-alpha.1` trước tích hợp |
+| **Layout** | Tabs: Write, Compare, Audit, Changelog, Versions | A free canvas of modules joined by typed wires |
+| **Best for** | Editing one file and reviewing a change | Several sources, side-by-side diffs, preparing trials |
+| **Shared** | The same files, drafts, revisions and settings | The same files, drafts, revisions and settings |
 
-Phiên bản gói tích hợp và tag phát hành là **`0.1.0-alpha.2` / `v0.1.0-alpha.2`**. Đây là **pre-release từ mã nguồn**, chưa có bộ cài hoặc gói EXE. Simple và Advanced là hai giao diện trong cùng ứng dụng; chuyển giao diện giữ ngữ cảnh riêng và dùng chung bộ lưu tài liệu. **Hiện chi tiết / Show details** là tùy chọn độc lập.
+Switch at any time from the top bar. Each side keeps its own place; **Open in Advanced** and **Open in Simple** carry a specific file or A/B pair across.
 
-[Tải bản này](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2) · [Bắt đầu](#bắt-đầu) · [Hướng dẫn](docs/USAGE.md) · [Phát triển](docs/DEVELOPMENT.md) · [Đóng góp](CONTRIBUTING.md) · [Báo lỗi](https://github.com/lead21pc/Prompt-Manager/issues)
+Both workbenches ship together under one version number. Simple is the tabbed app of 0.5.0, kept as it was; Advanced is new in 0.6.0. If you want the tabbed app on its own, [v0.5.0](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.5.0) stays available.
 
-## Dùng để làm gì?
+## Features
 
-Khi hướng dẫn cho AI thay đổi qua nhiều lần sửa, bạn cần đọc được chính xác điều gì đã thêm, mất hoặc đổi nghĩa, và biết kết luận dựa trên nguồn nào. Prompt Manager giữ toàn văn nguồn, revision và bằng chứng đối chiếu để bạn tự quyết định phiên bản cần dùng.
+| | |
+| --- | --- |
+| **Write with a preview** | Edit Markdown and text files in place and see the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with published length limits checked. |
+| **Compare** | Any two files from any folders, a saved revision, or pasted text. An overview by section, length against a platform limit, the rules to read first, and a list of changed, lost, added and moved sentences. |
+| **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down. |
+| **Canvas modules** | Text source, Write, Read/edit, Compare, two-sided diff, Audit, Versions, run configuration, trial scenario and Testing. Press **Space** to add a module at the cursor, or drag from an output to create a compatible destination. |
+| **Ask an agent** | Claude, ChatGPT or Gemini through a signed-in CLI (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, says whether each difference keeps, weakens, strengthens or drops a rule. Without an AI, copy the question into any chat. |
+| **Behaviour test** | Give a coding agent the same tasks with version A and version B of an `AGENTS.md`, in a copy of a sample folder, and see how often each version passes. |
+| **Versions and changelog** | Name versions, mark the one in use, see when a project fell behind its core, and turn a comparison into a changelog entry you accept or reject. |
+| **Installed files** | Link the path where a tool reads its instructions to a version and record what is on disk. A trace never claims the tool loaded the file. |
+| **Export** | Write a saved file where each tool reads it: `AGENTS.md`, `CLAUDE.md`, a skill, a Cursor rule or Copilot instructions. It never replaces a file. |
+| **Plugins** | Add a tab, a panel, a preview platform, a check or an export format. Each plugin runs in an isolated frame with only the permissions you turn on. See [PLUGINS.md](docs/PLUGINS.md). |
+| **Drafts that survive** | Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days. A file on disk changes only when you press **Save file**. |
+| **Two languages** | Vietnamese and English, switched instantly, with light and dark themes. |
 
-- **Viết trên file của bạn:** Markdown, text và các định dạng hướng dẫn được hỗ trợ; xem trước nội dung, kiểm tra giới hạn và điền `{{variables}}`.
-- **So sánh đầy đủ A/B:** dùng file, revision hoặc văn bản dán; đọc tổng quan, từng khác biệt hoặc toàn văn. Gợi ý ghép câu được viết lại vẫn cần người dùng xác nhận.
-- **Canvas theo công việc:** thêm module tại con trỏ bằng Space, kéo từ cổng ra nền để tạo module đích tương thích, đọc tóm tắt nguồn trên node và bố trí các node tránh chồng lên nhau.
-- **Phiên bản và Nhật ký:** lưu snapshot, quan hệ kế thừa, core và thay đổi có nguồn đối chiếu; tách phép đo, nhận xét của AI và kết quả hành vi đã quan sát.
-- **Kiểm tra tùy chọn với AI:** dùng API, CLI đã đăng nhập hoặc endpoint mô hình cục bộ. Soạn, diff, revision và kiểm tra thủ công không cần tài khoản AI.
-- **Cấu hình và thử nghiệm:** lưu cấu hình, tình huống và manifest đã chuẩn bị. Manifest chuẩn bị phiên thử, chưa phải kết quả thực thi.
-- **Theo dõi file đã cài:** liên kết đường dẫn hướng dẫn/cấu hình với phiên bản và ghi trace về trạng thái file trên đĩa. Trace không chứng minh agent đã nạp file đó.
-- **VI/EN:** đổi ngôn ngữ ngay trên thanh đầu, cùng tùy chọn sáng/tối, kích thước hiển thị và bảng Workspace có thể kéo chỉnh chiều rộng.
+<details>
+<summary>Screenshots</summary>
 
-Ứng dụng phục vụ custom instruction, prompt/megaprompt và tài liệu như `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, Cursor rules hoặc Copilot instructions. Nó quản lý các tài liệu bạn sở hữu, không cung cấp kho prompt hay dịch vụ lưu trữ đám mây.
+![Simple: the Compare overview with a summary line, a bar per section, both lengths against the ChatGPT limit, the rules to read first and a ring of kinds.](docs/images/simple-compare.webp)
 
-## Giao diện
+![Advanced: two text sources wired into a Compare module and a two-sided diff that shows only the removed and added lines.](docs/images/advanced-canvas.webp)
 
-![Simple: so sánh hai nguồn đầy đủ trong giao diện theo tab.](docs/images/integrated-simple.png)
+</details>
 
-![Advanced: các nguồn A/B nối với module so sánh trên canvas.](docs/images/integrated-advanced.png)
+## Install
 
-*Ảnh chụp bản tích hợp đang chạy với văn bản mẫu; không sử dụng tài liệu cá nhân hoặc gọi model thật.*
+**Requirements:** Windows x64, [Node.js](https://nodejs.org) 22.13 or later with npm, and an internet connection the first time, to download dependencies and Electron. Git is needed only to install with `git clone`.
 
-## Bắt đầu
+1. Download **Source code (zip)** from the [latest release](https://github.com/lead21pc/Prompt-Manager/releases/latest) and unzip it, or clone the release tag:
 
-### Yêu cầu
+   ```powershell
+   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
+   cd PromptManager
+   ```
 
-- **Windows x64** là nền tảng desktop đã kiểm chứng.
-- **Node.js từ 22.13.0**, có npm, và Git nếu cài theo lệnh bên dưới.
-- Mạng cho lần đầu tải dependency và Electron. Chức năng AI qua dịch vụ ngoài cần kết nối tương ứng.
+2. Open `PromptManager.bat`. The first start installs dependencies from the lockfile and builds the app, which can take a few minutes. Later starts rebuild only what changed.
 
-### Cài bản tích hợp từ mã nguồn
-
-Chọn đúng tag để tránh lấy nhầm dòng legacy hoặc một nhánh đang phát triển:
-
-```powershell
-git clone --branch v0.1.0-alpha.2 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
-cd PromptManager
-.\PromptManager.bat
-```
-
-Bạn cũng có thể tải **Source code** tại [trang phát hành](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2), giải nén rồi mở `PromptManager.bat`. Launcher cài dependency theo lockfile và build khi cần; lần đầu có thể mất vài phút. Đóng ứng dụng trước khi thay mã hoặc build lại.
-
-Muốn chạy thủ công:
+To run the steps by hand:
 
 ```powershell
 npm ci
@@ -69,70 +86,54 @@ npm run desktop:compile
 npm run desktop:start
 ```
 
-Microsoft Edge được dùng cho bộ kiểm thử trình duyệt; cửa sổ ứng dụng chạy bằng Electron. Chưa xác nhận hỗ trợ desktop macOS hoặc Linux.
+There is no installer or EXE yet, and the app does not update itself: download a newer release to update. macOS and Linux desktops are not tested.
 
-### Công việc đầu tiên
+## Quick start
 
-1. Chọn **Tạo board mới**, nhập tên rồi bấm **Tạo và mở**. Bạn không cần chuẩn bị thư mục có sẵn. Để làm trên dự án đang có, dùng **Mở workspace…** trong danh sách file.
-2. Trong **Simple**, tạo hoặc mở tài liệu, soạn bản nháp rồi chọn **Lưu file** khi muốn thay nội dung trên đĩa.
-3. Mở **So sánh** để chọn file/revision hoặc dán toàn văn A/B. Đọc khác biệt trước khi ghi nhận xét hay chấp nhận thay đổi.
-4. Chuyển sang **Advanced** khi cần nối nhiều module. Dùng **Mở trong Advanced / Simple** để chuyển nguồn cụ thể; nút đổi giao diện chỉ trở lại ngữ cảnh của giao diện đó.
-5. Chọn **Lưu canvas** để giữ bố cục, nguồn và form qua restart. Bản nháp tài liệu có cơ chế lưu và khôi phục riêng.
+1. Press **Create new board** and give it a name, or use **Open folder…** in the file list to work in a folder you already have.
+2. In **Simple › Write**, open or create a file, edit it, and press **Save file** when you want the file on disk to change.
+3. In **Compare**, tick two files or pick a revision, then read the overview and the differences before you accept a change.
+4. Switch to **Advanced** to join several modules. Press **Space** on an empty spot of the canvas to add one.
+5. Press **Save canvas** to keep the layout, sources and forms of a board across restarts.
 
-Nếu canvas chưa thuộc board nào, tạo board đầu tiên sẽ giữ và lưu canvas đang soạn. Tạo thêm board khi đã có board sẽ bắt đầu trống. Lỗi mở board đích giữ nguyên board và bản nháp đang làm.
+The [user guide](docs/USAGE.md) covers every area in detail.
 
-## Dữ liệu, AI và khôi phục
+## Data, privacy and backups
 
-| Thành phần | Bản tích hợp | Dòng legacy |
-| --- | --- | --- |
-| Hồ sơ desktop mặc định | `%APPDATA%\PromptManager` | `%APPDATA%\Prompt Manager` |
-| Cổng loopback | `43128` | `43127` |
-| Board tạo trong ứng dụng | `boards/<tên>-<id>` trong hồ sơ tích hợp | Không tự nhập sang bản tích hợp |
+| | |
+| --- | --- |
+| **Profile** | `%APPDATA%\PromptManager`: SQLite database, revision snapshots, drafts, settings and the files of boards made in the app |
+| **Your folders** | Files in a workspace you opened stay where they are |
+| **Local port** | `127.0.0.1:43128`, reachable only from this computer |
+| **API keys** | Stored **unencrypted** in `db.json` in the profile |
 
-- Chuyển Simple/Advanced không chuyển hồ sơ dữ liệu và không tự nhập dữ liệu legacy. Hai giao diện cùng dùng một bộ lưu file và bản nháp.
-- File thuộc workspace ngoài hồ sơ vẫn ở vị trí bạn chọn. **File của board do ứng dụng tạo nằm trong thư mục `boards` của hồ sơ**; xóa hồ sơ cũng xóa những file này.
-- Hồ sơ chứa SQLite, snapshot, bản nháp, lịch sử và cấu hình. Khóa API được lưu **không mã hóa** trong `db.json`. Không đưa hồ sơ, backup hay log chưa kiểm tra vào issue, PR hoặc repository công khai.
-- Đóng ứng dụng rồi sao lưu toàn bộ hồ sơ và các workspace bên ngoài trước khi thử bản alpha hoặc đổi phiên bản. Chưa có luồng tự động nhập hồ sơ legacy.
-- Khi bạn gọi AI, nội dung được gửi đến CLI, provider hoặc endpoint đã chọn. Chỉ gọi chức năng tương ứng sau khi kiểm tra nguồn và cấu hình; endpoint cục bộ là tùy chọn của bạn.
-- Restart khôi phục bản nháp tài liệu và canvas đã lưu. Kết quả chỉ trong RAM và tác vụ model đang chạy không tự tiếp tục sau khi đóng ứng dụng.
-- Kênh tự cập nhật của bản tích hợp **chưa được cấu hình**. Tải tag/release cụ thể để cập nhật thủ công; ứng dụng không nhận bản cập nhật của dòng legacy.
+- Nothing leaves your computer unless you call an AI. Then the text goes to the CLI, provider or local endpoint you chose.
+- Close the app before you back up, and copy the whole profile together with your workspace folders.
+- The profile of the older 0.5 line (`%APPDATA%\Prompt Manager`, port 43127) is separate and is not imported. Both versions can run side by side; see [recovery and separation](docs/REMAKE.md) to move data across by hand.
+- Never attach a profile, a backup, `db.json` or an unchecked log to an issue.
 
-## Trạng thái và giới hạn
+## Status and limitations
 
-Bản alpha này đã qua **140 kiểm thử backend, 46 kiểm thử trình duyệt và 18 kiểm thử Electron** trên Windows, cùng kiểm tra TypeScript và build. Các ca kiểm thử dùng hồ sơ tạm, CLI/HTTP fixture; không đồng nghĩa mọi provider thật, mọi bộ tài liệu hoặc gói EXE đã được kiểm chứng. Xem [báo cáo tích hợp và kiểm toán](docs/REMAKE.md#kiểm-toán-trước-push--tạo-board-và-khôi-phục-alpha2).
+Every pull request runs type checking, 140 backend tests, 46 browser tests and 18 Electron tests on Windows. The tests use temporary profiles and local CLI and HTTP fixtures, so they do not prove that every real provider or document set behaves the same.
 
-- So sánh câu chữ và gợi ý viết lại không tự chứng minh hai hướng dẫn tương đương về nghĩa.
-- Thay đổi file bên ngoài được phát hiện khi quét, mở, tìm hoặc so sánh; không theo dõi tức thời mọi thay đổi trên đĩa.
-- **Lưu canvas** vẫn là thao tác cần thiết cho thay đổi của board sau lần lưu gần nhất.
-- Thử nghiệm hành vi chỉ cho thấy kết quả trong điều kiện của lần thử; trace file và manifest không phải bằng chứng model đã làm theo hướng dẫn.
-- Plugin chạy trong iframe cô lập với quyền bật riêng. Xem [hướng dẫn plugin](docs/PLUGINS.md) trước khi cài mã bên ngoài.
+- A wording comparison and a suggested rewording do not prove that two instructions mean the same.
+- Changes made to files outside the app are found when you scan, open, search or compare, not the moment they happen.
+- A behaviour test holds for the agent, model and sample folder it ran with. A few attempts are samples, not proof.
+- Results that live only in memory, and model calls still running, do not resume after the app closes. Drafts and saved canvases do.
 
-## Phát triển và đóng góp
+## Roadmap
 
-Stack hiện tại: **React, TypeScript, Express, SQLite và Electron**. Không cần file `.env` hoặc khóa API cho luồng làm việc offline. Thư mục `legacy/` và `legacy_demo/` là tư liệu tham khảo, không phải ứng dụng đang chạy.
+- Run a prepared trial from the canvas and record its result with the hashes of both versions.
+- Behaviour tests for custom instructions and system prompts through an API.
+- Test drive instructions in a browser.
+- An installer for people without Node.js.
 
-```powershell
-npm ci
-npm run dev
-```
+Ideas and bug reports are welcome in [issues](https://github.com/lead21pc/Prompt-Manager/issues).
 
-Bản trình duyệt phục vụ tại `http://127.0.0.1:3000`; dữ liệu mặc định nằm trong `data/` của checkout, tách với hồ sơ Electron.
+## Contributing
 
-Các lệnh kiểm chứng:
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. The stack is React, TypeScript, Express, SQLite and Electron; [DEVELOPMENT.md](docs/DEVELOPMENT.md) explains how to run and test it. The folders `legacy/` and `legacy_demo/` are kept for reference and are not part of the app.
 
-```powershell
-npm run lint
-npm test
-npm run build
-npm run test:ui
-npm run desktop:compile
-npm run test:desktop
-```
+## License
 
-Chạy các bộ Electron theo thứ tự vì dùng cổng cố định. `npm run test:cli` là bộ kiểm tra riêng với công cụ/model thật và có thể sử dụng hạn mức tài khoản; nó không thuộc CI mặc định.
-
-Mời đóng góp báo lỗi, cải thiện tài liệu và PR có phạm vi rõ. Đọc [CONTRIBUTING.md](CONTRIBUTING.md) để chuẩn bị thay đổi, dữ liệu tái hiện và kiểm thử. Tham khảo [hướng dẫn phát triển](docs/DEVELOPMENT.md), [hướng dẫn sử dụng](docs/USAGE.md) và [thiết kế/kiểm chứng](docs/REMAKE.md).
-
-## Giấy phép
-
-Mã nguồn được phát hành theo [MIT License](LICENSE), © 2026 Sheeplark. Dependency và phần mềm bên thứ ba giữ giấy phép riêng của chúng. Dự án không liên kết hay được bảo trợ bởi các nhà cung cấp AI được nhắc đến.
+[MIT](LICENSE) © 2026 Sheeplark. Dependencies keep their own licenses. This project is not affiliated with or endorsed by any AI provider it mentions.
