@@ -5,9 +5,51 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
-import { addFolder, advanced, classicCompare, goTab, language } from './ui-helpers';
-import { drawer, closeDrawer } from './graph-helpers';
+import { addFolder, advanced, classicCompare, goTab, language, saveBoard } from './ui-helpers';
+import { addModule, connectInput, drawer, closeDrawer, focusModule, moduleView } from './graph-helpers';
 import type { Tab } from './ui-helpers';
+
+test('canvas language: selected language, controls and A/B connections switch without resetting module state', { timeout: 90000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-canvas-language-')), root = path.join(directory, 'root'); fs.mkdirSync(root);
+  Object.assign(process.env, { PROMPT_MANAGER_DB_PATH: path.join(directory, 'db.json'), PROMPT_MANAGER_WORKSPACE_DATA: path.join(directory, 'data'), PROMPT_MANAGER_NO_LISTEN: '1', NODE_ENV: 'production', GEMINI_API_KEY: '' });
+  const { startServer, localWorkspaceApi } = await import('../server'), server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`, browser = await chromium.launch({ headless: true, channel: 'msedge' });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } }), errors: string[] = []; page.setDefaultTimeout(8000); page.on('pageerror', e => errors.push(e.message));
+    await page.request.post(`${base}/api/local/workspaces`, { data: { rootPath: root } });
+    await page.goto(base); await page.locator('#rail').waitFor(); await page.waitForFunction(() => !document.querySelector('.studio-work[inert]'));
+    const a = await addModule(page, 'source'); await moduleView(page, a).locator('textarea').fill('Nguồn A do người dùng nhập');
+    const b = await addModule(page, 'source'); await moduleView(page, b).locator('textarea').fill('Nguồn B do người dùng nhập');
+    const diff = await addModule(page, 'diff'); await connectInput(page, diff, 'A', a); await connectInput(page, diff, 'B', b);
+    await moduleView(page, diff).getByRole('button', { name: 'Phân giải A/B', exact: true }).click();
+    const result = moduleView(page, diff).locator('.module-comparison > [role=status]'); await result.waitFor();
+    const editor = await addModule(page, 'editor'), textarea = moduleView(page, editor).locator('textarea').first(); await textarea.fill('Bản nháp giữ nguyên khi đổi ngôn ngữ');
+    const element = await textarea.elementHandle();
+    const config = await addModule(page, 'config'); await moduleView(page, config).getByLabel('Tên cấu hình', { exact: true }).fill('Tên cấu hình của tôi');
+    let navigations = 0; page.on('framenavigated', () => navigations++);
+    for (const lang of ['en', 'vi', 'en'] as const) {
+      await language(page, lang); await drawer(page, 'set');
+      assert.equal(await page.getByRole('button', { name: lang === 'en' ? 'English' : 'Tiếng Việt', exact: true }).getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.getByRole('button', { name: lang === 'en' ? 'Tiếng Việt' : 'English', exact: true }).getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('html').getAttribute('lang'), lang); await closeDrawer(page);
+      const controls = page.locator('.react-flow__controls');
+      assert.deepEqual(await controls.locator('button').evaluateAll(ns => ns.map(n => [n.getAttribute('aria-label'), n.getAttribute('title')])), (lang === 'en' ? ['Zoom In', 'Zoom Out', 'Fit View'] : ['Phóng to', 'Thu nhỏ', 'Vừa khung canvas']).map(label => [label, label]));
+      await focusModule(page, diff); const labels = await moduleView(page, diff).locator('.module-connections > label').evaluateAll(ns => ns.map(n => [...n.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join('')));
+      assert.deepEqual(labels, lang === 'en' ? ['A · complete', 'B · complete'] : ['A · đầy đủ', 'B · đầy đủ']);
+      assert.match(await result.innerText(), lang === 'en' ? /Compared/ : /Đã phân giải/);
+      // A/B also stay distinct when choosing an output of another Compare module.
+      const trial = page.locator('[data-node-instance="trial"]');
+      if (!await trial.count()) await addModule(page, 'trial'); else await focusModule(page, 'trial');
+      const options = await moduleView(page, 'trial').getByLabel(lang === 'en' ? 'Input A' : 'Đầu vào A', { exact: true }).locator('option').allTextContents();
+      assert.ok(options.some(s => s.endsWith(lang === 'en' ? 'A · complete' : 'A · đầy đủ'))); assert.ok(options.some(s => s.endsWith(lang === 'en' ? 'B · complete' : 'B · đầy đủ')));
+      await focusModule(page, editor); assert.equal(await textarea.inputValue(), 'Bản nháp giữ nguyên khi đổi ngôn ngữ'); assert.equal(await textarea.evaluate((node, original) => node === original, element), true);
+      await focusModule(page, config); assert.equal(await moduleView(page, config).getByLabel(lang === 'en' ? 'Configuration name' : 'Tên cấu hình', { exact: true }).inputValue(), 'Tên cấu hình của tôi');
+    }
+    assert.equal(navigations, 0); await saveBoard(page); page.once('dialog', d => d.accept()); await page.reload(); await page.locator('#rail').waitFor();
+    await drawer(page, 'set'); assert.equal(await page.getByRole('button', { name: 'English', exact: true }).getAttribute('aria-pressed'), 'true'); await closeDrawer(page);
+    await focusModule(page, editor); assert.equal(await moduleView(page, editor).locator('textarea').first().inputValue(), 'Bản nháp giữ nguyên khi đổi ngôn ngữ');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await new Promise<void>(r => server.close(() => r())); localWorkspaceApi.close(); fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 }); }
+});
 
 test('Shell browser: instant VI/EN with an open draft and a visible error, remembered settings, hidden tabs, AI settings, every desktop size', { timeout: 90000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-shell-ui-')), root = path.join(directory, 'root'); fs.mkdirSync(root);
