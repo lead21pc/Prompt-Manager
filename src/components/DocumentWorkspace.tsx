@@ -14,6 +14,7 @@ import SidePane from './PromptTools';
 import VersionPanel from './VersionPanel';
 import { PhysicalDiff } from './PhysicalDiff';
 import StudioCanvas from './StudioCanvas';
+import DocumentEditor from './DocumentEditor';
 import { ExpandButton, usePopout } from './popout';
 import { api } from '../api';
 import { AREAS, UiError, setSettings } from '../settings';
@@ -71,9 +72,9 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
     : L('Khu này chưa có file. Tạo file mới, hoặc mở một file ở “Khu khác” rồi đổi khu cho nó.', 'This area has no files yet. Create one, or open a file under “Other areas” and move it here.')}</p>;
   const revisionOptions = opened?.revisions.map((r, i) => <option key={r.id} value={r.id}>{i + 1} · {when(r.observedAt)}{adv ? ` · ${r.id.slice(0, 8)}` : ''}</option>);
   const choose = window.promptManagerDesktop && <button type="button" disabled={busy} onClick={() => void perform(async () => {
-    const selected = await window.promptManagerDesktop!.chooseWorkspace(); if (selected) await registerWorkspace(selected);
+    const selected = await window.promptManagerDesktop!.chooseWorkspace(); if (selected) await registerWorkspace(selected, true);
   })}>{L('Mở workspace…', 'Open folder…')}</button>;
-  const addForm = <form onSubmit={e => { e.preventDefault(); void perform(() => registerWorkspace(root)); }}>
+  const addForm = <form onSubmit={e => { e.preventDefault(); void perform(() => registerWorkspace(root, true)); }}>
     <input aria-label={L('Đường dẫn workspace', 'Folder path')} placeholder={L('Dán đường dẫn thư mục', 'Paste a folder path')} value={root} onChange={e => setRoot(e.target.value)} />
     <button disabled={busy || !root.trim()}>{L('Đăng ký thư mục', 'Add folder')}</button>
   </form>;
@@ -114,7 +115,7 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
           <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
           {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>;
   const fileList = <aside ref={list} hidden={!files && !!opened} className="box files" aria-label={L('Danh sách file', 'File list')}>
-        {tab === 'diff' ? compareFiles : <>{folders}
+        <>{folders}
         <hr />
         {nameFilter}
         <form className="inline" onSubmit={e => { e.preventDefault(); void perform(async () => {
@@ -130,7 +131,7 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
             onClick={() => void openDocument(hit.document.id, hit.line)}>{hit.document.relativePath}:{hit.line}<small>{hit.preview}</small></button>)}
         </div> : <fieldset disabled={busy}><FileTree documents={named(here)}
           selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} />
-          {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>}
+          {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>
       </aside>;
   const surfaces = {
     home: <Home documents={documents} unsaved={unsaved} pick={pickArea} open={id => { setSettings({ tab: 'edit' }); void openDocument(id); }}
@@ -170,40 +171,6 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
     {error && <div role="alert" className="note bad">{say(error)}</div>}
     {notice && <div role="status" className="note">{say(notice)}</div>}
     {!!warnings.length && <div role="alert" className="note">{warnings.map(say).join('\n')}</div>}
-    <StudioCanvas controls={kindControl} files={fileList} surfaces={surfaces}>{!opened || !draft ? empty : <div className="stack">
-          <div className="head bare">
-            <button className="icon" aria-pressed={!files} aria-label={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} title={files ? L('Ẩn danh sách file', 'Hide file list') : L('Hiện danh sách file', 'Show file list')} onClick={() => setSettings({ files: !files })}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14" /></svg></button>
-            <h2>{opened.document.relativePath}</h2>
-            <span className={`tag ${dirty ? 'mark' : ''}`}>{dirty ? L('chưa lưu', 'unsaved') : L('đã lưu', 'saved')}</span>
-            {adv && <small>UTF-8{opened.bom ? ' BOM' : ''} · {opened.lineEnding}</small>}
-            {(adv || dirty || external) && <button disabled={busy} onClick={() => void openDocument(opened.document.id)}>{L('Mở lại file', 'Reopen file')}</button>}
-            {dirty && <button disabled={busy} onClick={() => { if (window.confirm(L('Bỏ draft và nạp nội dung hiện tại trên đĩa? Bản nháp này vẫn nằm trong Bản khôi phục thêm 7 ngày.', 'Discard your draft and load the text on disk? The draft stays among the recovery copies for 7 days.'))) {
-              const { id } = opened.document; void perform(async () => {
-                if (!await flush()) throw new UiError(['Chưa ghi được bản khôi phục nên chưa bỏ bản nháp.', 'The recovery copy could not be written, so the draft was not discarded.']);
-                await forget(id); await load(id);
-              });
-            } }}>{L('Bỏ draft / nạp lại', 'Discard draft')}</button>}
-            <button aria-pressed={recovery} onClick={() => { void flush().then(() => setRecovery(!recovery)); }}>{L('Bản khôi phục', 'Recovery copies')}</button>
-            {(opened.document.kind || area) !== 'prompt' && <button aria-pressed={exporting} onClick={() => setExporting(!exporting)}>{L('Xuất…', 'Export…')}</button>}
-            <button className="go" disabled={busy} onClick={() => void saveFile()}>{L('Lưu file', 'Save file')}</button>
-          </div>
-          {external && <p className="note">{L('File trên đĩa khác bản đang mở; lưu sẽ kiểm tra xung đột.', 'The file on disk differs from the one you opened; saving will check for a conflict.')}</p>}
-          {opened.lineEnding === 'mixed' && <p className="note">{L('Line ending hỗn hợp: có thể đọc, từ chối lưu thay đổi để tránh chuyển đổi âm thầm.', 'Mixed line endings: the file can be read, but changes will not be saved, to avoid a silent conversion.')}</p>}
-          {opened.parsed.error && <p role="alert" className="note">{L('YAML không hợp lệ; vẫn sửa và so sánh được.', 'The YAML is not valid; you can still edit and compare.')} {opened.parsed.error}</p>}
-          {recovery && <RecoveryPanel documentId={opened.document.id} text={draft.content} disabled={busy} restore={copy => restoreDraft(copy.id)} />}
-          {exporting && (opened.document.kind || area) !== 'prompt' && <ExportPanel key={opened.document.id} documentId={opened.document.id} relativePath={opened.document.relativePath} text={normalized(opened.content)} dirty={dirty}
-            workspaceRoot={workspaces.find(w => w.id === active)?.rootPath} exported={folder => { if (folder === workspaces.find(w => w.id === active)?.rootPath) void scan(active); }} />}
-          <div className="two">
-            <div className="box editor">
-              <textarea ref={editor} data-document={opened.document.id} onScroll={e => remember(e.currentTarget)} aria-label={L('Nội dung tài liệu', 'Document text')} spellCheck={false} disabled={busy} value={draft.content}
-                onSelect={e => { remember(e.currentTarget); keep(CARET, { id: opened.document.id, at: e.currentTarget.selectionStart }); if (!dirty && !external) capture(e.currentTarget, { kind: 'current', documentId: opened.document.id }, opened.hash); else setPendingSelection(null); }} onChange={e => changeContent(e.target.value)} />
-              <div className="foot row"><small>{dirty ? L('Lưu trước rồi mới kiểm tra được một đoạn.', 'Save first to check a passage.') : L('Bôi đen một đoạn để kiểm tra riêng.', 'Select a passage to check it alone.')}</small>
-                <button disabled={dirty || !pendingSelection} onClick={() => setSettings({ tab: 'audit' })}>{L('Đưa sang Kiểm tra', 'Take to Audit')}</button></div>
-            </div>
-            <SidePane key={opened.document.id} documentId={opened.document.id} path={opened.document.relativePath} value={draft.content} goLine={line => goLine(line, draft.content)} />
-          </div>
-          {panels.map(p => <PluginFrame key={p.manifest.id} plugin={p} point="panel" />)}
-          {adv && <p data-testid="structure-check" className="tech">{L('Kiểm tra cấu trúc bản đã lưu:', 'Structure check of the saved file:')} {structureSummary(opened.stats, lang)}</p>}
-        </div>}</StudioCanvas>
+    <StudioCanvas controls={kindControl} files={fileList} surfaces={surfaces}><DocumentEditor /></StudioCanvas>
   </div>;
 }

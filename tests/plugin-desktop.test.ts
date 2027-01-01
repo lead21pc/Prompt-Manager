@@ -24,7 +24,7 @@ test('plugin desktop: the sample plugin runs in its frame under the window polic
   const env: NodeJS.ProcessEnv = { ...process.env, PROMPT_MANAGER_USER_DATA: path.join(directory, 'data'), GEMINI_API_KEY: '' }; delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [repo], env, cwd: os.tmpdir(), timeout: 40000 });
   try {
-    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor();
+    const page = await app.firstWindow(); await page.locator('#rail').waitFor();
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     const outside: string[] = [];
     await app.evaluate(({ session }) => { (globalThis as any).seen = []; session.defaultSession.webRequest.onCompleted(d => (globalThis as any).seen.push(d.url)); });

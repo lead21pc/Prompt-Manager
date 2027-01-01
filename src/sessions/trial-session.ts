@@ -4,6 +4,9 @@ import type { ComparisonSelection } from './comparison-selection';
 import type { WorkspaceDocument } from '../workspace-types';
 import type { CanvasSnapshot, PrepareTrial, SavedCanvas, TrialConfig, TrialConfigInput, TrialManifest, TrialScenario, TrialScenarioInput, TrialStudio } from '../trial-types';
 import type { useStudioSession } from './studio-session';
+import { migrateCanvas } from '../graph';
+import type { GraphSnapshot } from '../graph';
+import type { GraphParams } from '../graph';
 
 export const newConfig = (): TrialConfigInput => ({ name: '', kind: 'agents', route: 'cli', provider: '', model: '', effort: '', target: '', sampleWorkspaceId: '' });
 export const newScenario = (): TrialScenarioInput => ({ name: '', task: '', expected: '' });
@@ -11,32 +14,34 @@ type Entry = {
   data: TrialStudio; ready: boolean; busy: boolean; restoring: boolean; restoreSerial: number; error: string; notice: string;
   config: TrialConfigInput; configId: string; configDirty: boolean;
   scenario: TrialScenarioInput; scenarioId: string; scenarioDirty: boolean;
-  manifestId: string; name: string; confirmed: boolean; liveCanvas?: CanvasSnapshot;
+  manifestId: string; name: string; confirmed: boolean; liveCanvas?: CanvasSnapshot | GraphSnapshot;
 };
 const entry = (): Entry => ({ data: { configs: [], scenarios: [], manifests: [], canvas: null }, ready: false, busy: false, restoring: false, restoreSerial: 0, error: '', notice: '', config: newConfig(), configId: '', configDirty: false, scenario: newScenario(), scenarioId: '', scenarioDirty: false, manifestId: '', name: '', confirmed: false });
 type Input = {
-  workspaceId: string; initializing: boolean; restoreCanvas: boolean; studio: ReturnType<typeof useStudioSession>; comparison: ComparisonSelection; comparisonKey: string;
+  workspaceId: string; currentDocumentId?: string; initializing: boolean; restoreCanvas: boolean; studio: ReturnType<typeof useStudioSession>; comparison: ComparisonSelection; comparisonKey: string;
   setComparison: (value: ComparisonSelection) => void; hydrate: (workspaceIds: string[]) => Promise<unknown>;
 };
 /** Forms and requests belong to the workspace, independently of the three node views. */
 export function useTrialSession(input: Input) {
   const cache = useRef(new Map<string, Entry>()), latest = useRef(input); latest.current = input;
   const [, update] = useState(0), previous = useRef('');
+  const nodeWrites = useRef(new Set<string>());
   const get = (id: string) => { if (!cache.current.has(id)) cache.current.set(id, entry()); return cache.current.get(id)!; };
   const current = get(input.workspaceId), refresh = () => update(n => n + 1);
-  function capture(id: string): CanvasSnapshot {
-    const e = get(id), { studio, comparison } = latest.current;
-    return { version: 1, ...studio.snapshot(), comparison: { ...comparison, run: 0 }, configId: e.configId, scenarioId: e.scenarioId, manifestId: e.manifestId };
+  function capture(_id: string): GraphSnapshot {
+    return latest.current.studio.snapshot();
   }
-  async function restore(snapshot: CanvasSnapshot, id: string) {
+  async function restore(snapshot: CanvasSnapshot | GraphSnapshot, id: string) {
     const e = get(id), serial = ++e.restoreSerial; e.restoring = true; refresh();
     try {
-    const documentIds = [...new Set([snapshot.comparison.left.documentId, snapshot.comparison.right.documentId, ...snapshot.nodes.filter(n => n.id.startsWith('file:')).map(n => n.id.slice(5))].filter(Boolean))];
+    const graph = migrateCanvas(snapshot);
+    if (snapshot.version === 1 && snapshot.reading === 'document' && latest.current.currentDocumentId) { const reader = graph.nodes.find(n => n.id === 'reader'); if (reader) reader.params.documentId = latest.current.currentDocumentId; }
+    const documentIds = [...new Set(graph.nodes.flatMap(n => [n.params.source?.documentId, n.params.documentId, n.params.selection?.left.documentId, n.params.selection?.right.documentId]).filter(Boolean))];
     const resolved = await Promise.allSettled(documentIds.map(documentId => api<{ document: WorkspaceDocument }>(`/documents/${documentId}`)));
     const owners = [...new Set(resolved.flatMap(r => r.status === 'fulfilled' ? [r.value.document.workspaceId] : []))];
     if (owners.length) await latest.current.hydrate(owners);
     if (latest.current.workspaceId !== id || serial !== e.restoreSerial) return;
-    latest.current.studio.restore(snapshot); latest.current.setComparison({ ...snapshot.comparison, run: 0 });
+    latest.current.studio.restore(graph); if (snapshot.version === 1) latest.current.setComparison({ ...snapshot.comparison, run: 0 });
     if (resolved.some(r => r.status === 'rejected')) get(id).error = 'Một số nguồn đã mất hoặc không đọc được. Giữ tham chiếu đã lưu; không thay bằng nguồn khác.';
     } finally { if (serial === e.restoreSerial) { e.restoring = false; refresh(); } }
   }
@@ -50,11 +55,13 @@ export function useTrialSession(input: Input) {
       e.data = data;
       const saved = e.liveCanvas || data.canvas?.snapshot;
       if (saved) {
-        if (!e.configDirty) { e.configId = saved.configId; e.config = data.configs.find(c => c.id === saved.configId) || newConfig(); }
-        if (!e.scenarioDirty) { e.scenarioId = saved.scenarioId; e.scenario = data.scenarios.find(c => c.id === saved.scenarioId) || newScenario(); }
-        e.manifestId = saved.manifestId;
+        if (saved.version === 1) {
+          if (!e.configDirty) { e.configId = saved.configId; e.config = data.configs.find(c => c.id === saved.configId) || newConfig(); }
+          if (!e.scenarioDirty) { e.scenarioId = saved.scenarioId; e.scenario = data.scenarios.find(c => c.id === saved.scenarioId) || newScenario(); }
+          e.manifestId = saved.manifestId;
+        }
         if (restoreCanvas) await restore(saved, id);
-      }
+      } else if (restoreCanvas && latest.current.workspaceId === id) latest.current.studio.restore({ version: 2, nodes: [], edges: [], viewport: { x: 20, y: 20, zoom: .85 } });
       e.ready = true;
     } catch (error) { e.error = String((error as Error).message); }
     finally { e.busy = false; refresh(); }
@@ -65,7 +72,7 @@ export function useTrialSession(input: Input) {
     if (old && old !== input.workspaceId && get(old).ready) get(old).liveCanvas = capture(old);
     previous.current = input.workspaceId;
     const e = get(input.workspaceId);
-    if (!e.ready) void load(input.workspaceId, input.restoreCanvas);
+    if (!e.ready) void load(input.workspaceId, input.restoreCanvas && (!!old || latest.current.studio.nodes.length === 0));
     else if (e.liveCanvas && input.restoreCanvas) {
       void restore(e.liveCanvas, input.workspaceId).catch(error => { e.error = error.message; refresh(); });
     }
@@ -74,7 +81,10 @@ export function useTrialSession(input: Input) {
     current.confirmed = false; refresh();
   }, [input.comparison.left, input.comparison.right, input.comparisonKey]);
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => { if ([...cache.current.values()].some(e => e.configDirty || e.scenarioDirty)) { event.preventDefault(); event.returnValue = ''; } };
+    const warn = (event: BeforeUnloadEvent) => {
+      const dirty = latest.current.studio.nodes.some(n => n.data.params.dirty) || [...cache.current.entries()].some(([id, e]) => e.configDirty || e.scenarioDirty || id !== latest.current.workspaceId && e.liveCanvas?.version === 2 && e.liveCanvas.nodes.some(n => n.params.dirty));
+      if (dirty) { event.preventDefault(); event.returnValue = ''; }
+    };
     window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn);
   }, []);
   async function action(work: (e: Entry, id: string) => Promise<void>) {
@@ -110,6 +120,27 @@ export function useTrialSession(input: Input) {
     e.data.manifests = [saved, ...e.data.manifests]; e.manifestId = saved.id; e.confirmed = false; e.notice = 'Đã lưu manifest bất biến. Chưa thực thi.';
   });
   return { ...current, busy: current.busy || current.restoring, loading: input.initializing || !!input.workspaceId && (!current.ready && current.busy || current.restoring), enabled: !!input.workspaceId && !input.initializing && current.ready && !current.busy && !current.restoring,
+    nodeBusy: (id: string, nodeId: string) => nodeWrites.current.has(`${id}:${nodeId}`),
+    withNodeWrite: async <T,>(id: string, nodeId: string, work: () => Promise<T>) => {
+      const key = `${id}:${nodeId}`; if (nodeWrites.current.has(key)) throw new Error('Đang ghi module này; hãy đợi.'); nodeWrites.current.add(key); refresh();
+      try { return await work(); } finally { nodeWrites.current.delete(key); refresh(); }
+    },
+    patchNode: (id: string, nodeId: string, params: Partial<GraphParams>) => {
+      if (latest.current.workspaceId === id) latest.current.studio.patch(nodeId, params);
+      else { const e = get(id); if (e.liveCanvas?.version === 2) e.liveCanvas = { ...e.liveCanvas, nodes: e.liveCanvas.nodes.map(n => n.id === nodeId ? { ...n, params: { ...n.params, ...params } } : n) }; }
+    },
+    refreshRecords: async (id: string) => { const data = await api<TrialStudio>(`/workspaces/${id}/studio`), e = get(id); e.data = { ...data, canvas: e.data.canvas }; refresh(); return data; },
+    writeConfig: async (id: string, value: TrialConfigInput, recordId: string, revision: number) => {
+      const saved = await api<TrialConfig>(`/workspaces/${id}/studio/configs`, { id: recordId || null, expectedRevision: revision, value });
+      const e = get(id); e.data.configs = [...e.data.configs.filter(c => c.id !== saved.id), saved]; refresh(); return saved;
+    },
+    writeScenario: async (id: string, value: TrialScenarioInput, recordId: string, revision: number) => {
+      const saved = await api<TrialScenario>(`/workspaces/${id}/studio/scenarios`, { id: recordId || null, expectedRevision: revision, value });
+      const e = get(id); e.data.scenarios = [...e.data.scenarios.filter(c => c.id !== saved.id), saved]; refresh(); return saved;
+    },
+    writeManifest: async (id: string, body: PrepareTrial) => {
+      const saved = await api<TrialManifest>(`/workspaces/${id}/studio/manifests`, body); const e = get(id); e.data.manifests = [saved, ...e.data.manifests]; refresh(); return saved;
+    },
     patchConfig, patchScenario, selectConfig, selectScenario, discardConfig, discardScenario, saveConfig, saveScenario, saveCanvas, prepare,
     setName: (name: string) => { current.name = name; current.confirmed = false; refresh(); },
     setConfirmed: (confirmed: boolean) => { current.confirmed = confirmed; refresh(); },

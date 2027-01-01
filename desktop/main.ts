@@ -105,7 +105,7 @@ else {
       window.webContents.on('render-process-gone', () => fail(L('Cửa sổ ứng dụng gặp lỗi. Hãy mở lại ứng dụng.', 'The app window failed. Open the app again.')));
       window.webContents.on('will-prevent-unload', event => {
         const answer = dialog.showMessageBoxSync(window!, { type: 'question', buttons: [L('Ở lại', 'Stay'), L('Đóng', 'Close')], defaultId: 0, cancelId: 0,
-            message: L('Có nội dung chưa lưu. Đóng ứng dụng?', 'There is unsaved text. Close the app?'), detail: L('Draft tài liệu được giữ cục bộ; file trên đĩa chỉ đổi khi bạn chọn Lưu file. Cấu hình và tình huống M3 chưa lưu chỉ được giữ trong phiên này và sẽ mất khi đóng.', 'Document drafts are kept in the app; files on disk change only when you choose Save file. Unsaved M3 configurations and scenarios are held in this session and will be lost on close.') });
+            message: L('Có nội dung chưa lưu. Đóng ứng dụng?', 'There is unsaved text. Close the app?'), detail: L('Draft tài liệu được giữ cục bộ; file trên đĩa chỉ đổi khi bạn chọn Lưu file. Hãy lưu cấu hình, tình huống và canvas cần giữ trước khi đóng.', 'Document drafts are kept in the app; files on disk change only when you choose Save file. Save any configurations, scenarios and canvas changes you want to keep before closing.') });
         if (answer === 1) event.preventDefault();
       });
       try { await window.loadURL(origin); window.show(); log('window ready'); }

@@ -1,3 +1,4 @@
+import { language } from './ui-helpers';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -102,7 +103,7 @@ test('behaviour test browser: AGENTS.md area only, a sample set, a copied folder
     // The run is kept with the pair, and the language switch changes the view at once.
     await page.reload(); await goTab(page, 'diff'); await page.locator('.recent button').first().click();
     await page.getByTestId('behavior').locator('tbody .verdict').first().waitFor();
-    await page.locator('#rail').getByRole('button', { name: 'English' }).click();
+    await language(page, 'en');
     assert.deepEqual(await page.getByTestId('behavior').locator('tbody .verdict').allInnerTexts(), ['B better', 'B better']);
     assert.deepEqual(errors, []);
   } finally {

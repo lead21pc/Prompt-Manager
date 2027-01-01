@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, classicCompare, goTab } from './ui-helpers';
+import { addFolder, classicCompare, goTab, saveBoard } from './ui-helpers';
 import { fakeCli } from './fake-cli';
 
 test('Prompts from outside: pasted into Compare, checked by hand without AI, then by an installed command-line tool', { timeout: 90000 }, async () => {
@@ -46,7 +46,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     const report = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(report, /- \[x\] Không còn chỗ trống bỏ quên: CÓ VẤN ĐỀ\. Chưa điền tên/); assert.match(report, /- \[ \] Không có hai câu chống nhau: chưa xem/); assert.match(report, /Chưa chạy thử trên model nào/);
     // The same text finds its answers again after a restart; another text starts empty.
-    await page.reload(); await paste.fill(prompt); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.getByText('2/8 đã xem · 1 vấn đề').waitFor();
+    await saveBoard(page); await page.reload(); await goTab(page, 'audit'); await paste.fill(prompt); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.getByText('2/8 đã xem · 1 vấn đề').waitFor();
     await paste.fill('Bản B'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.locator('[data-question=lost]').waitFor();
     // Comparing with B holds for that B only: with another B the answer is an earlier check and counts nowhere.
     const lost = hand.locator('[data-question=lost]'); await lost.getByRole('button', { name: 'Ổn', exact: true }).click(); await hand.getByText('3/9 đã xem · 1 vấn đề').waitFor();

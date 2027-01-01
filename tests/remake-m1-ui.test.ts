@@ -11,7 +11,7 @@ import { fakeCli } from './fake-cli';
 async function within(promise: Promise<void>) { let timer: ReturnType<typeof setTimeout>; try { await Promise.race([promise, new Promise<void>((_r, reject) => { timer = setTimeout(() => reject(new Error('fixture request did not arrive')), 10000); })]); } finally { clearTimeout(timer!); } }
 function gate() { let release!: () => void; const promise = new Promise<void>(r => { release = r; }); return { promise, release }; }
 
-test('remake M1: real view unmount/remount preserves shared buffers, per-file prompt runs, comparison opinions and operation sessions', { timeout: 150000 }, async () => {
+test('remake M1 controller regression: real view unmount/remount preserves shared buffers, per-file prompt runs, comparison opinions and operation sessions', { timeout: 150000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-remake-session-')), root = path.join(directory, 'files'), bin = path.join(directory, 'bin');
   fs.mkdirSync(root); fs.writeFileSync(path.join(root, 'a.md'), 'Hello {{name}}. Keep every rule.'); fs.writeFileSync(path.join(root, 'b.md'), 'Hello {{name}}. Keep some rules.');
   const beforePath = process.env.PATH;
@@ -48,7 +48,7 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } }); page.setDefaultTimeout(10000);
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error' && /cannot update|maximum update|unmounted component/i.test(m.text())) errors.push(m.text()); });
     const puts: string[] = [], firstDraftObserved = gate(); page.on('request', r => { if (r.method() === 'PUT' && /\/documents\/[^/]+\/draft$/.test(r.url())) { puts.push(r.url()); firstDraftObserved.release(); } });
-    await page.goto(base + '/__remake_session');
+    await page.goto(base + '/__remake_session?controller=1');
     await page.waitForFunction(() => window.sessionHarness?.workspaces.length && !window.sessionHarness.busy);
     const open = async (id: string) => { await page.evaluate(id => window.sessionHarness.openDocument(id), id); await page.waitForFunction(id => window.sessionHarness.opened?.document.id === id, id); };
     const toggle = () => page.getByRole('button', { name: 'toggle views', exact: true }).click();
@@ -83,7 +83,7 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     await page.waitForFunction(() => window.sessionHarness.operationModel.selections.length === 1 && !!window.sessionHarness.operationModel.provider);
     block('explain'); await page.evaluate(() => { void window.sessionHarness.operationModel.run(); }); await within(started.promise);
     await toggle(); finish.release(); hold = '';
-    await page.waitForFunction(() => window.sessionHarness.operationModel.response?.result?.operation === 'explain');
+    await page.waitForFunction(() => window.sessionHarness.operationModel.response?.result?.operation === 'explain').catch(async error => { const state = await page.evaluate(() => { const o = window.sessionHarness.operationModel; return { response: o.response, error: o.error, busy: o.busy, provider: o.provider, model: o.model, selections: o.selections, workspace: window.sessionHarness.active }; }); throw new Error(`${error.message} ${JSON.stringify(state)}`); });
     await toggle(); assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
     await page.getByRole('button', { name: 'remount layout', exact: true }).click();
     assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
@@ -92,7 +92,7 @@ test('remake M1: real view unmount/remount preserves shared buffers, per-file pr
     await page.getByTestId('audit-surface').getByRole('button', { name: 'Đóng vùng Kiểm tra', exact: true }).click();
     assert.equal(await page.getByTestId('audit-surface').count(), 0);
     finish.release(); hold = ''; await page.waitForFunction(() => window.sessionHarness.operationModel.response?.result?.operation === 'explain');
-    await page.locator('#rail [data-tab=audit]').click(); await page.getByTestId('operation-output').waitFor();
+    await page.getByRole('button', { name: 'operation', exact: true }).click(); await page.getByTestId('operation-output').waitFor();
     assert.match(await page.getByTestId('operation-output').innerText(), /retained operation result/);
     block('explain'); await page.evaluate(() => { void window.sessionHarness.operationModel.run(); }); await within(started.promise);
     await toggle(); await page.evaluate(() => window.sessionHarness.operationModel.setUserRequest('new request invalidates the old response'));

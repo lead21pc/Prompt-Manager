@@ -14,11 +14,11 @@ export { emptyComparison, tick } from '../sessions/comparison-selection';
 export type { ComparisonSelection } from '../sessions/comparison-selection';
 
 function Splitter() {
-  const { L, split } = useUi(), bar = useRef<HTMLDivElement>(null), drag = useRef<{ y: number; height: number; zoom: number } | null>(null);
+  const { L } = useUi(), { split, setModuleSplit } = useWorkspaceSession(), bar = useRef<HTMLDivElement>(null), drag = useRef<{ y: number; height: number; zoom: number } | null>(null);
   const top = () => (bar.current!.closest('.pair')!.querySelector('.sides') as HTMLElement);
   function size(height: number, save: boolean) {
     const pair = bar.current!.closest('.pair') as HTMLElement, next = Math.round(Math.max(150, Math.min(pair.clientHeight - 260, height)));
-    pair.style.setProperty('--top', `${next}px`); if (save) setSettings({ split: next });
+    pair.style.setProperty('--top', `${next}px`); if (save) { if (setModuleSplit) setModuleSplit(next); else setSettings({ split: next }); }
   }
   const at = (e: React.PointerEvent) => drag.current!.height + (e.clientY - drag.current!.y) / drag.current!.zoom;
   return <div ref={bar} className="splitter" role="separator" tabIndex={0} aria-orientation="horizontal" aria-valuemin={150} aria-valuenow={split || undefined} title={L('Kéo để đổi chiều cao, bấm đúp để về mặc định', 'Drag to change the height, double-click to reset')} aria-label={L('Chiều cao khung chọn file', 'Height of the file picker')}
@@ -33,7 +33,7 @@ const LABEL = { left: 'A', right: 'B' } as const;
 export default function ComparisonPanel() {
   const {
     setOperationDiff: onFact, comparisonModel: model, comparison: selection, setComparison: setSelection, everything: documents,
-    folder, openLog
+    folder, openLog, sendToAudit
   } = useWorkspaceSession();
   const {
     L, say, when, n, adv, recorded, histories,
@@ -69,7 +69,7 @@ export default function ComparisonPanel() {
         return <div key={side} className="box side" data-side={label} data-over={over === side || undefined}
           onDragOver={e => { if (e.dataTransfer.types.includes(FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(side); } }}
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(''); }}
-          onDrop={e => { const id = e.dataTransfer.getData(FILE_DRAG); if (id) { e.preventDefault(); setOver(''); setSelection(previous => put(previous, side, id)); } }}>
+          onDrop={e => { const id = e.dataTransfer.getData(FILE_DRAG); if (id) { e.preventDefault(); e.stopPropagation(); setOver(''); setSelection(previous => put(previous, side, id)); } }}>
           <div className="name"><b>{label}</b><select aria-label={`${L('Tài liệu', 'Document')} ${label}`} value={value.documentId}
             onChange={e => changeSide(side, { ...value, documentId: e.target.value, revisionId: '' })}>
             <option value="">{L('Văn bản dán', 'Pasted text')}</option>
@@ -101,7 +101,7 @@ export default function ComparisonPanel() {
         <p>{ready ? L('Bấm So sánh A/B để xem thay đổi ở đây.', 'Press Compare A/B to see the changes here.') : L('Chọn đủ hai bản để so sánh. Hai file có thể nằm ở hai thư mục khác nhau.', 'Pick two versions to compare. The two files may come from different folders.')} <small>{L(`Đã chọn ${n(selection.candidates.length)} file.`, `${n(selection.candidates.length)} ${selection.candidates.length === 1 ? 'file' : 'files'} selected.`)} {L('File được đọc từ đĩa, không dùng bản nháp chưa lưu.', 'Files are read from disk, not from your unsaved draft.')}</small></p>
         {!!pairs.length && !comparing && <div className="recent"><strong>{L('Cặp gần đây', 'Recent pairs')}</strong>{pairs.slice(0, 5).map(p => <button key={pairKey(p)} onClick={() => void openPair(p)}>{pairName(p)}</button>)}</div>}
       </div> : <CompareDashboard key={`${result.left.contentHash} ${result.right.contentHash}`} result={result} heads={heads} record={actions}
-        whole={<PhysicalDiff diff={result} onUse={adv ? () => setSettings({ tab: 'audit' }) : undefined} onFact={id => onFact({ ...diff, factIds: [id] })} heads={heads} actions={<></>} />} />}
+        whole={<PhysicalDiff diff={result} onUse={adv ? () => sendToAudit ? sendToAudit() : setSettings({ tab: 'audit' }) : undefined} onFact={id => onFact({ ...diff, factIds: [id] })} heads={heads} actions={<></>} />} />}
     </div>
   </section>;
 }

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
-import { addFolder, goTab } from './ui-helpers';
+import { language, saveBoard, addFolder, advanced, goTab } from './ui-helpers';
 
 process.env.PROMPT_MANAGER_NO_LISTEN = '1'; process.env.NODE_ENV = 'production'; delete process.env.GEMINI_API_KEY;
 // The server module reads this path once, so all tests in this file share one settings file.
@@ -25,7 +25,7 @@ async function open(files: Record<string, string>, db?: unknown) {
   const close = async () => { await browser.close(); await new Promise<void>(r => server.close(() => r())); fs.rmSync(directory, { recursive: true, force: true }); };
   return { directory, root, base, page, errors, close };
 }
-const area = async (page: Page, kind: string) => { await goTab(page, 'home'); await page.locator(`[data-area=${kind}]`).click(); };
+const area = async (page: Page, kind: string) => { await goTab(page, 'home'); await page.locator(`[data-area=${kind}]`).click(); await goTab(page, 'edit'); };
 const list = (page: Page) => page.locator('.files > fieldset > .tree').getByRole('button');
 const waitUntil = async (what: string, ready: () => Promise<boolean> | boolean) => { for (let i = 0; i < 60; i++) { if (await ready()) return; await new Promise(r => setTimeout(r, 100)); } assert.fail(what); };
 
@@ -37,13 +37,13 @@ test('v0.2 browser: three areas, create and sort files, drafts that survive a cl
     assert.ok((await page.locator('.dial strong + span').allInnerTexts()).every(caption => caption.length > 20));
     await addFolder(page, root); await list(page).first().waitFor();
     await area(page, 'prompt'); assert.match((await list(page).allInnerTexts()).join('|'), /linh tinh.*thư prompt|thư prompt.*linh tinh/s); assert.equal(await list(page).count(), 2);
-    assert.equal(await page.locator('#area').innerText(), 'Prompt / Megaprompt');
+    assert.equal(await page.locator('.studio-toolbar > strong').innerText(), 'Prompt / Megaprompt');
 
     // Creating never replaces, and the file goes to the chosen area. Changing the area leaves the file alone.
     const files = page.locator('.files'), name = files.getByLabel('Tên file mới'), editor = page.locator('.editor textarea');
     await name.fill('thư prompt.md'); await files.getByRole('button', { name: 'Tạo file' }).click(); await page.locator('#document-workspace > [role=alert]').waitFor(); assert.equal(fs.readFileSync(path.join(root, 'thư prompt.md'), 'utf8'), 'Viết cho {{tên}}.\n');
     await name.fill('mới/bài viết'); await files.getByRole('button', { name: 'Tạo file' }).click(); await editor.waitFor(); assert.ok(fs.existsSync(path.join(root, 'mới', 'bài viết.md')));
-    await page.getByLabel('Khu của file').selectOption('agents'); await page.locator('#area', { hasText: 'AGENTS.md' }).waitFor(); assert.equal(fs.readFileSync(path.join(root, 'mới', 'bài viết.md'), 'utf8'), '');
+    await page.getByLabel('Khu của file').selectOption('agents'); await page.locator('.studio-toolbar > strong', { hasText: 'AGENTS.md' }).waitFor(); assert.equal(fs.readFileSync(path.join(root, 'mới', 'bài viết.md'), 'utf8'), '');
 
     // The draft reaches the data folder; clearing the browser store loses nothing, and the file has not changed.
     await area(page, 'ci'); await list(page).filter({ hasText: 'Global' }).click(); await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('.editor textarea')?.value.includes('Ngắn gọn'));
@@ -103,14 +103,14 @@ test('regex browser: a timed-out own check and comparison filter leave the windo
     const checks = page.getByRole('group', { name: 'Bộ câu hỏi' }).first(), hand = page.getByRole('region', { name: 'Tự kiểm tra', exact: true });
     await checks.getByLabel('Bộ câu hỏi').selectOption({ label: 'slow.checks.md' });
     await hand.getByRole('alert').filter({ hasText: 'Phép soát regex mất quá nhiều thời gian' }).waitFor();
-    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await language(page, 'en');
     await page.getByRole('region', { name: 'Check by hand', exact: true }).getByRole('alert').filter({ hasText: 'The regex check took too long' }).waitFor();
-    await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
+    await language(page, 'vi');
     await checks.getByLabel('Bộ câu hỏi').selectOption({ label: 'safe.checks.md' }); await hand.locator('.scan').waitFor();
     assert.match(await hand.locator('.scan').innerText(), /dòng 1/); assert.equal(await hand.getByRole('alert').count(), 0);
     await goTab(page, 'diff'); await page.getByLabel('Văn bản dán A').fill(text); await page.getByLabel('Văn bản dán B').fill(text + 'b');
     await page.getByRole('button', { name: 'So sánh A/B', exact: true }).click(); await page.getByRole('region', { name: 'Kết quả so sánh' }).waitFor();
-    await page.getByRole('button', { name: 'Nâng cao', exact: true }).click(); await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
+    await advanced(page); await page.getByRole('button', { name: 'Kỹ thuật', exact: true }).click();
     const tech = page.getByTestId('technical'); await tech.getByLabel('Lọc bằng regex').fill('^a*a*a*a*b$');
     await tech.getByRole('alert').filter({ hasText: 'Phép soát regex mất quá nhiều thời gian' }).waitFor();
     await tech.getByLabel('Lọc bằng regex').fill('b$'); await tech.getByText(/Khớp 1 \/ 1 chỗ/).waitFor();

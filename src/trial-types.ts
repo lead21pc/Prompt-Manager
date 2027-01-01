@@ -1,5 +1,6 @@
 import type { ComparisonProvenance, ComparisonSource } from './workspace-types';
 import type { ComparisonSelection } from './sessions/comparison-selection';
+import type { GraphSnapshot } from './graph';
 
 export const SURFACES = ['delta', 'reader', 'home', 'diff', 'audit', 'log', 'ver', 'lib', 'set', 'plug', 'config', 'scenario', 'trial'] as const;
 export type Surface = typeof SURFACES[number];
@@ -28,7 +29,7 @@ export type CanvasSnapshot = {
   viewport: { x: number; y: number; zoom: number }; comparison: ComparisonSelection;
   configId: string; scenarioId: string; manifestId: string;
 };
-export type SavedCanvas = { revision: number; snapshot: CanvasSnapshot };
+export type SavedCanvas = { revision: number; snapshot: CanvasSnapshot | GraphSnapshot };
 export type TrialStudio = { configs: TrialConfig[]; scenarios: TrialScenario[]; manifests: TrialManifest[]; canvas: SavedCanvas | null };
 export type PrepareTrial = {
   name: string; confirmed: boolean; configId: string; configRevision: number; scenarioId: string; scenarioRevision: number;

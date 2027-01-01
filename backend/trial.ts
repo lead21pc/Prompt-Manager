@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { isSurface, SURFACES } from '../src/trial-types';
+import { validateGraph } from '../src/graph';
+import type { GraphSnapshot } from '../src/graph';
 import type { CanvasItem, CanvasSnapshot, PrepareTrial, SavedCanvas, TrialConfig, TrialConfigInput, TrialManifest, TrialRecord, TrialScenario, TrialScenarioInput, TrialStudio } from '../src/trial-types';
 
 const bad = (message: string): never => { throw new WorkspaceError(message); };
@@ -113,7 +115,8 @@ export class TrialStore {
       this.write(prefix + 'manifest:' + result.id, result); return result;
     });
   }
-  private canvas(value: any): CanvasSnapshot {
+  private canvas(value: any): CanvasSnapshot | GraphSnapshot {
+    if (value?.version === 2) { try { return validateGraph(value); } catch { return bad('Canvas graph không hợp lệ.'); } }
     object(value); if (value.version !== 1) bad('Phiên bản canvas không hỗ trợ; không ghi đè.');
     if (!Array.isArray(value.nodes) || value.nodes.length > 500 || !Array.isArray(value.active) || value.active.length > 500) bad('Danh sách node không hợp lệ.');
     const nodes = value.nodes.map((n: any) => { object(n); return { id: item(n.id), position: { x: coordinate(n.position?.x), y: coordinate(n.position?.y) }, width: coordinate(n.width, 200, 10000), ...(n.height == null ? {} : { height: coordinate(n.height, 100, 10000) }), ...(n.zIndex == null ? {} : { zIndex: coordinate(n.zIndex, 0) }) }; });
@@ -132,6 +135,7 @@ export class TrialStore {
       const old = this.read<SavedCanvas>(key);
       if (old) { if (!old.revision || !Number.isSafeInteger(old.revision)) throw new WorkspaceError('Canvas hỏng; không ghi đè.', 500); this.canvas(old.snapshot); }
       if ((old?.revision || 0) !== body.expectedRevision) throw new WorkspaceError('Canvas đã đổi ở phiên khác. Bố cục đang mở được giữ nguyên; tải lại trước khi lưu.', 409);
+      if (old?.snapshot.version === 1 && snapshot.version === 2) this.store.db.prepare('INSERT OR IGNORE INTO state(key,value) SELECT ?,value FROM state WHERE key=?').run(this.prefix(workspaceId) + 'canvas:legacy:v1', key);
       const result = { revision: body.expectedRevision + 1, snapshot }; this.write(key, result); return result;
     });
   }

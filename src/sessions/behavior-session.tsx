@@ -17,7 +17,8 @@ const SET = 'pm-behavior-set', SAMPLE = 'pm-behavior-sample', ATTEMPTS = 'pm-beh
 const order = (run: BehaviorRun) => Array.from({ length: run.attempts }, (_, i) => run.tests.flatMap((_t, test) => (['a', 'b'] as Side[]).map(side => ({ test, side, attempt: i + 1 })))).flat();
 const answered = (run: BehaviorRun, c: { test: number; side: Side; attempt: number }) => run.calls.some(x => x.test === c.test && x.side === c.side && x.attempt === c.attempt && !x.error);
 
-export function useBehaviorSession({ left, right, leftHash, rightHash, workspaceId, documents, created }: {
+export function useBehaviorSession({ left, right, leftHash, rightHash, workspaceId, documents, created, active }: {
+  active?: boolean;
   left: ComparisonSource | undefined; right: ComparisonSource | undefined; leftHash: string; rightHash: string; workspaceId: string;
   documents: WorkspaceDocument[]; created: (workspaceId: string, id: string) => Promise<void>;
 }) {
@@ -47,7 +48,7 @@ export function useBehaviorSession({ left, right, leftHash, rightHash, workspace
     if (tab !== 'diff' || !left || !right) return;
     api<{ workspaces: Workspace[] }>('/workspaces').then(r => setFolders(r.workspaces), e => setError(toMessage(e)));
     api<ChangelogEntry[]>(`/changelog/entries?workspaceId=${encodeURIComponent(workspaceId)}`).then(setEntries, () => setEntries([]));
-  }, [tab, workspaceId]);
+  }, [tab, workspaceId, active]);
   useEffect(() => {
     if (!left || !right) return;
     api<BehaviorRun[]>(`/behavior/runs?workspaceId=${encodeURIComponent(workspaceId)}&left=${leftHash}&right=${rightHash}`).then(r => { setRuns(r); setShownId(id => id || r[0]?.id || ''); }, () => setRuns([]));

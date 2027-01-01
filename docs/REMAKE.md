@@ -6,7 +6,7 @@ Bản cũ v0.5.0 giữ nguyên ở `../Prompt-Manager`, baseline `9702aa89178ea8
 
 Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recovery, diff, phiên bản, changelog và transport hiện có. M0/M1 không đổi schema hay thêm dependency. Giao diện kế thừa còn hoạt động trong lúc chuẩn bị thay bố cục.
 
-Đích giao diện là Xưởng tự do kiểu ComfyUI, Editor kiểu KSampler. Vùng đọc/sửa lớn có thể tách thành node và gắn lại. Hai ô thêm/bớt chỉ hiển thị delta được phân giải từ A/B đầy đủ, căn hàng theo cụm. Đầu vào chạy thử vẫn là A/B đầy đủ. Node cấu hình và tình huống riêng; phiên thử xác định loại tài liệu, nguồn, cấu hình và kết quả. AGENTS.md chạy CLI hoặc so phản hồi qua API với ý nghĩa bằng chứng tách biệt; custom instructions và prompt dùng đúng vùng chỉ dẫn/tin nhắn trên trình duyệt. Cảm hứng: [system-prompt](https://github.com/codyadam/system-prompt), [ChainForge](https://github.com/ianarawjo/ChainForge).
+Đích giao diện là Xưởng tự do kiểu ComfyUI dành cho văn bản: thanh gọn mở drawer, kéo các template module cần dùng vào board, nhiều instance và cổng nối theo chức năng. Soạn, So sánh, Kiểm tra, Phiên bản và Testing là các module riêng. Vùng đọc/sửa lớn có thể tách thành node và gắn lại. Hai panel thêm/bớt chỉ hiển thị delta được phân giải từ A/B đầy đủ; có thể tách từng panel, hoặc dùng template 2×2 với hai bản nguyên văn và hai bản diff tương ứng. Đầu vào Testing vẫn là A/B đầy đủ. Node cấu hình và tình huống riêng; M3 chỉ lưu manifest phiên thử đã chuẩn bị. Những bước chạy/trace mới thuộc các mốc sau. Cảm hứng: [system-prompt](https://github.com/codyadam/system-prompt), [ChainForge](https://github.com/ianarawjo/ChainForge).
 
 ## Milestone và điều kiện đạt
 
@@ -14,8 +14,8 @@ Giữ TypeScript, React, Electron, SQLite, kho snapshot, cơ chế draft/recover
 | --- | --- |
 | M0 | Giữ hai bản chạy riêng; nhận diện remake 0.1.0; sao lưu/đối chiếu hash và phục hồi thử; kiểm chứng workspace, revision, draft, recovery, changelog, version và dữ liệu thử. |
 | M1 | Tách chủ sở hữu phiên/buffer/hàng ghi khỏi view; các view chung một buffer và một hàng ghi; chọn nguồn và thao tác sống độc lập với việc tháo/gắn view; giữ hành vi cũ và kiểm thử unmount/remount, chuyển tài liệu, restart, xung đột. |
-| M2 | Toàn bộ UI dùng canvas làm màn hình chính; khay bên ngoài kéo công cụ/tài liệu vào thành node; Editor và các vùng tách/gắn, hai vùng delta căn hàng. |
-| M3 | Node cấu hình, tình huống, manifest phiên thử lưu trữ. |
+| M2 | Canvas là màn hình chính, thanh gọn mở drawer; template module nhiều instance; nối/ngắt/đổi dây theo chức năng; vùng đọc/sửa và diff độc lập, tách/gắn, template 2×2. |
+| M3 | Mỗi instance cấu hình/tình huống/Testing có đầu vào riêng; lưu graph, draft form và manifest đã chuẩn bị; phục hồi đúng workspace, chặn ghi đè và giữ dữ liệu v1. |
 | M4 | Liên kết nơi cài đặt, đối chiếu phiên bản thực tế và trace file cấu hình. |
 | M5 | Test drive AGENTS.md qua CLI/API. |
 | M6 | Trình duyệt ngoài. |
@@ -96,7 +96,7 @@ Kiểm chứng M2:
 - Hồi quy M1 giữ phản hồi đến muộn, prompt từng tài liệu, kiểm từng phần và vòng behavior khi tháo/gắn toàn bộ view. Hai bài UI kế thừa đổi selector từ textarea đầu trang sang `textarea[data-document]`; giữ nguyên các kiểm tra nội dung, lưu, tìm kiếm, cuộn và vùng chọn.
 - Bản v0.5.0 tại `../Prompt-Manager` vẫn sạch ở `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Không mở/migrate hồ sơ thật để kiểm thử M2; các bài chạy bằng thư mục/profile fixture riêng.
 
-## M2 sửa phạm vi · toàn ứng dụng là một xưởng canvas
+## M2 checkpoint 4fe59af · shell canvas trước lần sửa module
 
 Theo yêu cầu sửa đã được duyệt, `App.tsx` bỏ shell chuyển trang và đưa canvas lên màn hình chính. Thanh đầu, khay bên ngoài, thanh công cụ, nền chấm, node và vùng gắn cạnh được bố trí lại theo demo. Giá trị `tab` đã lưu vẫn được đọc để tập trung công cụ tương ứng; không còn dùng nó để thay toàn bộ màn hình.
 
@@ -120,9 +120,11 @@ Kết quả kiểm chứng bản sửa hoàn chỉnh:
 
 Giới hạn giữ nguyên: vị trí node, cách gắn, nguồn dán và phiên RAM chưa được hứa phục hồi sau restart; draft/recovery và dữ liệu đã lưu dùng cơ chế cũ. Không mở/migrate hồ sơ thật để thử UI. Node cấu hình/tình huống và manifest phiên thử bền vững thuộc M3; chưa triển khai trong lần sửa UI này. Chưa thử provider/model thật, đóng gói EXE, migration Local Storage, push, tag hoặc release.
 
-## M3 · cấu hình, tình huống và manifest phiên thử bền vững
+## M3 checkpoint e2fa4ac · dữ liệu bền vững, UI hub đã được yêu cầu sửa
 
 M3 tiếp tục trên nền toàn bộ UI canvas ở `4fe59afe3481433b256a52e5510228ab25ea8195`. Khay **Chuẩn bị phiên thử** có ba mục kéo vào canvas: **Cấu hình chạy**, **Tình huống thử**, **Phiên thử đã lưu**. Mỗi mục vẫn là một vùng tách/gắn của chủ phiên, không tạo controller hoặc engine chạy mới. Editor hiện tên cấu hình/tình huống đã chọn và mở node chuẩn bị manifest; các đường nối thể hiện đầu vào khi các node nổi cùng mở.
+
+Đây là mô tả lịch sử của checkpoint `e2fa4acef352709272446765731f80f45c4de0f9`. Người dùng đã bác bỏ thanh bên lớn, module đơn instance và dây mang tính minh họa quanh Editor. Các bảo đảm dữ liệu tiếp tục được giữ; thiết kế UI hiện tại được mô tả ở phần sửa M2/M3 dưới đây.
 
 - Cấu hình lưu tên, loại tài liệu, tuyến thử, tham chiếu provider/model, effort, nền tảng đích và workspace mẫu. AGENTS.md dùng CLI hoặc API; CI/prompt dùng trình duyệt ngoài/tích hợp. CLI test drive và API so phản hồi có ý nghĩa bằng chứng riêng; API không chứng minh agent đã đọc file từ đĩa. Chỉ lưu các trường được cho phép, không sao chép cấu hình AI hay API key vào record/manifest.
 - Tình huống lưu tên, nhiệm vụ/đầu vào và tiêu chí đánh giá. Có nhiều cấu hình/tình huống theo từng workspace; **Lưu cấu hình** và **Lưu tình huống** là thao tác ghi rõ ràng. Đóng node, tách/gắn hoặc chuyển workspace giữ buffer đang sửa trong RAM. Lỗi ghi giữ nguyên form. Khi có yêu cầu ghi đang chờ, quay lại workspace không được mở khóa form trước phản hồi. Khi thoát với form chưa lưu, ứng dụng cảnh báo phần đó sẽ mất.
@@ -143,3 +145,23 @@ Kết quả bản M3 hoàn chỉnh ngày 2026-12-31 (commit chứa cập nhật 
 - TypeScript, build web/backend, desktop compile và `node desktop/launch.mjs --check` đạt. Cảnh báo bundle lớn vẫn còn như trước.
 - **122/122 backend, 24/24 trình duyệt, 14/14 Electron đạt; không skip.** Log: `.cache/m3-verified-backend.log`, `.cache/m3-verified-ui.log`, `.cache/m3-verified-desktop.log`, `.cache/m3-verified-launcher.log`. Các bài provider/CLI dùng fixture cục bộ; không gọi model thật.
 - Checkout legacy vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`; không dùng hồ sơ thật để kiểm thử M3. Không đổi dependency/schema/định dạng dữ liệu cũ. Chưa push, tag, release hoặc đóng gói EXE. M4 trở đi chưa triển khai.
+
+## Sửa M2/M3 · module nhiều instance và dây nối theo chức năng
+
+Triển khai theo đính chính của người dùng: canvas là bàn làm việc chính cho văn bản, thanh trái 48 px chỉ mở một drawer khi cần. Drawer Module tạo instance, Template kéo cả nhóm, Tài liệu quản lý workspace/file; Cài đặt, Thư viện, Nhật ký và Plugin mở riêng. Drawer đóng sẽ trả không gian cho board, có thể kéo rộng khi đọc đường dẫn hoặc cấu hình dài.
+
+- Soạn, Đọc/sửa, So sánh, Kiểm tra, Phiên bản, Cấu hình chạy, Tình huống và Testing là các module riêng, có thể tạo nhiều instance. Mỗi Compare có cặp A/B, ứng viên, phân tích, lựa chọn agent và chiều cao khung chọn riêng; mỗi Editor có vùng chọn, preview và phiên prompt riêng. Các editor cùng tài liệu vẫn dùng chung buffer và một `DraftWriter` theo document ID.
+- Cổng có chức năng cụ thể: văn bản đầy đủ, file đã lưu, vùng chọn, kết quả so sánh, cấu hình và tình huống. Có thể kéo dây, đổi đầu dây, chọn đầu vào bằng danh sách hoặc ngắt dây; sai kiểu, vòng nối và đầu vào trùng bị chặn. Đổi tab/focus không tự suy dây. Các lệnh Đưa sang Kiểm tra tạo đúng dây mà người dùng vừa yêu cầu.
+- Template Soạn, So sánh hai phía, So sánh 2×2 và Chuẩn bị phiên thử tạo các nhóm độc lập. Template 2×2 đặt A/B nguyên văn phía trên, phần bớt/thêm tách thành hai node phía dưới; module So sánh đứng riêng. Testing nhận trực tiếp A/B đầy đủ cùng cấu hình/tình huống, không cần Editor hoặc Compare. Không dùng delta làm chỉ dẫn đầy đủ của manifest.
+- Đóng panel giữ controller, buffer, DOM và yêu cầu đang chờ. Tách/gắn giữ textarea, vùng chọn và cuộn; tháo/gắn toàn bộ view board cũng giữ phiên. Xóa instance là thao tác riêng, có xác nhận khi có form chưa lưu và bị chặn khi đang ghi record của instance đó. Audit kiểm draft dùng chung trước khi áp dụng đề xuất; chỉ nút Lưu file mới đổi file gốc.
+- Lưu canvas ghi snapshot v2 gồm instance, cổng nối, vị trí, kích thước, cách gắn, node mở/đóng, viewport, nguồn đầy đủ và draft form. Lưu cấu hình/tình huống là thao tác riêng; form đang sửa không trở thành record đầu vào hợp lệ của Testing. Manifest vẫn bất biến, `prepared`, `execution: null`.
+- Đọc được canvas v1; ID Editor hub cũ được chuyển thành module So sánh để giữ nguồn cũ. Lần ghi v2 đầu tiên giữ nguyên giá trị SQLite cũ tại `studio:m3:<workspaceId>:canvas:legacy:v1` trong cùng transaction. Schema SQLite vẫn là 5; không thay dependency, API provider, định dạng draft/recovery/revision/snapshot hay record manifest cũ. Metadata hỏng, ghi lỗi hoặc xung đột revision không reset dữ liệu.
+- Board và form thuộc đúng workspace. Chuyển workspace không để phản hồi ghi đến muộn sửa nhầm node cùng ID của workspace khác. Mở Nhật ký hoặc file do behavior tạo không đổi workspace của board. Khôi phục nguồn trên board không tự mở lại thư mục người dùng đã đóng trong danh sách.
+
+Kiểm chứng dùng Edge, Electron, SQLite và HTTP thật với thư mục/profile fixture riêng. `tests/remake-graph.test.ts` kiểm graph/port/migration/transaction; `remake-graph-ui.test.ts` kiểm kéo template, di chuyển/resize, dây thật và Testing độc lập; `remake-graph-editor-ui.test.ts` kiểm một writer, nhiều file, phản hồi lưu muộn, BOM/CRLF và xung đột; `remake-graph-owner-ui.test.ts` kiểm tháo/gắn cả view trong StrictMode; `remake-graph-storage-ui.test.ts` kiểm form nhiều instance, lỗi ghi, revision và workspace; `remake-graph-desktop.test.ts` kiểm hồ sơ v1, bản sao nguyên byte, form trên board, hộp thoại native và restart tiến trình thật.
+
+Các bài UI cố định quanh hub (`remake-m2-ui`, `remake-canvas-shell-ui`, `remake-m3-ui`) và hai bài Electron bố cục cũ được thay bằng nhóm graph trên. Bộ hồi quy engine, editor, tìm kiếm/cuộn/vùng chọn, version, changelog, behavior, prompt, regex, export, plugin, VI/EN và kích thước cửa sổ tiếp tục chạy. Harness M1 kiểm trực tiếp controller gốc; bài graph-owner kiểm vòng đời của controller instance trong shell mới. Các thao tác phục hồi bố cục trong test dùng Lưu canvas rõ ràng.
+
+Kết quả ngày 2027-01-01: **127/127 backend, 25/25 trình duyệt, 13/13 Electron đạt; không skip.** TypeScript, build web/backend, desktop compile và launcher fingerprint đạt. Log local: `.cache/graph-verified-backend.log`, `.cache/graph-verified-ui.log`, `.cache/graph-verified-desktop.log`, `.cache/graph-final-lint.log`, `.cache/graph-launcher.log`. Checkout legacy được kiểm lại, vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Các lần gọi provider/CLI đều dùng fixture cục bộ.
+
+Chưa làm M4, chưa thử model/provider thật hoặc hồ sơ người dùng thật, chưa đóng gói EXE, push, tag hay release. UI chạy được qua launcher hiện có; ảnh fixture 1920×1080 tại `.cache/graph-quad.png` minh họa template 2×2.

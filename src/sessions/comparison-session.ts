@@ -20,7 +20,8 @@ const recentPairs = () => { const list = stored<any>(PAIRS, []); return (Array.i
 export const pairKey = (p: RecentPair) => [p.left, p.right].map(s => `${s.documentId}/${s.revisionId}`).join(' ');
 
 
-export function useComparisonSession({ selection, setSelection, documents, load, onLoaded, onFact, onRecorded }: {
+export function useComparisonSession({ selection, setSelection, documents, load, onLoaded, onFact, onRecorded, publishContext = true }: {
+  publishContext?: boolean;
   onRecorded: (change: RecordedChange) => void;
   selection: ComparisonSelection; setSelection: React.Dispatch<React.SetStateAction<ComparisonSelection>>;
   documents: WorkspaceDocument[]; load: (workspaceIds: string[]) => Promise<WorkspaceDocument[]>;
@@ -30,7 +31,7 @@ export function useComparisonSession({ selection, setSelection, documents, load,
   const [recorded, setRecorded] = useState('');
   const [histories, setHistories] = useState<Record<string, Revision[]>>({});
   const [result, setResult] = useState<DocumentComparison | null>(null);
-  useEffect(() => setPluginContext({ comparison: result || undefined }), [result]);
+  useEffect(() => { if (publishContext) setPluginContext({ comparison: result || undefined }); }, [result, publishContext]);
   const [error, setError] = useState<Message>('');
   const [stale, setStale] = useState(false);
   const [comparing, setComparing] = useState(false);

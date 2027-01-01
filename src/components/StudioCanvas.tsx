@@ -1,231 +1,148 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Background, Controls, Handle, NodeResizer, Position, ReactFlow, ReactFlowProvider, useUpdateNodeInternals } from '@xyflow/react';
+import { Background, Controls, Handle, NodeResizer, Position, ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { NodeProps, ReactFlowInstance, XYPosition } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import '../studio.css';
 import '../canvas-app.css';
-import { api } from '../api';
+import '../graph.css';
 import { useWorkspaceSession } from '../sessions/WorkspaceSession';
-import { AREAS, setSettings, toMessage, useUi } from '../settings';
-import type { Message, Pair, Tab } from '../settings';
-import { isSurface, SURFACES } from '../sessions/studio-session';
-import type { CanvasItem, Placement, StudioNode, Surface } from '../sessions/studio-session';
-import type { ComparisonSide, SideName } from '../sessions/comparison-selection';
+import { AREAS, setSettings, useUi } from '../settings';
+import type { Pair, Tab } from '../settings';
+import type { StudioNode, Surface } from '../sessions/studio-session';
+import { MODULES, ports, emptySource, validConnection } from '../graph';
+import type { ModuleKind, Port } from '../graph';
 import { usePlugins } from '../plugin-host';
 import { live, textOf } from '../plugin-types';
 import { FILE_DRAG } from './FileTree';
-import StudioDelta from './StudioDelta';
-import { ConfigNode, ScenarioNode, ManifestNode } from './TrialNodes';
+import { ModuleRuntimeProvider, useModuleRuntime, useSourceContent, ComparisonModule, EditorModule, AuditModule } from './ModuleRuntime';
+import TrialModule from './TrialModule';
+import { api } from '../api';
+import VersionModule from './VersionModule';
+import ChangelogPanel from './ChangelogPanel';
+import { Slot } from './module-slots';
+import { keep, stored } from '../storage';
 
 export const STUDIO_DRAG = 'application/x-promptmanager-node';
-const TOOLS: { id: CanvasItem; tab: Tab; name: Pair; icon: string }[] = [
-  { id: 'home', tab: 'home', name: ['Trang đầu', 'Home'], icon: '⌂' },
-  { id: 'editor', tab: 'edit', name: ['Soạn', 'Write'], icon: '⌘' },
-  { id: 'diff', tab: 'diff', name: ['So sánh', 'Compare'], icon: '⇄' },
-  { id: 'audit', tab: 'audit', name: ['Kiểm tra', 'Audit'], icon: '◎' },
-  { id: 'log', tab: 'log', name: ['Nhật ký', 'Changelog'], icon: '≡' },
-  { id: 'ver', tab: 'ver', name: ['Phiên bản', 'Versions'], icon: '⑂' },
-  { id: 'lib', tab: 'lib', name: ['Thư viện', 'Library'], icon: '▤' },
-  { id: 'set', tab: 'set', name: ['Cài đặt', 'Settings'], icon: '⚙' },
-];
-const NAMES: Record<Surface | 'A' | 'B' | 'editor', Pair> = {
-  A: ['Bản A · nền', 'Source A · baseline'], B: ['Bản B · đề xuất', 'Source B · proposal'], editor: ['Editor chính', 'Main Editor'],
-  delta: ['Nội dung thay đổi', 'Changed content'], reader: ['Đọc / sửa', 'Read / edit'],
-  home: ['Workspace', 'Workspace'], diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'],
-  ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'], plug: ['Plugin', 'Plugin'],
-  config: ['Cấu hình chạy', 'Run configuration'], scenario: ['Tình huống thử', 'Trial scenario'], trial: ['Phiên thử đã lưu', 'Saved trials'],
+const NAMES: Record<ModuleKind, Pair> = {
+  source: ['Nguồn văn bản', 'Text source'], editor: ['Soạn', 'Write'], reader: ['Đọc / sửa', 'Read / edit'], diff: ['So sánh', 'Compare'],
+  delta: ['Diff hai phía', 'Two-sided diff'], 'delta-a': ['Diff A · phần bớt', 'Diff A · removed'], 'delta-b': ['Diff B · phần thêm', 'Diff B · added'],
+  audit: ['Kiểm tra', 'Audit'], ver: ['Phiên bản', 'Versions'], config: ['Cấu hình chạy', 'Run configuration'], scenario: ['Tình huống thử', 'Trial scenario'], trial: ['Testing · phiên thử', 'Testing · trial'],
+  home: ['Workspace', 'Workspace'], log: ['Nhật ký', 'Changelog'], lib: ['Thư viện', 'Library'], set: ['Cài đặt', 'Settings'], plug: ['Plugin', 'Plugin'],
 };
-type Source = { text: string; error: Message; loading: boolean };
-type ScrollPosition = { element: HTMLElement; top: number; left: number };
-type CanvasContext = {
-  hosts: Record<Surface, HTMLDivElement>; parking: HTMLDivElement; sources: Record<SideName, Source>;
-  positions: Map<Surface, ScrollPosition[]>; move: (surface: Surface, placement: Placement) => void;
-  close: (id: CanvasItem) => void; controls: React.ReactNode;
-};
-const Context = createContext<CanvasContext | null>(null);
-function useSource(side: ComparisonSide): Source {
-  const { everything } = useWorkspaceSession(), current = everything.find(d => d.id === side.documentId)?.currentHash || '';
-  const key = `${side.documentId}/${side.revisionId}/${current}`;
-  const [loaded, setLoaded] = useState<Source & { key: string }>({ key: '', text: '', error: '', loading: true });
-  useEffect(() => {
-    if (!side.documentId) return;
-    const abort = new AbortController(); setLoaded({ key, text: '', error: '', loading: true });
-    void api<{ content: string }>(side.revisionId ? `/revisions/${side.revisionId}` : `/documents/${side.documentId}`, undefined, undefined, abort.signal)
-      .then(data => { if (!abort.signal.aborted) setLoaded({ key, text: data.content.replace(/\r\n/g, '\n'), error: '', loading: false }); })
-      .catch(e => { if (!abort.signal.aborted) setLoaded({ key, text: '', error: toMessage(e), loading: false }); });
-    return () => abort.abort();
-  }, [key]);
-  return !side.documentId ? { text: side.text, error: '', loading: false } : loaded.key === key ? loaded : { text: '', error: '', loading: true };
-}
-function Slot({ surface }: { surface: Surface }) {
-  const { hosts, positions, parking } = useContext(Context)!, mounted = useRef<HTMLDivElement | null>(null);
-  const attach = useCallback((element: HTMLDivElement | null) => {
-    const host = hosts[surface];
-    if (!element) { if (host.parentElement === mounted.current) parking.appendChild(host); mounted.current = null; return; }
-    mounted.current = element; element.appendChild(host);
-    const restore = () => { if (host.parentElement === element) for (const p of positions.get(surface) || []) { p.element.scrollTop = p.top; p.element.scrollLeft = p.left; } };
-    restore(); requestAnimationFrame(restore);
-  }, [hosts, positions, parking, surface]);
-  return <div className="studio-slot" data-slot={surface} ref={attach} />;
-}
-function PlacementButtons({ surface }: { surface: Surface }) {
-  const { L, studioModel: { placement } } = useWorkspaceSession(), { move } = useContext(Context)!;
-  const choices: [Placement, string][] = [['embedded', L('Gắn vào Editor', 'Embed in Editor')], ['floating', L('Tách node', 'Detach node')], ['docked', L('Gắn cạnh', 'Dock beside canvas')]];
-  return <div className="studio-placement nodrag nopan" role="group" aria-label={surface === 'delta' ? L('Bố trí thay đổi', 'Change layout') : surface === 'reader' ? L('Bố trí vùng đọc/sửa', 'Reader layout') : L('Bố trí vùng làm việc', 'Surface layout')}>
-    {choices.map(([value, name]) => <button key={value} aria-pressed={placement[surface] === value} onClick={() => move(surface, value)}>{name}</button>)}
-  </div>;
-}
-function SourceNode({ side }: { side: SideName }) {
-  const { L, say, when, comparison, comparisonModel: model, everything, folder, studioModel } = useWorkspaceSession();
-  const { sources, move } = useContext(Context)!, value = comparison[side], name = side === 'left' ? 'A' : 'B', source = sources[side];
-  const change = (patch: Partial<ComparisonSide>) => model.changeSide(side, { ...value, ...patch });
-  return <div className="studio-source nodrag nopan nowheel" onDragOver={e => { if (e.dataTransfer.types.includes(FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
-    onDrop={e => { const id = e.dataTransfer.getData(FILE_DRAG); if (id && everything.some(d => d.id === id)) { e.preventDefault(); e.stopPropagation(); change({ documentId: id, revisionId: '' }); } }}>
-    <label>{L('Tài liệu', 'Document')} {name}<select aria-label={`${L('Nguồn canvas', 'Canvas source')} ${name}`} value={value.documentId} onChange={e => change({ documentId: e.target.value, revisionId: '' })}>
-      <option value="">{L('Văn bản dán', 'Pasted text')}</option>{everything.map(d => <option key={d.id} value={d.id}>{d.relativePath} · {folder(d.workspaceId)}{d.missing ? L(' (mất file)', ' (missing file)') : ''}</option>)}
-    </select></label>
-    {value.documentId && <select aria-label={`${L('Revision canvas', 'Canvas revision')} ${name}`} value={value.revisionId} onChange={e => change({ revisionId: e.target.value })}>
-      <option value="">{L('CURRENT · file trên đĩa', 'CURRENT · file on disk')}</option>{(model.histories[value.documentId] || []).map(r => <option key={r.id} value={r.id}>{when(r.observedAt)} · {r.id.slice(0, 8)}</option>)}
-    </select>}
-    <textarea aria-label={`${L('Bản đầy đủ', 'Complete source')} ${name}`} readOnly={!!value.documentId} value={source.text} spellCheck={false}
-      placeholder={source.loading ? L('Đang đọc…', 'Reading…') : L('Dán bản đầy đủ tại đây', 'Paste the complete source here')} onChange={e => change({ text: e.target.value })} />
-    {source.error && <p role="alert">{say(source.error)}</p>}<small>{source.text.length.toLocaleString()} {L('ký tự · bản đầy đủ', 'characters · complete source')}</small>
-    <button onClick={() => { studioModel.setReading(side); move('reader', 'docked'); }}>{L(`Mở bản ${name} đầy đủ`, `Read complete ${name}`)}</button>
-  </div>;
-}
-function FileNode({ documentId }: { documentId: string }) {
-  const { L, say, everything, comparison, comparisonModel, openDocument, studioModel } = useWorkspaceSession(), doc = everything.find(d => d.id === documentId);
-  const source = useSource({ documentId, revisionId: '', text: '' });
-  return <div className="studio-source nodrag nopan nowheel"><strong>{doc?.relativePath || documentId}</strong><small>CURRENT</small>
-    {source.error && <p role="alert">{say(source.error)}</p>}<textarea aria-label={L('Nội dung file nguồn', 'Source file content')} readOnly value={source.text} />
-    <div className="row">{(['left', 'right'] as const).map((side, i) => <button key={side} onClick={() => { comparisonModel.changeSide(side, { ...comparison[side], documentId, revisionId: '' }); studioModel.open(i ? 'B' : 'A', undefined, false); }}>{L('Dùng làm', 'Use as')} {i ? 'B' : 'A'}</button>)}
-      <button onClick={() => { setSettings({ tab: 'edit' }); void openDocument(documentId); }}>{L('Mở để sửa', 'Open to edit')}</button></div>
-  </div>;
-}
-function EditorNode() {
-  const { controls, move } = useContext(Context)!;
-  const { L, comparison, comparisonModel: { ready, comparing, compare, generation }, setComparison, studioModel: studio, trialModel: trial } = useWorkspaceSession();
-  return <><div className="studio-controls nodrag nopan">{controls}
-    <div className="studio-control"><span>{L('Nguồn A', 'Source A')}</span><strong>{comparison.left.documentId ? L('File / revision', 'File / revision') : L('Văn bản dán', 'Pasted text')}</strong></div>
-    <div className="studio-control"><span>{L('Nguồn B', 'Source B')}</span><strong>{comparison.right.documentId ? L('File / revision', 'File / revision') : L('Văn bản dán', 'Pasted text')}</strong></div>
-    <div className="studio-control"><span>{L('Đối chiếu', 'Comparison')}</span><strong>A → B</strong></div>
-    <div className="studio-control"><span>{L('Cấu hình phiên thử', 'Trial configuration')}</span><button onClick={() => studio.open('config')}>{trial.config.name || L('Chọn cấu hình', 'Choose configuration')}</button></div>
-    <div className="studio-control"><span>{L('Tình huống', 'Scenario')}</span><button onClick={() => studio.open('scenario')}>{trial.scenario.name || L('Chọn tình huống', 'Choose scenario')}</button></div>
-    <div className="row"><button className="go" disabled={!ready || comparing} onClick={() => { studio.open('delta', undefined, false); void compare(); }}>{comparing ? L('Đang phân giải…', 'Comparing…') : L('Phân giải A/B', 'Compare A/B')}</button>
-      <button disabled={!ready} onClick={() => { generation.current++; setComparison(c => ({ ...c, left: c.right, right: c.left, run: c.run + 1 })); }}>{L('Đổi A/B', 'Swap A/B')}</button>
-      <button onClick={() => { studio.setReading('document'); move('reader', 'docked'); }}>{L('Sửa tài liệu', 'Edit document')}</button><button onClick={() => studio.open('trial')}>{L('Chuẩn bị phiên thử', 'Prepare trial')}</button></div>
-    </div>{SURFACES.filter(id => studio.isOpen(id) && studio.placement[id] === 'embedded').map(surface => <div key={surface} className="studio-embedded"><Slot surface={surface} /></div>)}
-  </>;
+const CATALOG: ModuleKind[] = ['source', 'editor', 'reader', 'diff', 'delta', 'delta-a', 'delta-b', 'audit', 'ver', 'trial', 'config', 'scenario'];
+const TEMPLATES = [['write', 'Soạn văn bản', 'Write text'], ['compare', 'So sánh · hai phía', 'Compare · two sides'], ['quad', 'So sánh · 2×2', 'Compare · 2×2'], ['testing', 'Chuẩn bị phiên thử', 'Prepare a trial']] as const;
+type Drawer = 'modules' | 'templates' | 'files' | 'home' | 'set' | 'lib' | 'log' | 'plug' | null;
+function Connector({ port, direction }: { port: Port; direction: 'source' | 'target' }) {
+  const { lang } = useUi(), title = port.label.split(' / ')[lang === 'en' ? 1 : 0] || port.label;
+  return <div className={`module-port port-${port.type} port-${direction}`}><Handle id={port.id} type={direction} position={direction === 'source' ? Position.Right : Position.Left} data-port={port.id} data-direction={direction} /><span>{title}</span></div>;
 }
 function StudioNodeView({ id, data, selected }: NodeProps<StudioNode>) {
-  const { L, say, everything, studioModel } = useWorkspaceSession(), { close } = useContext(Context)!, update = useUpdateNodeInternals();
-  const { lang, plugin } = useUi(), selectedPlugin = usePlugins().plugins.find(p => p.manifest.id === plugin && live(p, 'tab'));
-  useEffect(() => { update(id); }, [studioModel.placement, studioModel.active, id, update]);
-  const role = data.role, source = role === 'A' || role === 'B', fileId = role.startsWith('file:') ? role.slice(5) : '';
-  const title = fileId ? everything.find(d => d.id === fileId)?.relativePath || L('File nguồn', 'Source file') : role === 'plug' && selectedPlugin ? textOf(selectedPlugin.manifest.contributes.tab!.title, lang) : say(NAMES[role as keyof typeof NAMES]);
-  return <article className={`studio-node studio-node-${source ? id : fileId ? 'file' : role}`}>
-    <NodeResizer isVisible={selected} minWidth={source || fileId ? 240 : 480} minHeight={180} />
-    <div className="studio-grip"><span aria-hidden="true">⠿</span><h2>{title}</h2><small>{source || fileId ? 'SOURCE' : role.toUpperCase()}</small><button className="nodrag nopan node-close" aria-label={`${L('Đóng node', 'Close node')} ${title}`} onClick={() => close(role)}>×</button></div>
-    <div className="studio-node-body nowheel">{source ? <SourceNode side={role === 'A' ? 'left' : 'right'} /> : fileId ? <FileNode documentId={fileId} /> : role === 'editor' ? <EditorNode /> : <Slot surface={role as Surface} />}</div>
-    {source || fileId || role === 'config' || role === 'scenario' ? <Handle type="source" position={Position.Right} isConnectable={false} /> : role === 'editor' ? <><Handle id="A" type="target" position={Position.Left} style={{ top: 85 }} isConnectable={false} /><Handle id="B" type="target" position={Position.Left} style={{ top: 130 }} isConnectable={false} /><Handle type="source" position={Position.Right} isConnectable={false} /></> : <Handle type="target" position={Position.Left} isConnectable={false} />}
+  const { say, L, studioModel: studio } = useWorkspaceSession(), title = `${say(NAMES[data.role])}${data.params.label ? ` · ${data.params.label}` : ''}`, p = ports(data.role);
+  return <article className={`studio-node studio-node-${data.role}`} data-module-kind={data.role} onPointerDownCapture={() => studio.select(id)}>
+    <NodeResizer isVisible={selected} minWidth={data.role === 'source' ? 260 : 360} minHeight={180} />
+    <div className="studio-grip"><span aria-hidden="true">⠿</span><h2>{title}</h2><small title={id}>{id.slice(0, 12)}</small><button className="node-close nodrag nopan" aria-label={`${L('Đóng node', 'Close node')} ${title}`} onClick={() => studio.close(id)}>×</button></div>
+    {!!(p.inputs.length || p.outputs.length) && <div className="module-ports"><div>{p.inputs.map(port => <Connector key={port.id} port={port} direction="target" />)}</div><div>{p.outputs.map(port => <Connector key={port.id} port={port} direction="source" />)}</div></div>}
+    <div className="studio-node-body nowheel"><Slot id={id} /></div>
   </article>;
 }
 const nodeTypes = { studio: StudioNodeView };
+function InputConnections({ node }: { node: StudioNode }) {
+  const { root } = useModuleRuntime(), { studioModel: studio, L, say } = root, inputs = ports(node.data.role).inputs;
+  return inputs.length ? <details className="module-connections"><summary>{L('Đầu vào và dây nối', 'Inputs and connections')}</summary>{inputs.map(port => {
+    const edge = studio.edges.find(e => e.target === node.id && e.targetHandle === port.id);
+    return <label key={port.id}>{port.label.split(' / ')[root.lang === 'en' ? 1 : 0] || port.label}<select aria-label={`${L('Đầu vào', 'Input')} ${port.id}`} value={edge ? `${edge.source}::${edge.sourceHandle}` : ''} onChange={e => {
+      if (!e.target.value) { studio.disconnect(node.id, port.id); return; }
+      const at = e.target.value.lastIndexOf('::'); studio.connect({ source: e.target.value.slice(0, at), sourceHandle: e.target.value.slice(at + 2), target: node.id, targetHandle: port.id });
+    }}><option value="">{L('Chưa nối · dùng giá trị tại module nếu có', 'Unconnected · use local input if provided')}</option>{studio.nodes.filter(n => n.id !== node.id).flatMap(n => ports(n.data.role).outputs.filter(p => p.type === port.type).map(p => <option key={`${n.id}::${p.id}`} value={`${n.id}::${p.id}`}>{say(NAMES[n.data.role])} {n.data.params.label || n.id.slice(-6)} · {p.label.split(' / ')[root.lang === 'en' ? 1 : 0] || p.label}</option>))}</select></label>;
+  })}</details> : null;
+}
+function SourceModule({ node }: { node: StudioNode }) {
+  const { root } = useModuleRuntime(), { L, studioModel: studio, everything } = root, side = node.data.params.source || emptySource(), content = useSourceContent(side);
+  const [revisions, setRevisions] = useState<{ id: string; observedAt: string }[]>([]);
+  useEffect(() => { let active = true; setRevisions([]); if (side.documentId) void api<typeof revisions>(`/documents/${side.documentId}/revisions`).then(data => { if (active) setRevisions(data); }, () => {}); return () => { active = false; }; }, [side.documentId, content.hash]);
+  const patch = (value: Partial<typeof side>) => studio.patch(node.id, { source: { ...side, ...value } });
+  const suffix = node.data.params.label || node.id.slice(-6);
+  return <div className="studio-source module-source"><label>{L('Nguồn', 'Source')} {suffix}<select aria-label={`${L('Nguồn canvas', 'Canvas source')} ${suffix}`} value={side.documentId} onChange={e => patch({ documentId: e.target.value, revisionId: '' })}><option value="">{L('Văn bản dán', 'Pasted text')}</option>{everything.map(d => <option key={d.id} value={d.id}>{d.relativePath} · {root.folder(d.workspaceId)}{d.missing ? L(' (mất file)', ' (missing)') : ''}</option>)}</select></label>
+    {side.documentId && <select aria-label={`${L('Revision canvas', 'Canvas revision')} ${suffix}`} value={side.revisionId} onChange={e => patch({ revisionId: e.target.value })}><option value="">CURRENT</option>{revisions.map(rev => <option key={rev.id} value={rev.id}>{root.when(rev.observedAt)} · {rev.id.slice(0, 8)}</option>)}</select>}
+    <textarea aria-label={`${L('Bản đầy đủ', 'Complete source')} ${suffix}`} spellCheck={false} readOnly={!!side.documentId} value={side.documentId ? content.content : side.text} onChange={e => patch({ text: e.target.value })} />
+    {content.error && <p role="alert">{root.say(content.error)}</p>}<small>{content.content.length} {L('ký tự · bản đầy đủ', 'characters · complete source')}</small>
+    <button onClick={() => studio.add('editor', undefined, { source: side, documentId: side.revisionId ? '' : side.documentId })}>{L('Mở panel soạn từ nguồn', 'Open a Write panel from source')}</button>
+  </div>;
+}
+function DeltaModule({ node }: { node: StudioNode }) {
+  const { root, input } = useModuleRuntime(), v = input(node.id, 'result'), result = v?.type === 'comparison' ? v.result : null, { L } = root;
+  const sides = node.data.role === 'delta-a' ? ['old'] as const : node.data.role === 'delta-b' ? ['new'] as const : ['old', 'new'] as const;
+  return <section className={`studio-delta ${sides.length === 1 ? 'single-delta' : ''}`} aria-label={L('Nội dung thay đổi', 'Changed content')}>
+    <div className="studio-delta-head">{sides.map(side => <strong key={side}>{side === 'old' ? '− A' : '+ B'} · {side === 'old' ? L('Phần bớt', 'Removed') : L('Phần thêm', 'Added')}</strong>)}</div>
+    {!result ? <p className="pad">{L('Nối kết quả từ một module So sánh đã phân giải A/B.', 'Connect the result of a Compare module with resolved A/B inputs.')}</p> : !result.facts.length ? <p>{L('Không có thay đổi.', 'No changes.')}</p> : result.facts.map((fact, i) => <div key={fact.id} className="studio-delta-group" data-testid="delta-group" data-fact={fact.id}>{sides.map(side => { const rows = result.rows.filter(row => row.factId === fact.id && row.type !== 'unchanged'), text = rows.map(row => side === 'old' ? row.oldText : row.newText).filter(t => t !== undefined), range = side === 'old' ? fact.oldRange : fact.newRange; return <div key={side} data-side={side}><small>{i + 1} · {side === 'old' ? 'A' : 'B'} · {range ? `${range.start}–${range.end}` : '—'}</small><pre>{text.length ? text.join('\n') : '—'}</pre></div>; })}</div>)}
+    <small>{L('Chỉ hiển thị thay đổi. Đầu vào Testing vẫn là bản đầy đủ.', 'Shows changes only. Testing still receives complete sources.')}</small>
+  </section>;
+}
+export function ModuleView({ node, surfaces = {} }: { node: StudioNode; surfaces?: Partial<Record<Surface, React.ReactNode>> }) {
+  const { root } = useModuleRuntime(), role = node.data.role;
+  const activate = () => { root.studioModel.select(node.id); const tab = role === 'editor' || role === 'reader' ? 'edit' : role; if (['edit', 'diff', 'audit', 'ver'].includes(tab) && root.tab !== tab) setSettings({ tab: tab as Tab }); };
+  return <div data-node-instance={node.id} data-testid={`${role}-surface`} className="studio-surface nodrag nopan nowheel" onFocusCapture={activate}>
+    <div className="studio-surface-head"><strong>{root.say(NAMES[role])}</strong><div className="studio-placement"><button aria-pressed={node.data.placement === 'floating'} onClick={() => root.studioModel.place(node.id, 'floating')}>{root.L('Tách node', 'Float node')}</button><button aria-pressed={node.data.placement === 'docked'} onClick={() => root.studioModel.place(node.id, 'docked')}>{root.L('Gắn cạnh', 'Dock beside canvas')}</button></div><button className="node-close" aria-label={`${root.L('Đóng vùng', 'Close surface')} ${root.say(NAMES[role])}`} onClick={() => root.studioModel.close(node.id)}>×</button></div>
+    <InputConnections node={node} />
+    {role === 'source' ? <SourceModule node={node} /> : role === 'editor' || role === 'reader' ? <EditorModule node={node} /> : role === 'diff' ? <ComparisonModule node={node} /> : role === 'audit' ? <AuditModule node={node} /> : role === 'ver' ? <VersionModule node={node} /> : role.startsWith('delta') ? <DeltaModule node={node} /> : ['config', 'scenario', 'trial'].includes(role) ? <TrialModule node={node} /> : <div className="studio-tool-content">{surfaces[role as Surface]}</div>}
+  </div>;
+}
+export default function StudioCanvas({ children: _children, controls: _controls, files, surfaces }: { children: React.ReactNode; controls: React.ReactNode; files: React.ReactNode; surfaces: Partial<Record<Surface, React.ReactNode>> }) {
+  return <Canvas files={files} surfaces={surfaces} />;
+}
+function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial<Record<Surface, React.ReactNode>> }) {
+  const { root, slots } = useModuleRuntime(), { L, say, lang, tab, active, studioModel: studio, trialModel: trial } = root;
+  const [drawer, setDrawer] = useState<Drawer>(() => { const value = stored<Drawer>('pm-drawer', ['set', 'lib', 'log', 'plug'].includes(tab) ? tab as Drawer : null); return value && ['modules', 'templates', 'files', 'home', 'set', 'lib', 'log', 'plug'].includes(value) ? value : null; }), [flow, setFlow] = useState<ReactFlowInstance<StudioNode> | null>(null);
+  const flowElement = useRef<HTMLDivElement>(null), previousTab = useRef(tab), { hide, plugin } = useUi(), plugins = usePlugins().plugins.filter(p => live(p, 'tab'));
+  for (const n of studio.nodes) if (!slots.hosts.has(n.id)) slots.hosts.set(n.id, document.createElement('div'));
+  for (const name of ['files', 'home', 'log', 'lib', 'plug', 'set']) if (!slots.hosts.has(`drawer:${name}`)) slots.hosts.set(`drawer:${name}`, document.createElement('div'));
+  const previousFiles = useRef(root.files);
+  useEffect(() => { keep('pm-drawer', drawer); if (root.files !== (drawer === 'files')) setSettings({ files: drawer === 'files' }); }, [drawer]);
+  useEffect(() => { if (previousFiles.current !== root.files) { previousFiles.current = root.files; if (root.files) setDrawer('files'); else if (drawer === 'files') setDrawer(null); } }, [root.files]);
+  const toggle = (name: Drawer) => { setDrawer(d => d === name ? null : name); if (name === 'files') setSettings({ files: true }); if (name && ['home', 'lib', 'set', 'log', 'plug'].includes(name)) { previousTab.current = name as Tab; setSettings({ tab: name as Tab }); } };
+  useEffect(() => {
+    if (previousTab.current === tab) return; previousTab.current = tab;
+    if (['home', 'lib', 'set', 'log', 'plug'].includes(tab)) { setDrawer(tab as Drawer); return; }
+    const role = tab === 'edit' ? studio.nodes.some(n => n.data.role === 'reader' && n.data.visible) ? 'reader' : 'editor' : tab;
+    const selected = studio.nodes.find(n => n.id === studio.selected && n.data.visible);
+    if (selected && (selected.data.role === role || tab === 'edit' && ['editor', 'reader'].includes(selected.data.role))) return;
+    const existing = studio.nodes.find(n => n.data.role === role); if (existing) studio.open(existing.id); else studio.add(role);
+  }, [tab]);
 
-export default function StudioCanvas({ children, controls, files, surfaces }: { children: React.ReactNode; controls: React.ReactNode; files: React.ReactNode; surfaces: Partial<Record<Surface, React.ReactNode>> }) {
-  const { L, say, lang, adv, area, tab, files: showFiles, dirty, opened, everything, comparison, studioModel: studio, trialModel: trial } = useWorkspaceSession();
-  const { hide, plugin } = useUi();
-  const plugins = usePlugins().plugins.filter(p => live(p, 'tab'));
-  const [flow, setFlow] = useState<ReactFlowInstance<StudioNode> | null>(null), flowElement = useRef<HTMLDivElement>(null);
-  const [hosts] = useState(() => Object.fromEntries(SURFACES.map(id => [id, document.createElement('div')])) as Record<Surface, HTMLDivElement>);
-  const [parking] = useState(() => document.createElement('div')), [positions] = useState(() => new Map<Surface, ScrollPosition[]>());
-  const remember = (surface: Surface) => positions.set(surface, [...hosts[surface].querySelectorAll<HTMLElement>('*')].filter(element => element.scrollTop || element.scrollLeft).map(element => ({ element, top: element.scrollTop, left: element.scrollLeft })));
-  const close = (id: CanvasItem) => { if (isSurface(id)) remember(id); studio.close(id); };
-  const move = (surface: Surface, placement: Placement) => { remember(surface); studio.place(surface, placement); };
-  const sources = { left: useSource(comparison.left), right: useSource(comparison.right) };
-  const mounted = useRef(false), lastNavigation = useRef({ tab, plugin });
-  useEffect(() => {
-    const first = !mounted.current; mounted.current = true;
-    if (first && (tab === 'home' || tab === 'edit')) return;
-    if (!first && lastNavigation.current.tab === tab && lastNavigation.current.plugin === plugin) return;
-    lastNavigation.current = { tab, plugin };
-    const item = tab === 'edit' ? 'editor' : tab;
-    studio.open(item);
-  }, [tab, plugin]);
-  useEffect(() => { if (opened) { if (!studio.isOpen('reader')) studio.place('reader', studio.placement.reader); studio.setReading('document'); } }, [opened?.document.id]);
-  useEffect(() => {
-    if (!flow || studio.fitted === studio.fitRequest) return;
-    let cancelled = false;
-    const frame = requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) void flow.fitView({ padding: .12, maxZoom: 1 }).then(() => { if (!cancelled) studio.setFitted(studio.fitRequest); }); }));
-    return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [flow, studio.fitRequest, studio.fitted]);
-  useEffect(() => {
-    if (!flow || !studio.focusRequest) return;
-    const { id } = studio.focusRequest;
-    if (isSurface(id) && studio.placement[id] !== 'floating') { hosts[id].scrollIntoView?.({ block: 'nearest' }); return; }
-    const frame = requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id }], padding: .16, maxZoom: 1 }); });
-    return () => cancelAnimationFrame(frame);
-  }, [flow, studio.focusRequest]);
-  const nodes = studio.nodes.map(node => ({ ...node, hidden: !studio.isOpen(node.id as CanvasItem) || isSurface(node.id) && studio.placement[node.id] !== 'floating' }));
-  const edges = [
-    ...(studio.isOpen('A') && studio.isOpen('editor') ? [{ id: 'A-editor', source: 'A', target: 'editor', targetHandle: 'A' }] : []),
-    ...(studio.isOpen('B') && studio.isOpen('editor') ? [{ id: 'B-editor', source: 'B', target: 'editor', targetHandle: 'B' }] : []),
-    ...(studio.isOpen('delta') && studio.placement.delta === 'floating' && studio.isOpen('editor') ? [{ id: 'editor-delta', source: 'editor', target: 'delta' }] : []),
-    ...(['config', 'scenario', 'editor'] as const).filter(id => studio.isOpen(id) && (id === 'editor' || studio.placement[id] === 'floating') && studio.isOpen('trial') && studio.placement.trial === 'floating').map(source => ({ id: `${source}-trial`, source, target: 'trial' })),
-  ];
-  const docked = SURFACES.filter(id => studio.isOpen(id) && studio.placement[id] === 'docked');
-  const select = (id: CanvasItem, targetTab?: Tab) => { studio.open(id); if (targetTab) setSettings({ tab: targetTab }); };
-  function drag(event: React.DragEvent, id: CanvasItem, selectedPlugin?: string) { event.dataTransfer.setData(STUDIO_DRAG, JSON.stringify({ id, plugin: selectedPlugin })); event.dataTransfer.effectAllowed = 'copy'; }
-  function positionAt(x: number, y: number): XYPosition {
-    const element = flowElement.current!, rect = element.getBoundingClientRect(), scale = rect.width / element.offsetWidth;
-    return flow!.screenToFlowPosition({ x: rect.left + (x - rect.left) / scale, y: rect.top + (y - rect.top) / scale });
+  useEffect(() => { if (flow && studio.fitRequest !== studio.fitted) { const frame = requestAnimationFrame(() => { void flow.fitView({ nodes: studio.fitNodes.length ? studio.fitNodes.map(id => ({ id })) : undefined, padding: .12, maxZoom: 1 }).then(() => studio.setFitted(studio.fitRequest)); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.fitRequest, studio.fitted]);
+  useEffect(() => { if (flow && studio.focusRequest) { const id = studio.focusRequest.id, n = studio.nodes.find(n => n.id === id); if (n?.data.placement === 'docked') { slots.hosts.get(id)?.scrollIntoView?.({ block: 'nearest' }); return; } const frame = requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id }], padding: .16, maxZoom: 1 }); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.focusRequest]);
+  function add(role: ModuleKind) { studio.add(role); if (['editor', 'diff', 'audit', 'ver'].includes(role)) { const target = role === 'editor' ? 'edit' : role as Tab; previousTab.current = target; setSettings({ tab: target }); } }
+  function openInstance(node: StudioNode) {
+    studio.open(node.id);
+    if (['editor', 'reader', 'diff', 'audit', 'ver'].includes(node.data.role)) { const target = node.data.role === 'editor' || node.data.role === 'reader' ? 'edit' : node.data.role as Tab; previousTab.current = target; setSettings({ tab: target }); }
   }
-  function drop(event: React.DragEvent) {
-    if (!flow) return;
-    const file = event.dataTransfer.getData(FILE_DRAG);
-    if (file && everything.some(d => d.id === file && !d.missing)) { event.preventDefault(); studio.open(`file:${file}`, positionAt(event.clientX, event.clientY), false); return; }
-    try {
-      const item = JSON.parse(event.dataTransfer.getData(STUDIO_DRAG));
-      if (!['A', 'B', 'editor', ...SURFACES].includes(item.id)) return;
-      if (item.id === 'plug' && !plugins.some(p => p.manifest.id === item.plugin)) return;
-      event.preventDefault();
-      const targetTab = TOOLS.find(tool => tool.id === item.id)?.tab || (item.id === 'plug' ? 'plug' : undefined);
-      if (targetTab) {
-        lastNavigation.current = { tab: targetTab, plugin: item.plugin || plugin };
-        setSettings({ tab: targetTab, ...(item.plugin ? { plugin: item.plugin } : {}) });
-      }
-      if (isSurface(item.id)) remember(item.id);
-      studio.open(item.id, positionAt(event.clientX, event.clientY), false);
-    } catch { /* Other dragged text is not a canvas item. */ }
+  function drag(e: React.DragEvent, payload: object) { e.dataTransfer.setData(STUDIO_DRAG, JSON.stringify(payload)); e.dataTransfer.effectAllowed = 'copy'; }
+  function positionAt(x: number, y: number): XYPosition { const el = flowElement.current!, rect = el.getBoundingClientRect(), scale = rect.width / el.offsetWidth; return flow!.screenToFlowPosition({ x: rect.left + (x - rect.left) / scale, y: rect.top + (y - rect.top) / scale }); }
+  function drop(e: React.DragEvent) {
+    if (e.defaultPrevented) return;
+    if (!flow) return; const documentId = e.dataTransfer.getData(FILE_DRAG);
+    if (documentId && root.everything.some(d => d.id === documentId)) { e.preventDefault(); studio.add('source', positionAt(e.clientX, e.clientY), { source: { ...emptySource(), documentId } }); return; }
+    try { const data = JSON.parse(e.dataTransfer.getData(STUDIO_DRAG)); if (data.template && TEMPLATES.some(t => t[0] === data.template)) { e.preventDefault(); studio.template(data.template, positionAt(e.clientX, e.clientY)); } else if ((MODULES as readonly string[]).includes(data.role)) { e.preventDefault(); studio.add(data.role, positionAt(e.clientX, e.clientY)); } } catch { /* Not a module drag. */ }
   }
-  const reading = studio.reading === 'document' ? null : sources[studio.reading];
-  return <Context.Provider value={{ hosts, parking, sources, positions, move, close, controls }}><section className="studio" aria-label={L('Xưởng tự do', 'Free canvas studio')}>
-    <aside id="rail" inert={trial.loading} aria-label={L('Khay node và tài liệu', 'Node and document tray')}>
-      <div className="tray-title"><strong>{L('Khối làm việc', 'Working nodes')}</strong><small>{L('Kéo vào canvas hoặc bấm để mở', 'Drag onto the canvas or click to open')}</small></div>
-      <nav aria-label={L('Phần việc', 'Sections')}>{TOOLS.filter(item => !hide.includes(item.tab)).map(item => <button key={item.id} data-tab={item.tab} data-tray-item={item.id} draggable aria-label={say(item.name)} aria-current={tab === item.tab ? 'page' : undefined} onDragStart={e => drag(e, item.id)} onClick={() => select(item.id, item.tab)}><span aria-hidden="true">{item.icon}</span><strong>{say(item.name)}</strong><span className="tray-dot" data-open={studio.isOpen(item.id)} aria-hidden="true" /></button>)}
-        {plugins.map(p => <button key={p.manifest.id} data-tab="plug" data-plugin={p.manifest.id} data-tray-item="plug" draggable aria-label={textOf(p.manifest.contributes.tab!.title, lang)} onDragStart={e => drag(e, 'plug', p.manifest.id)} onClick={() => { setSettings({ plugin: p.manifest.id }); select('plug', 'plug'); }}>◇ {textOf(p.manifest.contributes.tab!.title, lang)}</button>)}
-      </nav>
-      <details className="tray-parts" open><summary>{L('Chuẩn bị phiên thử', 'Prepare a trial')}</summary><div>{(['config', 'scenario', 'trial'] as const).map(id => <button key={id} data-tray-item={id} draggable onDragStart={e => drag(e, id)} onClick={() => select(id)}>{say(NAMES[id])}<span className="tray-dot" data-open={studio.isOpen(id)} /></button>)}</div></details>
-      <details className="tray-parts" open><summary>{L('Nguồn và vùng đọc', 'Sources and reading surfaces')}</summary><div>{(['A', 'B', 'delta', 'reader'] as const).map(id => <button key={id} data-tray-item={id} draggable onDragStart={e => drag(e, id)} onClick={() => select(id)}>{say(NAMES[id])}</button>)}</div></details>
-      <details className="tray-documents" open={showFiles || !opened}><summary onClick={e => { e.preventDefault(); setSettings({ files: !showFiles }); }}>{L('Tài liệu', 'Documents')}</summary>{files}</details>
-      <div id="switches"><div role="group" aria-label="Ngôn ngữ / Language"><button lang="vi" aria-label="Tiếng Việt" aria-pressed={lang === 'vi'} onClick={() => setSettings({ lang: 'vi' })}>VI</button><button lang="en" aria-label="English" aria-pressed={lang === 'en'} onClick={() => setSettings({ lang: 'en' })}>EN</button></div>
-        <div role="group" aria-label={L('Chế độ', 'Mode')}><button aria-pressed={!adv} onClick={() => setSettings({ adv: false })}>{L('Đơn giản', 'Simple')}</button><button aria-pressed={adv} onClick={() => setSettings({ adv: true })}>{L('Nâng cao', 'Advanced')}</button></div></div>
-    </aside>
-    <div className="studio-toolbar"><span className="studio-workspace-dot" /><strong id="area">{say(AREAS[area].name)}</strong><small>{L('Một workspace · cùng dữ liệu', 'One workspace · shared data')}</small><div className="studio-toolbar-actions"><button disabled={!trial.enabled} onClick={() => void trial.saveCanvas()}>{L('Lưu canvas', 'Save canvas')}</button><button onClick={() => setSettings({ files: !showFiles })}>{L('Tài liệu', 'Documents')}</button><button onClick={studio.arrange}>{L('Sắp xếp lại canvas', 'Reset canvas layout')}</button><button onClick={() => void flow?.fitView({ padding: .12, maxZoom: 1 })}>{L('Vừa khung', 'Fit canvas')}</button></div></div>
-    <div className={`studio-work ${docked.length ? 'studio-has-dock' : ''}`} inert={trial.loading}>
-      <div className="studio-flow" ref={flowElement} onDragOver={e => { if (e.dataTransfer.types.some(t => t === STUDIO_DRAG || t === FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={drop}>
-        <span className="studio-canvas-label">{L('NGUỒN ĐẦY ĐỦ → THAY ĐỔI → CÔNG VIỆC', 'COMPLETE SOURCES → CHANGES → WORK')}</span>
-        <ReactFlowProvider><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={studio.onNodesChange} onInit={setFlow} viewport={studio.viewport} onViewportChange={studio.setViewport} minZoom={.2} maxZoom={1.6} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null} onlyRenderVisibleElements={false} colorMode="system" aria-label={L('Canvas tài liệu', 'Document canvas')}><Background gap={20} /><Controls showInteractive={false} /></ReactFlow></ReactFlowProvider>
-      </div>
-      {!!docked.length && <aside className="studio-dock" aria-label={L('Vùng gắn cạnh', 'Docked surfaces')}>{docked.map(surface => <Slot key={surface} surface={surface} />)}</aside>}
-    </div>
-    <footer className="studio-status"><span>● {L('Cục bộ', 'Local')} · {trial.loading ? L('Đang đọc canvas…', 'Reading canvas…') : trial.error || trial.notice ? say(trial.error || trial.notice) : L('Kéo tiêu đề khối để bố trí', 'Drag node titles to arrange')}</span><span>{dirty ? L('Bản nháp được giữ trong phiên', 'Draft retained in session') : L('Cùng một nguồn dữ liệu', 'One shared data source')}</span></footer>
-    {SURFACES.map(surface => createPortal(<div className="studio-surface nodrag nopan nowheel" data-testid={`${surface}-surface`}>
-      <div className="studio-surface-head"><strong>{say(NAMES[surface])}</strong><PlacementButtons surface={surface} /><button className="node-close" aria-label={`${L('Đóng vùng', 'Close surface')} ${say(NAMES[surface])}`} onClick={() => close(surface)}>×</button></div>
-      {surface === 'delta' ? <StudioDelta /> : surface === 'reader' ? <><div className="studio-reader-tabs" role="group" aria-label={L('Bản đang đọc', 'Reading source')}><button aria-pressed={studio.reading === 'document'} onClick={() => studio.setReading('document')}>{opened?.document.relativePath || L('Tài liệu', 'Document')}</button>{(['left', 'right'] as const).map((side, i) => <button key={side} aria-pressed={studio.reading === side} onClick={() => studio.setReading(side)}>{L('Bản đầy đủ', 'Complete source')} {i ? 'B' : 'A'}</button>)}</div>
-        <div hidden={studio.reading !== 'document'} className="studio-reader-content">{children}</div>{reading && <div className="studio-full-source">{reading.error && <p role="alert">{say(reading.error)}</p>}<textarea aria-label={L('Nguồn đầy đủ đang đọc', 'Complete source being read')} readOnly value={reading.text} placeholder={reading.loading ? L('Đang đọc…', 'Reading…') : ''} /><small>{L('Nguồn so sánh chỉ đọc. Sửa bản dán tại node A/B; sửa file ở vùng tài liệu.', 'Comparison source is read only. Edit pasted text in node A/B; edit files in the document view.')}</small></div>}</>
-        : <div className="studio-tool-content">{surface === 'config' ? <ConfigNode /> : surface === 'scenario' ? <ScenarioNode /> : surface === 'trial' ? <ManifestNode /> : surfaces[surface]}</div>}
-    </div>, hosts[surface], surface))}
-  </section></Context.Provider>;
+  const rendered = studio.nodes.map(n => ({ ...n, hidden: !n.data.visible || n.data.placement === 'docked' }));
+  const visibleIds = new Set(rendered.filter(n => !n.hidden).map(n => n.id));
+  const drawerNames: Record<Exclude<Drawer, null>, string> = { modules: L('Module', 'Modules'), templates: 'Template', files: L('Tài liệu', 'Documents'), home: 'Workspace', set: L('Cài đặt', 'Settings'), lib: L('Thư viện', 'Library'), log: L('Nhật ký', 'Changelog'), plug: 'Plugin' };
+  return <section className="studio graph-studio" aria-label={L('Xưởng tự do', 'Free canvas studio')}>
+    <aside id="rail" aria-label={L('Thanh công cụ', 'Toolbar')} inert={trial.loading}>{([['modules', '◫'], ['templates', '▦'], ['files', '▤'], ['home', '⌂'], ['log', '≡'], ['lib', '▣'], ['plug', '◇'], ['set', '⚙']] as const).filter(([name]) => !hide.includes(name as Tab)).map(([name, icon]) => <button key={name} data-drawer={name} data-tab={['home', 'log', 'lib', 'plug', 'set'].includes(name) ? name : undefined} aria-label={drawerNames[name]} title={drawerNames[name]} aria-expanded={drawer === name} onClick={() => toggle(name)}><span aria-hidden="true">{icon}</span></button>)}</aside>
+    <div className="studio-toolbar"><strong>{say(AREAS[root.area].name)}</strong><small>{root.workspaces.find(w => w.id === active)?.rootPath || L('Chọn workspace để lưu board', 'Choose a workspace to save the board')}</small><div className="studio-toolbar-actions"><button disabled={!trial.enabled} onClick={() => void trial.saveCanvas()}>{L('Lưu canvas', 'Save canvas')}</button><button disabled={!active || trial.busy} onClick={() => { if (!studio.nodes.some(n => n.data.params.dirty) || window.confirm(L('Tải lại board đã lưu và bỏ sửa module chưa lưu?', 'Reload the saved board and discard unsaved module edits?'))) trial.reload(); }}>{L('Tải lại board', 'Reload board')}</button><button onClick={studio.arrange}>{L('Sắp xếp lại canvas', 'Reset canvas layout')}</button><button onClick={() => void flow?.fitView({ padding: .12, maxZoom: 1 })}>{L('Vừa khung', 'Fit canvas')}</button></div></div>
+    {drawer && <aside className="desk-drawer" data-drawer={drawer} aria-label={drawerNames[drawer]} inert={trial.loading}><header><strong>{drawerNames[drawer]}</strong><button aria-label={L('Đóng drawer', 'Close drawer')} onClick={() => setDrawer(null)}>×</button></header>
+      <div className="drawer-content">{drawer === 'modules' ? <><p>{L('Kéo template module ra board. Mỗi lần kéo tạo một instance riêng.', 'Drag a module template onto the board. Each drop creates a separate instance.')}</p><nav>{CATALOG.filter(role => !hide.includes((role === 'editor' ? 'edit' : role) as Tab)).map(role => <button key={role} draggable data-tray-item={role} data-tab={['editor', 'diff', 'audit', 'ver'].includes(role) ? role === 'editor' ? 'edit' : role : undefined} onDragStart={e => drag(e, { role })} onClick={() => add(role)}>{say(NAMES[role])}<small>{ports(role).inputs.map(p => p.id).join(' · ') || L('Nguồn / nhập tại module', 'Source / local input')} → {ports(role).outputs.map(p => p.id).join(' · ') || L('Kết quả hiển thị', 'Displayed result')}</small></button>)}</nav><details><summary>{L('Các instance trên board', 'Board instances')}</summary>{studio.nodes.map(n => <div className="instance-row" key={n.id}><button data-instance-open={n.id} onClick={() => openInstance(n)}>{say(NAMES[n.data.role])} · {n.data.params.label || n.id.slice(-8)}{!n.data.visible ? L(' (đã đóng)', ' (closed)') : ''}</button><button aria-label={`${L('Xóa instance', 'Remove instance')} ${n.id}`} disabled={trial.nodeBusy(active, n.id)} onClick={() => { if (!n.data.params.dirty || window.confirm(L('Bỏ nội dung module chưa lưu và xóa instance khỏi board?', 'Discard unsaved module edits and remove this instance from the board?'))) studio.remove(n.id); }}>×</button></div>)}</details></> : drawer === 'templates' ? <nav>{TEMPLATES.map(([name, vi, en]) => <button key={name} draggable data-template={name} onDragStart={e => drag(e, { template: name })} onClick={() => studio.template(name)}>{L(vi, en)}</button>)}</nav> : <Slot id={`drawer:${drawer}`} />}</div>
+    </aside>}
+    <div className={`studio-work ${studio.nodes.some(n => n.data.visible && n.data.placement === 'docked') ? 'studio-has-dock' : ''}`} inert={trial.loading}><div className="studio-flow" ref={flowElement} onDragOver={e => { if (e.dataTransfer.types.some(t => t === STUDIO_DRAG || t === FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={drop}>
+      <ReactFlowProvider><ReactFlow nodes={rendered} edges={studio.edges.map(e => ({ ...e, hidden: !visibleIds.has(e.source) || !visibleIds.has(e.target) }))} nodeTypes={nodeTypes} onNodesChange={studio.onNodesChange} onEdgesChange={studio.onEdgesChange} onConnect={c => { studio.connect(c); }} onReconnect={(old, next) => { studio.connect(next, old.id); }} isValidConnection={c => validConnection(studio.nodes.map(n => ({ id: n.id, role: n.data.role })), studio.edges, { ...c, sourceHandle: c.sourceHandle || '', targetHandle: c.targetHandle || '' }, 'id' in c ? c.id : undefined)} onInit={setFlow} viewport={studio.viewport} onViewportChange={studio.setViewport} minZoom={.2} maxZoom={1.6} onlyRenderVisibleElements={false} colorMode="system" aria-label={L('Canvas tài liệu', 'Document canvas')}><Background gap={20} /><Controls showInteractive={false} /></ReactFlow></ReactFlowProvider>
+      {!studio.nodes.some(n => n.data.visible) && <div className="board-empty"><h1>{L('Board văn bản', 'Text board')}</h1><p>{L('Lấy đúng module cần dùng, nối các đầu vào theo chức năng.', 'Add the modules you need and connect their functional inputs.')}</p><button onClick={() => setDrawer('modules')}>{L('Mở module', 'Open modules')}</button><button onClick={() => setDrawer('templates')}>{L('Chọn template', 'Choose a template')}</button></div>}
+    </div>{studio.nodes.some(n => n.data.visible && n.data.placement === 'docked') && <aside className="studio-dock" aria-label={L('Vùng gắn cạnh', 'Docked surfaces')}>{studio.nodes.filter(n => n.data.visible && n.data.placement === 'docked').map(n => <Slot key={n.id} id={n.id} />)}</aside>}</div>
+    <footer className="studio-status"><span>{trial.loading ? L('Đang khôi phục board…', 'Restoring board…') : studio.connectionError || trial.error || trial.notice ? say(studio.connectionError || trial.error || trial.notice) : L('Kéo dây theo cổng · đóng panel giữ phiên · Lưu canvas để giữ board', 'Connect typed ports · closing keeps sessions · save canvas to retain the board')}</span><span>{studio.nodes.length} module · {studio.edges.length} {L('dây nối', 'connections')}</span></footer>
+    {(['files', 'home', 'log', 'lib', 'plug', 'set'] as const).map(name => createPortal(<div data-testid={`${name}-surface`} data-utility={name}>
+      {name === 'files' ? files : name === 'log' ? <><label>{L('Workspace nhật ký', 'Changelog workspace')}<select aria-label={L('Workspace nhật ký', 'Changelog workspace')} value={root.logWorkspace || active} onChange={e => root.openLog(e.target.value)}>{root.workspaces.map(w => <option key={w.id} value={w.id}>{w.rootPath}</option>)}</select></label><ChangelogPanel key={root.logWorkspace || active} visible={drawer === 'log'} workspaceId={root.logWorkspace || active} documents={root.everything.filter(d => d.workspaceId === (root.logWorkspace || active))} recorded={root.recorded} /></> : name === 'plug' ? <><nav>{plugins.map(p => <button key={p.manifest.id} data-plugin={p.manifest.id} onClick={() => setSettings({ plugin: p.manifest.id })}>{textOf(p.manifest.contributes.tab!.title, lang)}</button>)}</nav>{surfaces.plug}</> : surfaces[name]}
+      {name === 'set' && <div id="switches"><div role="group" aria-label="Ngôn ngữ / Language"><button aria-label="Tiếng Việt" onClick={() => setSettings({ lang: 'vi' })}>VI</button><button aria-label="English" onClick={() => setSettings({ lang: 'en' })}>EN</button></div><div role="group" aria-label={L('Chế độ', 'Mode')}><button onClick={() => setSettings({ adv: false })}>{L('Đơn giản', 'Simple')}</button><button onClick={() => setSettings({ adv: true })}>{L('Nâng cao', 'Advanced')}</button></div></div>}
+    </div>, slots.hosts.get(`drawer:${name}`)!, `drawer:${name}`))}
+    {studio.nodes.filter(n => ['home', 'log', 'lib', 'set', 'plug'].includes(n.data.role)).map(n => createPortal(<ModuleView node={n} surfaces={surfaces} />, slots.hosts.get(n.id)!, `${active}:${n.id}:${n.data.role}`))}
+  </section>;
 }

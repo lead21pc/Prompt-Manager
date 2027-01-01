@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import { addFolder, goHistory, goTab } from './ui-helpers';
+import { drawer } from './graph-helpers';
 
 test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline offline; failed saves keep draft', async () => {
   const require = createRequire(import.meta.url);
@@ -27,7 +28,7 @@ test('M1 LIVE browser: workspace/editor/save/reopen/search/revision/split-inline
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     const errors: string[] = []; page.on('pageerror', (e: Error) => errors.push(e.message));
     const editor = page.getByRole('textbox', { name: 'Nội dung tài liệu', exact: true });
-    const openFile = () => page.getByRole('button', { name: /Tài liệu.md markdown/ }).click();
+    const openFile = async () => { await drawer(page, 'files'); await page.getByRole('button', { name: /Tài liệu.md markdown/ }).click(); };
     await page.goto('http://127.0.0.1:3000');
     await addFolder(page, root);
     await openFile();

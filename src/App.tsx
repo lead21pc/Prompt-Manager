@@ -7,7 +7,7 @@ import { hasUpdate, UpdatePanel, useUpdates } from './components/Updates';
 import { setSettings, useUi } from './settings';
 import PluginFrame from './components/PluginFrame';
 import { setPluginContext, usePlugins } from './plugin-host';
-import { live } from './plugin-types';
+import { live, textOf } from './plugin-types';
 import './canvas-app.css';
 
 export default function App() { return <WorkspaceSessionProvider><AppView /></WorkspaceSessionProvider>; }
@@ -24,7 +24,7 @@ function AppView() {
     <main><DocumentWorkspace tab={tab} extras={{
       lib: <Library />,
       set: <SettingsPanel updates={<UpdatePanel state={update} setState={setUpdate} />} />,
-      plug: shown ? <div className="plugin-tab"><PluginFrame key={shown.manifest.id} plugin={shown} point="tab" /></div> : <p className="pad">{L('Chọn một plugin đã bật trong khay.', 'Choose an enabled plugin in the tray.')}</p>,
+      plug: shown ? <div className="plugin-tab"><h2>{textOf(shown.manifest.contributes.tab!.title, lang)}</h2><PluginFrame key={shown.manifest.id} plugin={shown} point="tab" /></div> : <p className="pad">{L('Chọn một plugin đã bật trong khay.', 'Choose an enabled plugin in the tray.')}</p>,
     }} /></main>
   </div>;
 }

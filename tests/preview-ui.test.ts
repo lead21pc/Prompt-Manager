@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, advanced } from './ui-helpers';
+import { addFolder, advanced, goTab } from './ui-helpers';
 
 test('Preview browser: live draft, overflow by plan, formatted view, detection, remembered platform and no file or network side effects', { timeout: 60000 }, async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-preview-ui-'));
@@ -42,7 +42,7 @@ test('Preview browser: live draft, overflow by plan, formatted view, detection, 
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), draft);
     assert.equal(fs.readFileSync(path.join(root, 'ci.md'), 'utf8'), original);
 
-    await select.selectOption('gemini-skill');
+    await select.selectOption('gemini-skill'); await goTab(page, 'edit');
     await page.locator('.files summary', { hasText: 'Khu khác' }).click(); await page.getByRole('button', { name: /SKILL.md markdown/ }).click();
     await preview.getByTestId('preview-frontmatter').waitFor();
     assert.equal(await select.inputValue(), 'agent-skill'); assert.match(await preview.getByTestId('preview-frontmatter').innerText(), /audit-ci/);

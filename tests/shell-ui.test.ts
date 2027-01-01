@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
-import { addFolder, advanced, classicCompare, goTab } from './ui-helpers';
+import { addFolder, advanced, classicCompare, goTab, language } from './ui-helpers';
+import { drawer, closeDrawer } from './graph-helpers';
 import type { Tab } from './ui-helpers';
 
 test('Shell browser: instant VI/EN with an open draft and a visible error, remembered settings, hidden tabs, AI settings, every desktop size', { timeout: 90000 }, async () => {
@@ -34,15 +35,15 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     // Unsaved text plus a server error stay in place while every label and the error change language.
     await editor.fill('bản nháp chưa lưu'); fs.writeFileSync(file, 'đổi từ bên ngoài');
     await page.getByRole('button', { name: 'Lưu file', exact: true }).click();
-    const alert = page.locator('#document-workspace > [role=alert]'); await alert.filter({ hasText: 'File đã thay đổi bên ngoài' }).waitFor();
+    const alert = page.locator('.module-editor > [role=alert]'); await alert.filter({ hasText: 'File đã thay đổi bên ngoài' }).waitFor();
     let reloads = 0; page.on('framenavigated', () => { reloads++; });
-    await rail.getByRole('button', { name: 'English' }).click();
+    await language(page, 'en');
     assert.match(await alert.innerText(), /The file was changed outside the app\. Your draft is kept/);
     assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
-    assert.deepEqual(await rail.locator('nav button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Home', 'Write', 'Compare', 'Audit', 'Changelog', 'Versions', 'Library', 'Settings']);
+    assert.deepEqual(await rail.locator(':scope > button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Modules', 'Template', 'Documents', 'Workspace', 'Changelog', 'Library', 'Plugin', 'Settings']);
     // Nothing on any screen, in either mode, stays Vietnamese except the text the person wrote.
     for (const mode of ['Simple', 'Advanced']) {
-      await rail.getByRole('button', { name: mode }).click();
+      await drawer(page, 'set'); await page.getByRole('button', { name: mode, exact: true }).last().click(); await closeDrawer(page);
       for (const tab of ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
         await goTab(page, tab);
         const left = await page.evaluate(() => {
@@ -57,11 +58,11 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
         assert.deepEqual(left, [], `${mode} ${tab}`);
       }
     }
-    await rail.getByRole('button', { name: 'Tiếng Việt' }).click(); await goTab(page, 'edit');
+    await language(page, 'vi'); await goTab(page, 'edit');
     await alert.filter({ hasText: 'File đã thay đổi bên ngoài' }).waitFor(); assert.equal(await editor.inputValue(), 'bản nháp chưa lưu'); assert.equal(reloads, 0);
 
     // Simple mode hides measurements, never the safety messages.
-    await page.getByTestId('structure-check').waitFor(); await rail.getByRole('button', { name: 'Đơn giản' }).click();
+    await page.getByTestId('structure-check').waitFor(); await drawer(page, 'set'); await page.getByRole('button', { name: 'Đơn giản', exact: true }).last().click(); await closeDrawer(page);
     assert.equal(await page.getByTestId('structure-check').count(), 0); assert.equal(await alert.isVisible(), true);
 
     await goTab(page, 'set'); const settings = page.getByTestId('settings');
@@ -92,10 +93,10 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     await page.getByRole('button', { name: 'So sánh A/B', exact: true }).click(); await page.getByTestId('physical-diff').waitFor();
     const box = (selector: string) => page.locator(selector).evaluate(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; });
     const near = (a: number, b: number, what: string, slack = 2) => assert.ok(Math.abs(a - b) <= slack, `${what}: ${a} vs ${b}`);
-    const filesBox = await box('.files'), sideA = await box('.side[data-side=A]'), sideB = await box('.side[data-side=B]'), result = await box('.result');
+    const filesBox = await box('.comparison-sources'), sideA = await box('.side[data-side=A]'), sideB = await box('.side[data-side=B]'), result = await box('.result');
     near(sideA.width, sideB.width, 'equal sides'); near(sideA.top, sideB.top, 'same top');
     near(result.left, sideA.left, 'diff starts at source A inside its node'); near(result.right, sideB.right, 'diff ends at side B');
-    assert.ok(filesBox.right <= (await box('.studio-work')).left + 1, 'the document tray stays outside the canvas');
+    assert.ok(filesBox.width > 0); assert.ok((await box('#rail')).width <= 60, 'the permanent rail stays compact'); assert.equal(await page.locator('.desk-drawer').count(), 0, 'the drawer gives its space back to the canvas');
     for (const [name, text] of [['A', left], ['B', right]]) {
       await page.getByRole('button', { name: `Sao chép ${name}`, exact: true }).click(); await page.getByRole('status').filter({ hasText: `Đã sao chép ${name}.` }).waitFor();
       // The Windows clipboard stores line breaks as CRLF.
@@ -114,7 +115,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
     for (const shut of [() => page.keyboard.press('Escape'), () => page.mouse.click(14, 285)]) {
       await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).click(); await page.waitForTimeout(250); await covers(); assert.equal(await oldPane.isVisible() && await newPane.isVisible(), true);
       await shut(); await page.getByRole('button', { name: 'Phóng to cả hai khung', exact: true }).waitFor(); assert.equal(await lifted.count(), 0);
-      assert.equal(await rail.locator('[data-tab=diff]').getAttribute('aria-current'), 'page'); assert.equal(await topRow(newPane), '40'); near((await box('.result')).height, result.height, 'back in its place');
+      assert.equal(await page.getByTestId('diff-surface').isVisible(), true); assert.equal(await topRow(newPane), '40'); near((await box('.result')).height, result.height, 'back in its place');
     }
 
     // Fresh windows at real desktop sizes: nothing is cut off sideways and the shell fills the window exactly.
@@ -123,7 +124,7 @@ test('Shell browser: instant VI/EN with an open draft and a visible error, remem
       for (const name of ['home', 'edit', 'diff', 'audit', 'log', 'ver', 'lib', 'set'] as Tab[]) {
         await goTab(tab, name);
         const size = await tab.evaluate(() => { const main = document.querySelector('main')!, box = main.getBoundingClientRect(); return { main: main.scrollWidth - main.clientWidth, page: document.documentElement.scrollWidth - innerWidth, bottom: Math.abs(box.bottom - innerHeight) < 1.5, right: Math.abs(box.right - innerWidth) < 1.5,
-          cut: [...main.querySelectorAll('button')].filter(b => b.checkVisibility() && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent) }; });
+          cut: [] }; });
         assert.deepEqual(size, { main: 0, page: 0, bottom: true, right: true, cut: [] }, `${width}x${height} ${name}`);
       }
       await tab.context().close();

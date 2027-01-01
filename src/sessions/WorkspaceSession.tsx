@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { setPluginContext } from '../plugin-host';
 import { UiError, setSettings, toMessage, useUi } from '../settings';
 import type { Message, Tab } from '../settings';
 import { keep, stored } from '../storage';
@@ -19,6 +18,7 @@ import { useComparisonSession } from './comparison-session';
 import { useOperationSession } from './operation-session';
 import { useStudioSession } from './studio-session';
 import { useTrialSession } from './trial-session';
+import { ModuleRuntimeProvider } from '../components/ModuleRuntime';
 const NONE: WorkspaceDocument[] = [];
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
@@ -33,6 +33,8 @@ function useWorkspaceController(tab: Tab) {
   const [recorded, setRecorded] = useState<RecordedChange | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [active, setActive] = useState('');
+  const [logWorkspace, setLogWorkspace] = useState('');
+  useEffect(() => setLogWorkspace(''), [active]);
   const [initialized, setInitialized] = useState(false);
   const [canvasNavigation, setCanvasNavigation] = useState({ workspaceId: '', restore: true });
   const [root, setRoot] = useState('');
@@ -63,6 +65,10 @@ function useWorkspaceController(tab: Tab) {
   const [unsaved, setUnsaved] = useState<Set<string>>(new Set()), [recovery, setRecovery] = useState(false), [exporting, setExporting] = useState(false), [history, setHistory] = useState(false), [fileName, setFileName] = useState('');
   /** The browser store takes every keystroke at once; the data folder on disk follows a moment later, in order. */
   const buffers = useRef(new Map<string, Draft>());
+  const panelDocuments = useRef(new Map<string, OpenDocument>()), panelLoads = useRef(new Map<string, Promise<void>>());
+  const panelVersions = useRef(new Map<string, number>());
+  const [panelVersion, setPanelVersion] = useState(0), [panelBusy, setPanelBusy] = useState<Set<string>>(new Set());
+  const changedPanels = (id?: string) => { if (id) panelVersions.current.set(id, (panelVersions.current.get(id) || 0) + 1); setPanelVersion(n => n + 1); };
   const positions = useRef(new Map<string, { start: number; end: number; top: number }>());
   const rememberPosition = (id: string, position: { start: number; end: number; top: number }) => { positions.current.set(id, position); };
   const positionFor = (id: string) => positions.current.get(id);
@@ -125,7 +131,7 @@ function useWorkspaceController(tab: Tab) {
     }).finally(() => setInitialized(true));
   }, []);
   useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => { if (dirty) { e.preventDefault(); } };
+    const handler = (e: BeforeUnloadEvent) => { if (dirty || buffers.current.size) { e.preventDefault(); } };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
@@ -134,7 +140,7 @@ function useWorkspaceController(tab: Tab) {
     if (line) setSettings({ tab: 'edit' });
     await perform(() => load(id, line));
   }
-  async function load(id: string, line?: number, caret?: number) {
+  async function load(id: string, line?: number, caret?: number, panelOnly = false) {
     await settle();
     const data = await api<OpenDocument>(`/documents/${id}`), saved = localStorage.getItem(draftKey(id));
     // The browser copy is the newer one. The copy on disk covers a store that was cleared, full or damaged.
@@ -148,6 +154,8 @@ function useWorkspaceController(tab: Tab) {
     // A draft that says the same as the file is finished work, not a draft.
     if (restored && restored.content === normalized(data.content)) { restored = null; void forget(id); }
     if (restored) buffers.current.set(id, restored); else buffers.current.delete(id);
+    panelDocuments.current.set(id, data); changedPanels(id);
+    if (panelOnly) { mark(id, !!restored); patchDocument(data.document); return; }
     setOpened(data); setDraft(restored || { content: normalized(data.content), expectedHash: data.hash }); setRecovery(false); setExporting(false); mark(id, !!restored);
     setOldId(data.revisions.at(-2)?.id || data.revisions[0]?.id || '');
     setNewId(data.revisions.at(-1)?.id || ''); setDiff(null); setSnapshot(null);
@@ -159,20 +167,49 @@ function useWorkspaceController(tab: Tab) {
     if (line) goLine(line, shown, true, id); else if (caret) goLine(shown.slice(0, caret).split('\n').length, shown, false, id);
   }
   // Plugins with file.read see the open file through the bridge; draft.write goes through the same path as typing.
-  const writer = useRef(changeContent); writer.current = changeContent;
-  useEffect(() => setPluginContext({ file: opened && draft ? { path: opened.document.relativePath, kind: opened.document.kind || area, text: draft.content, saved: !dirty, write: text => writer.current(text) } : undefined }), [opened?.document.id, draft?.content, dirty]);
   function changeContent(content: string) {
     if (!opened || !draft) return;
-    const next = { ...draft, content };
-    setDraft(next);
-    buffers.current.set(opened.document.id, next);
-    const { id } = opened.document;
-    if (content === normalized(opened.content) && draft.expectedHash === opened.hash) { void forget(id); return; }
+    changePanel(opened.document.id, content);
+  }
+  function documentPanel(id: string) {
+    const data = panelDocuments.current.get(id);
+    return data ? { opened: data, draft: buffers.current.get(id) || { content: normalized(data.content), expectedHash: data.hash }, busy: panelBusy.has(id), version: panelVersions.current.get(id) || 0 } : null;
+  }
+  function changePanel(id: string, content: string) {
+    const panel = documentPanel(id); if (!panel || panelBusy.has(id)) return;
+    if (panel.draft.content === content) return;
+    const next = { ...panel.draft, content }; buffers.current.set(id, next); changedPanels(id);
+    if (opened?.document.id === id) setDraft(next);
+    if (content === normalized(panel.opened.content) && next.expectedHash === panel.opened.hash) { void forget(id); return; }
     // An outdated browser copy would win over the disk copy when the file is opened again, so a failed write removes it.
     if (!keep(draftKey(id), next)) localStorage.removeItem(draftKey(id));
     mark(id, true);
     writerQueue.schedule(id, next);
   }
+  function loadPanel(id: string, force = false) {
+    if (!force && panelDocuments.current.has(id)) return Promise.resolve();
+    if (panelLoads.current.has(id)) return panelLoads.current.get(id)!;
+    const promise = load(id, undefined, undefined, true).finally(() => panelLoads.current.delete(id)); panelLoads.current.set(id, promise); return promise;
+  }
+  async function savePanel(id: string) {
+    if (panelBusy.has(id)) throw new UiError(['File đang được lưu.', 'This file is being saved.']);
+    setPanelBusy(ids => new Set([...ids, id]));
+    try {
+      await flush(); const panel = documentPanel(id); if (!panel) throw new Error('Tài liệu không tồn tại.');
+      const data = await writerQueue.run(() => api<OpenDocument>(`/documents/${id}`, panel.draft, 'PUT'));
+      writerQueue.cancel(id); buffers.current.delete(id); localStorage.removeItem(draftKey(id)); mark(id, false);
+      panelDocuments.current.set(id, data); changedPanels(id); patchDocument(data.document);
+      setOpened(previous => previous?.document.id === id ? data : previous);
+      if (opened?.document.id === id) setDraft({ content: normalized(data.content), expectedHash: data.hash });
+      return data;
+    } finally { setPanelBusy(ids => { const next = new Set(ids); next.delete(id); return next; }); }
+  }
+  async function restorePanel(id: string, recoveryId: string) {
+    if (!await flush()) throw new UiError(['Chưa ghi được bản khôi phục nên chưa thay bản nháp.', 'The recovery copy could not be written, so the draft was not replaced.']);
+    const panel = documentPanel(id); if (!panel) return;
+    const restored = await writerQueue.run(() => api<StoredDraft>(`/documents/${id}/draft/restore`, { recoveryId, previous: panel.draft })); changePanel(id, restored.content);
+  }
+  function updatePanel(data: OpenDocument) { panelDocuments.current.set(data.document.id, data); changedPanels(data.document.id); setOpened(previous => previous?.document.id === data.document.id ? data : previous); }
   function close() { void flush(); setOpened(null); setDraft(null); setDiff(null); setSnapshot(null); setRecovery(false); }
   /** The tools stay the same in every area; the list, the side panel and the file you were in change with it. */
   function pickArea(next: DocumentKind) {
@@ -181,10 +218,10 @@ function useWorkspaceController(tab: Tab) {
     const last = resumable(documents).find(d => d.kind === next);
     if (last) void openDocument(last.id); else void perform(async () => { await settle(); close(); });
   }
-  async function createFile() {
+  async function createFile(onCreated?: (id: string) => void) {
     const name = fileName.trim(), relativePath = /\.[a-z]+$/i.test(name) ? name : `${name}.md`;
     const made = await api<WorkspaceDocument>(`/workspaces/${active}/files`, { relativePath, kind: area });
-    setFileName(''); await scan(active); await load(made.id); setSettings({ tab: 'edit' });
+    setFileName(''); await scan(active); await load(made.id); onCreated?.(made.id); setSettings({ tab: 'edit' });
   }
   async function selectWorkspace(id: string, restoreCanvas = true) {
     await perform(async () => {
@@ -192,8 +229,8 @@ function useWorkspaceController(tab: Tab) {
     });
   }
   /** From Compare, a further folder is only listed there; anywhere else it becomes the folder you work in. */
-  async function registerWorkspace(rootPath: string) {
-    const activate = tab !== 'diff' || !active; if (activate) await settle();
+  async function registerWorkspace(rootPath: string, activateAs?: boolean) {
+    const activate = !active || (activateAs ?? tab !== 'diff'); if (activate) await settle();
     const w = await api<Workspace>('/workspaces', { rootPath, activate });
     setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setRoot(''); show(w.id);
     if (!activate) { await read(w.id, false).then(data => setWarnings(data.errors)); return; }
@@ -202,12 +239,7 @@ function useWorkspaceController(tab: Tab) {
   async function saveFile() {
     if (!opened || !draft) return;
     await perform(async () => {
-      await flush();
-      const data = await writerQueue.run(() => api<OpenDocument>(`/documents/${opened.document.id}`, draft, 'PUT'));
-      writerQueue.cancel(opened.document.id); buffers.current.delete(opened.document.id);
-      localStorage.removeItem(draftKey(opened.document.id)); mark(opened.document.id, false);
-      setOpened(data); setDraft({ content: normalized(data.content), expectedHash: data.hash });
-      patchDocument(data.document);
+      const data = await savePanel(opened.document.id);
       setOldId(data.revisions.at(-2)?.id || data.revisions[0].id); setNewId(data.revisions.at(-1)!.id); setDiff(null);
       setNotice(['Đã lưu file và xác nhận revision.', 'File saved and its revision confirmed.']);
     });
@@ -221,15 +253,15 @@ function useWorkspaceController(tab: Tab) {
       setNotice(['Đã đưa bản khôi phục vào bản nháp. File trên đĩa chưa đổi.', 'The recovery copy is now your draft. The file on disk has not changed.']);
     });
   }
-  const created = async (folder: string, id: string) => { if (folder === active) await scan(folder); else await selectWorkspace(folder, false); await load(id); setSettings({ tab: 'edit' }); };
-  const openLog = (id: string) => { if (id !== active) void selectWorkspace(id); setSettings({ tab: 'log' }); };
+  const created = async (folder: string, id: string) => { if (folder === active) await scan(folder); else { await readAll([folder]); show(folder); } await load(id); setSettings({ tab: 'edit' }); };
+  const openLog = (id: string) => { setLogWorkspace(id); setSettings({ tab: 'log' }); };
   const comparisonInput = { onRecorded: setRecorded, onFact: setOperationDiff, selection: comparison, setSelection: setComparison, documents: everything,
     load: async (ids: string[]) => { const known = workspaces.map(w => w.id), needed = ids.filter(id => known.includes(id)); const fresh = await readAll(needed.filter(id => !loaded[id])); show(...needed); return [...everything, ...fresh]; },
     onLoaded: (result: DocumentComparison) => { for (const source of [result.left, result.right]) { const doc = source.kind === 'current' && everything.find(d => d.id === source.documentId); if (doc) patchDocument({ ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 }); } } };
   const operationInput = { visible: tab === 'audit', workspaceId: active, pending: pendingSelection, diff: operationDiff, documents, opened, draft: draft?.content, apply: (text: string) => { changeContent(text); setSettings({ tab: 'edit' }); }, created: async (id: string) => { await scan(active); await load(id); setSettings({ tab: 'edit' }); } };
   return {
-    tab, L, say, when, n, adv, files, initialized, canvasNavigation,
-    lang, area, split, recorded, workspaces, active, root,
+    tab, L, say, when, n, adv, files, initialized, canvasNavigation, documentPanel, changePanel, loadPanel, savePanel, restorePanel, updatePanel, panelVersion,
+    lang, area, split, recorded, workspaces, active, root, logWorkspace,
     setRoot, loaded, shown, documents, everything, filter, setFilter,
     comparison, setComparison, opened, setOpened, draft, query, setQuery,
     hits, setHits, searched, setSearched, error, warnings, setWarnings,
@@ -243,7 +275,9 @@ function useWorkspaceController(tab: Tab) {
     restoreDraft, created, openLog, comparisonInput, operationInput, rememberPosition, positionFor
   };
 }
-type Session = ReturnType<typeof useWorkspaceController> & {
+export type Session = ReturnType<typeof useWorkspaceController> & {
+  sendToAudit?: () => void;
+  setModuleSplit?: (value: number) => void;
   trialModel: ReturnType<typeof useTrialSession>;
   studioModel: ReturnType<typeof useStudioSession>;
   sectionModel: ReturnType<typeof useSectionAuditSession>;
@@ -255,11 +289,12 @@ type Session = ReturnType<typeof useWorkspaceController> & {
   behaviorModel: ReturnType<typeof useBehaviorSession>;
 };
 const Context = createContext<Session | null>(null);
+export function WorkspaceScope({ value, children }: { value: Session; children: React.ReactNode }) { return <Context.Provider value={value}>{children}</Context.Provider>; }
 export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
   const workspace = useWorkspaceController(useUi().tab);
   const studioModel = useStudioSession();
   const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession({ ...workspace.operationInput, visible: studioModel.isOpen('audit') && workspace.tab === 'audit' });
-  const trialModel = useTrialSession({ workspaceId: workspace.active, initializing: !workspace.initialized, restoreCanvas: workspace.canvasNavigation.workspaceId !== workspace.active || workspace.canvasNavigation.restore, studio: studioModel, comparison: workspace.comparison, comparisonKey: comparisonModel.result ? `${comparisonModel.result.left.contentHash}:${comparisonModel.result.right.contentHash}:${comparisonModel.stale}` : '', setComparison: workspace.setComparison, hydrate: workspace.comparisonInput.load });
+  const trialModel = useTrialSession({ workspaceId: workspace.active, currentDocumentId: workspace.opened?.document.id, initializing: !workspace.initialized, restoreCanvas: workspace.canvasNavigation.workspaceId !== workspace.active || workspace.canvasNavigation.restore, studio: studioModel, comparison: workspace.comparison, comparisonKey: comparisonModel.result ? `${comparisonModel.result.left.contentHash}:${comparisonModel.result.right.contentHash}:${comparisonModel.stale}` : '', setComparison: workspace.setComparison, hydrate: async ids => { const needed = ids.filter(id => workspace.workspaces.some(w => w.id === id) && !workspace.loaded[id]); if (needed.length) await workspace.readAll(needed); } });
   const material = operationModel.selections.length === 1 && operationModel.mode === 'ai' && !operationModel.stale(operationModel.selections[0]) ? operationModel.selections[0] : null;
   const checks = operationModel.operation === 'audit' ? operationModel.own.set : null;
   const sectionModel = useSectionAuditSession({ material, workspaceId: workspace.active, provider: operationModel.provider, model: operationModel.model, userRequest: operationModel.userRequest, checks: checks ? { name: checks.path, key: checks.key, checks: checks.checks } : undefined });
@@ -273,10 +308,16 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
   const reviewModel = useCompareReviewSession({ result: compared, diff: reviewDiff, workspaceId: workspace.active });
   const behaviorModel = useBehaviorSession({ left: reviewDiff?.left, right: reviewDiff?.right, leftHash: reviewDiff?.leftHash || '', rightHash: reviewDiff?.rightHash || '', workspaceId: compared ? comparisonModel.owner(compared.right.documentId) || workspace.active : '', documents: workspace.everything, created: workspace.created });
   const openDocument: typeof workspace.openDocument = (id, line) => {
-    if (!studioModel.isOpen('reader')) studioModel.place('reader', studioModel.placement.reader);
-    studioModel.setReading('document');
+    const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id });
     return workspace.openDocument(id, line);
   };
-  return <Context.Provider value={{ ...workspace, openDocument, studioModel, trialModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}>{children}</Context.Provider>;
+  const created: typeof workspace.created = async (folder, id) => { await workspace.created(folder, id); const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); };
+  const createFile: typeof workspace.createFile = () => workspace.createFile(id => { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); });
+  useEffect(() => {
+    if (workspace.initialized && trialModel.ready && !trialModel.loading && !trialModel.data.canvas && workspace.opened && !studioModel.nodes.some(n => n.data.role === 'editor' || n.data.role === 'reader')) {
+      const id = studioModel.open('reader', undefined, false); studioModel.patch(id, { documentId: workspace.opened.document.id });
+    }
+  }, [workspace.initialized, trialModel.ready, trialModel.loading, workspace.opened?.document.id]);
+  return <Context.Provider value={{ ...workspace, openDocument, created, createFile, studioModel, trialModel, comparisonModel, operationModel, promptModel, reviewModel, behaviorModel, sectionModel, manualModel }}><ModuleRuntimeProvider>{children}</ModuleRuntimeProvider></Context.Provider>;
 }
 export function useWorkspaceSession() { const session = useContext(Context); if (!session) throw new Error('WorkspaceSessionProvider is required'); return session; }

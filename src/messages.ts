@@ -6,6 +6,8 @@ export type Lang = 'vi' | 'en';
  * tests/messages.test.ts fails when the server gains a message that is missing here.
  */
 const TABLE: [vi: string, en: string][] = [
+  ['Cổng không tương thích hoặc tạo vòng nối.', 'The ports are incompatible or would create a cycle.'],
+  ['Đang ghi module này; hãy đợi.', 'This module is being saved; please wait.'],
   // Prepared trial manifests and canvas persistence (M3)
   ['Dữ liệu M3 hỏng; giữ nguyên dữ liệu, không reset.', 'M3 data is damaged; nothing was reset.'],
   ['Mục M3 không tồn tại trong workspace này.', 'The M3 record does not exist in this workspace.'],

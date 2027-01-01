@@ -1,0 +1,57 @@
+/* A compact tool rail opens one temporary desk drawer; the board keeps the remaining space. */
+#pm.canvas-app .graph-studio { position: relative; grid-template-columns: calc(48px * var(--zoom)) minmax(0, 1fr); }
+#pm.canvas-app .graph-studio #rail { width: 48px; padding: 5px; align-items: center; gap: 6px; overflow: auto; }
+#pm.canvas-app .graph-studio #rail > button { display: grid; place-items: center; width: 36px; min-height: 38px; padding: 4px; border: 0; border-radius: 8px; font-size: 23px; color: var(--soft); background: transparent; }
+#pm.canvas-app .graph-studio #rail > button[aria-expanded=true] { background: var(--tint); color: var(--link); }
+#pm.canvas-app .desk-drawer { position: absolute; z-index: 30; zoom: var(--zoom); top: 44px; bottom: 26px; left: 48px; width: 340px; min-width: 270px; max-width: min(880px, calc(100vw / var(--zoom) - 54px)); overflow: auto; resize: horizontal; background: var(--paper); border: 1px solid var(--line); box-shadow: 8px 0 30px #0002; }
+#pm.canvas-app .desk-drawer > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--paper); border-bottom: 1px solid var(--line); }
+#pm.canvas-app .drawer-content { padding: 12px; display: grid; gap: 12px; }
+#pm.canvas-app .drawer-content nav { display: grid; gap: 8px; }
+#pm.canvas-app .drawer-content nav > button { display: grid; gap: 5px; padding: 12px; text-align: left; white-space: normal; cursor: grab; }
+#pm.canvas-app .drawer-content nav small { color: var(--soft); font-size: 10px; }
+#pm.canvas-app .desk-drawer:is([data-drawer=set], [data-drawer=lib], [data-drawer=log], [data-drawer=plug]) { width: 700px; }
+#pm.canvas-app .drawer-content .two { grid-template-columns: minmax(0, 1fr); }
+#pm.canvas-app .drawer-content .limits { grid-template-columns: minmax(0, 1fr); }
+#pm.canvas-app .drawer-content .limits li { grid-template-columns: minmax(0, 1fr) auto; }
+#pm.canvas-app .drawer-content .limits label { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 90px; }
+#pm.canvas-app .drawer-content .files { padding: 0; border: 0; overflow: visible; contain: none; }
+#pm.canvas-app .drawer-content .files :is(fieldset, form) { display: grid; gap: 8px; }
+#pm.canvas-app .instance-row { display: flex; gap: 4px; margin: 5px 0; }
+#pm.canvas-app .instance-row > button:first-child { flex: 1; text-align: left; }
+#pm.canvas-app .module-ports { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+#pm.canvas-app .module-ports > div { display: grid; align-content: start; }
+#pm.canvas-app .module-port { position: relative; min-height: 24px; display: flex; align-items: center; font-size: 10px; }
+#pm.canvas-app .port-source { justify-content: end; }
+#pm.canvas-app .module-port .react-flow__handle { width: 11px; height: 11px; border: 2px solid var(--paper); }
+#pm.canvas-app .module-port .react-flow__handle-left { left: -12px; }
+#pm.canvas-app .module-port .react-flow__handle-right { right: -12px; }
+#pm.canvas-app .port-source .react-flow__handle, #pm.canvas-app .port-selection .react-flow__handle { background: #4c89d7; }
+#pm.canvas-app .port-comparison .react-flow__handle { background: #b579e3; }
+#pm.canvas-app .port-config .react-flow__handle { background: #cf9a37; }
+#pm.canvas-app .port-scenario .react-flow__handle { background: #4da483; }
+#pm.canvas-app .module-connections { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+#pm.canvas-app .module-connections label { display: grid; gap: 5px; margin-top: 8px; }
+#pm.canvas-app .module-connections select { width: 100%; }
+#pm.canvas-app .graph-studio .studio-node-body { max-height: 780px; }
+#pm.canvas-app .module-source textarea, #pm.canvas-app .module-editor > textarea { width: 100%; height: 310px; min-height: 180px; font-size: 12px; resize: vertical; }
+#pm.canvas-app .module-editor, #pm.canvas-app .module-comparison { padding: 12px; display: grid; gap: 10px; }
+#pm.canvas-app .module-editor > label { display: grid; gap: 5px; }
+#pm.canvas-app .module-comparison .canvas-comparison { min-width: 600px; }
+#pm.canvas-app .single-delta :is(.studio-delta-head, .studio-delta-group) { grid-template-columns: minmax(0, 1fr); }
+#pm.canvas-app .single-delta .studio-delta-group > div { border: 0; }
+#pm.canvas-app .single-delta .studio-delta-group { min-height: 90px; }
+#pm.canvas-app [data-testid=delta-a-surface] .single-delta :is(.studio-delta-head > strong, .studio-delta-group > div) { color: var(--del); background: color-mix(in srgb, var(--del) 5%, var(--paper)); }
+#pm.canvas-app .trial-inputs { display: grid; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }
+#pm.canvas-app .trial-inputs > label { display: grid; gap: 5px; }
+#pm.canvas-app .board-empty { position: absolute; top: 28%; left: 20%; width: 60%; text-align: center; pointer-events: none; color: var(--soft); }
+#pm.canvas-app .board-empty button { pointer-events: auto; margin: 8px 4px; }
+#pm.canvas-app .board-empty h1 { font-size: 28px; color: var(--ink); }
+#pm.canvas-app .graph-studio .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3px; }
+#pm.canvas-app .graph-studio .studio-status { white-space: normal; min-height: 25px; }
+#pm.canvas-app .react-flow__node .studio-surface-head > strong { display: none; }
+#pm.canvas-app .comparison-sources { border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 330px; overflow: auto; }
+#pm.canvas-app .comparison-sources .line-up { display: flex; gap: 6px; }
+#pm.canvas-app .comparison-sources fieldset { display: grid; gap: 8px; }
+#pm.canvas-app .comparison-sources .folder > summary { display: flex; gap: 8px; align-items: center; }
+#pm.canvas-app .comparison-sources .folder > summary > button { margin-left: auto; }
+#pm.canvas-app .comparison-sources form { display: flex; gap: 6px; }
