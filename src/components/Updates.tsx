@@ -33,7 +33,11 @@ export function UpdatePanel({ state, setState }: { state: UpdateCheck | null; se
   const s = state;
   return <section className="box pad updates" aria-label={L('Cập nhật', 'Updates')}>
     <h2>{L('Cập nhật', 'Updates')}</h2>
-    {!s ? <p><small>{L('Đang đọc…', 'Reading…')}</small></p> : s.source === 'none' ? <p>{L('Bản đang chạy không gắn với thư mục mã nào, nên không cập nhật từ đây được.', 'This copy is not tied to a source folder, so it cannot be updated from here.')}</p> : <>
+    {!s ? <p><small>{L('Đang đọc…', 'Reading…')}</small></p> : s.source === 'none' ? <>
+      <p data-testid="running-version">{L('Gói tích hợp đang chạy', 'Running integrated build')}: <b>{s.version || '—'}</b></p>
+      <dl data-testid="workbench-baselines"><dt>{L('Nền Simple', 'Simple baseline')}</dt><dd>0.5.0</dd><dt>{L('Nền Advanced trước tích hợp', 'Advanced baseline before integration')}</dt><dd>0.1.0-alpha.1</dd></dl>
+      <p>{s.version ? L('Kênh cập nhật của bản tích hợp chưa được cấu hình. Bản này không nhận bản phát hành của dòng legacy.', 'The integrated build has no configured update channel. It does not take releases from the legacy line.') : L('Không đọc được thông tin phiên bản hoặc thư mục mã của bản đang chạy.', 'Version or source-folder information is unavailable for this copy.')}</p>
+    </> : <>
       <p>{L('Bản đang chạy', 'Running')} <b>{s.version || '?'}</b>{s.source === 'git' ? <> · commit <code>{s.commit}</code> · {L('nhánh', 'branch')} <code>{s.branch}</code>{s.upstream && <> {L('theo', 'following')} <code>{s.upstream}</code></>}</> : ` · ${L('tải về không kèm git', 'downloaded without git')}`}.</p>
       <div className="row"><button className="go" disabled={busy} onClick={() => void find()}>{busy ? L('Đang hỏi GitHub…', 'Asking GitHub…') : L('Kiểm tra bản mới', 'Check for a new version')}</button>
         <label className="check"><input type="checkbox" checked={auto} onChange={e => { setAuto(e.target.checked); keep(AUTO, e.target.checked); }} />{L('Tự kiểm tra khi mở app, mỗi ngày một lần', 'Check when the app opens, once a day')}</label></div>

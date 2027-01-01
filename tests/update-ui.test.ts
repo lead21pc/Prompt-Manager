@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { goTab } from './ui-helpers';
+import { goTab, language } from './ui-helpers';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -37,7 +37,7 @@ test('Update browser: a new version on the remote is noticed at start, listed, r
     await panel.getByLabel('Tự kiểm tra khi mở app, mỗi ngày một lần').uncheck(); await page.evaluate(() => localStorage.setItem('pm-update-last', '0'));
     const asked: string[] = []; page.on('request', r => { if (r.url().includes('/api/update')) asked.push(r.url()); });
     await page.reload(); await page.locator('#rail').waitFor(); await page.waitForTimeout(300); assert.deepEqual(asked.map(u => new URL(u).search), ['']);
-    await page.getByRole('button', { name: 'English', exact: true }).click(); await goTab(page, 'set'); await page.getByRole('region', { name: 'Updates' }).getByText('This is the newest version.').waitFor();
+    await language(page, 'en'); await goTab(page, 'set'); await page.getByRole('region', { name: 'Updates' }).getByText('This is the newest version.').waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await new Promise<void>(r => server.close(() => r())); fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 }); }
 });

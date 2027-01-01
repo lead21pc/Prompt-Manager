@@ -24,7 +24,7 @@ test('plugin desktop: the sample plugin runs in its frame under the window polic
   const env: NodeJS.ProcessEnv = { ...process.env, PROMPT_MANAGER_USER_DATA: path.join(directory, 'data'), GEMINI_API_KEY: '' }; delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [repo], env, cwd: os.tmpdir(), timeout: 40000 });
   try {
-    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor();
+    const page = await app.firstWindow(); await page.locator('#rail').waitFor();
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
     const outside: string[] = [];
     await app.evaluate(({ session }) => { (globalThis as any).seen = []; session.defaultSession.webRequest.onCompleted(d => (globalThis as any).seen.push(d.url)); });
@@ -44,7 +44,7 @@ test('plugin desktop: the sample plugin runs in its frame under the window polic
     assert.deepEqual(hits, []);
     assert.ok(page.frames().some(f => f.url() === 'chrome-error://chromewebdata/'), 'the frame tried to leave');
     assert.ok(!page.frames().some(f => f.url().includes(away)));
-    outside.push(...(await app.evaluate(() => (globalThis as any).seen as string[])).filter(u => !u.startsWith('http://127.0.0.1:43127/') && !/^(devtools|data|blob):/.test(u)));
+    outside.push(...(await app.evaluate(() => (globalThis as any).seen as string[])).filter(u => !u.startsWith('http://127.0.0.1:43128/') && !/^(devtools|data|blob):/.test(u)));
     assert.deepEqual(outside, []);
     assert.deepEqual(errors, []);
   } finally { await app.close(); outsideHost.close(); fs.rmSync(directory, { recursive: true, force: true }); }

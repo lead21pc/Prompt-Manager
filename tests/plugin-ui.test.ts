@@ -1,3 +1,5 @@
+import { language } from './ui-helpers';
+import { drawer, closeDrawer } from './graph-helpers';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,13 +12,14 @@ import { addFolder, goTab } from './ui-helpers';
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-plugin-ui-'));
 after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-/** The panel draws itself again when the draft changes, which can replace the button under a click; press until the plugin answers. */
+/** The panel redraws after file changes; use its actual keyboard action even when the canvas scales the iframe. */
 async function trim(page: any, panel: any, answer: string) {
   for (let attempt = 0; attempt < 5; attempt++) {
-    await panel.getByRole('button', { name: 'Bỏ khoảng trắng cuối dòng trong bản nháp' }).click();
+    const button = panel.getByRole('button', { name: 'Bỏ khoảng trắng cuối dòng trong bản nháp' });
+    await button.focus(); await button.press('Enter');
     if (await panel.getByText(answer).waitFor({ timeout: 2000 }).then(() => true, () => false)) return;
   }
-  await panel.getByText(answer).waitFor({ timeout: 1000 });
+  await panel.getByText(answer).waitFor({ timeout: 1000 }).catch(async (error: Error) => { throw new Error(`${error.message}\nPanel: ${await panel.locator('body').innerText()}`); });
 }
 
 test('plugin browser: the sample plugin starts off, shows its source, and works in each place only as far as each permission allows', { timeout: 150000 }, async () => {
@@ -63,7 +66,7 @@ test('plugin browser: the sample plugin starts off, shows its source, and works 
     assert.equal((await page.request.get(base + '/api/local/plugins/outline-check/frame?point=panel')).status(), 403);
 
     // On, with nothing allowed: its tab and panel show, and each one says what it is missing.
-    await card.getByRole('switch').click(); await page.locator('#rail [data-plugin=outline-check]').waitFor();
+    await card.getByRole('switch').click(); await drawer(page, 'plug'); await page.locator('.desk-drawer [data-plugin=outline-check]').waitFor();
     const served = await page.request.get(base + '/api/local/plugins/outline-check/frame?point=panel');
     assert.match(served.headers()['content-security-policy'], /^sandbox allow-scripts; default-src 'none'/);
     await goTab(page, 'edit'); await page.getByRole('button', { name: /core\.md markdown/ }).click();
@@ -105,7 +108,7 @@ test('plugin browser: the sample plugin starts off, shows its source, and works 
     assert.equal(fs.readFileSync(path.join(project, 'outline', 'core.md'), 'utf8'), '# Dàn ý: core\n\n- Scope (dòng 1)\n  - Tests (dòng 3)\n    - Unit (dòng 4)\n');
 
     // Its tab keeps a setting only once storage is allowed.
-    await page.locator('#rail [data-plugin=outline-check]').click(); await page.getByRole('heading', { name: 'Dàn ý', exact: true }).waitFor();
+    await drawer(page, 'plug'); await page.locator('.desk-drawer [data-plugin=outline-check]').click(); await page.getByRole('heading', { name: 'Dàn ý', exact: true }).waitFor();
     const tab = page.frameLocator('.plugin-tab iframe');
     await tab.getByLabel(/Báo dòng dài hơn/).fill('60'); await tab.getByLabel(/Báo dòng dài hơn/).press('Enter'); await tab.getByText('Plugin chưa được cho quyền: Lưu dữ liệu riêng.').waitFor();
 
@@ -119,7 +122,7 @@ test('plugin browser: the sample plugin starts off, shows its source, and works 
     assert.equal(context.pages().length, 1);
 
     // English, at once, inside the plugin too.
-    await page.locator('#rail').getByRole('button', { name: 'English' }).click(); await page.frameLocator('iframe[title="Outline of the file · plugin"]').getByText(/3\s*headings/).waitFor();
+    await language(page, 'en'); await page.frameLocator('iframe[title="Outline of the file · plugin"]').getByText(/3\s*headings/).waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); outsideHost.close(); await new Promise<void>(r => server.close(() => r())); }
 });

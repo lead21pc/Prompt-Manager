@@ -1,3 +1,4 @@
+import { language } from './ui-helpers';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -32,7 +33,7 @@ test('compare browser: a rule that leaves its condition is shown with its place 
     await dash.getByRole('note').getByRole('button', { name: 'Xem Cả bài' }).click();
     await dash.getByRole('group', { name: 'Cách xem' }).getByRole('button', { name: 'Cả bài', pressed: true }).waitFor();
     // In English the note and the outline speak English.
-    await page.locator('#rail').getByRole('button', { name: 'English' }).click();
+    await language(page, 'en');
     const shown = page.getByRole('region', { name: 'Comparison result' });
     await shown.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Differences', exact: true }).click();
     await shown.locator('article').first().getByText(/Its place in the outline changed: list item nested 1 level deep → top-level text or item\./).waitFor();

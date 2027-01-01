@@ -1,3 +1,11 @@
+> Bản tích hợp PromptManager v0.1.0-alpha.2 dùng hồ sơ desktop `%APPDATA%\PromptManager` và cổng `43128`. Hồ sơ cũ `%APPDATA%\Prompt Manager` cùng cổng `43127` thuộc bản v0.5.0. Hướng dẫn bên dưới mô tả các chức năng kế thừa; xem [phục hồi và tách dữ liệu](REMAKE.md).
+
+> Bản tích hợp `0.1.0-alpha.2`: bộ chọn **Simple / Advanced** trên thanh đầu đổi giao diện. **Hiện chi tiết / Show details** là tùy chọn độc lập cho thông số và điều khiển chi tiết; hướng dẫn luồng theo tab bên dưới áp dụng cho Simple. Advanced dùng các module tương ứng trên canvas. Cài đặt là một form dùng chung giữa hai bên. Bản tích hợp được phát hành dưới dạng pre-release từ mã nguồn; kênh tự cập nhật chưa được cấu hình; xem [README](../README.md) và [kiểm chứng tích hợp](REMAKE.md).
+
+
+**Tạo board mới / Create new board** nằm trên thanh đầu ở cả Simple và Advanced. Nhập tên rồi chọn **Tạo và mở / Create and open** để bắt đầu, không cần có thư mục hay workspace từ trước. Board mới có thư mục riêng tại `%APPDATA%\PromptManager\boards\<tên>-<id>` trên desktop; máy chủ chạy từ mã nguồn dùng thư mục `boards` cạnh kho metadata workspace. File, bản nháp và canvas dùng cơ chế lưu hiện có. Board mới bắt đầu trống khi bạn đang ở một board khác; canvas chưa gắn board được giữ và lưu khi tạo board đầu tiên. Giao diện đang chọn được giữ nguyên. Chuyển lại board đã có bằng danh sách **Workspace đã đăng ký / Registered folder** trong danh sách file. Dùng **Lưu canvas / Save canvas** để lưu những thay đổi tiếp theo của board trước khi đóng ứng dụng; bản nháp tài liệu có cơ chế khôi phục riêng.
+
+
 # User guide
 
 [Back to README](../README.md) · [Development guide](DEVELOPMENT.md)
@@ -15,9 +23,9 @@ This guide covers the document workspace in the repository root. The interface i
 | Changelog | Turn recorded Changes into reviewed Entries. |
 | Versions | Name and compare versions, follow the core of a project, and read the save history of a file. |
 | Library | Read how to write changelogs, rationales, and audits, copy an outline, and see three project instructions compared. |
-| Settings | Change the look, choose visible tabs, connect AI providers, and update the app. |
+| Settings | Đổi giao diện, chọn tab, kết nối AI và đọc thông tin version/kênh cập nhật. |
 
-The language switch at the bottom left applies at once, including to an error already on screen, and keeps unsaved text. **Simple** hides measurements and rarely used controls; **Advanced** adds sources, revisions in comparisons, SHA-256 hashes, ranges, the structure check, and dates. Error and safety messages appear in both.
+VI/EN trên thanh đầu áp dụng ngay, kể cả thông báo lỗi đang hiện, và giữ bản nháp. **Simple / Advanced** chọn giao diện làm việc; **Hiện chi tiết / Show details** bật thông số, lựa chọn model/effort và các điều khiển ít dùng. Thông báo lỗi và cảnh báo bảo toàn dữ liệu vẫn hiện khi tắt chi tiết.
 
 Settings are stored in localStorage for the browser profile or desktop app. By default the interface scale follows the window size.
 
@@ -68,7 +76,7 @@ Characters are counted as UTF-16 units; a platform may count some emoji differen
 
 Each file gets the text without its old frontmatter, plus the frontmatter that tool needs: a skill gets `name` and `description`, a Cursor rule `description` and `alwaysApply`. A file that is already a skill keeps its other fields in the skills it becomes, and a Cursor rule keeps its own frontmatter. The name comes from the file, without accents; the description is what the agent reads to decide when to use the skill or rule.
 
-The box lists what it will write before anything happens. It never replaces a file: one that is already there is shown as kept and left as it is, and a folder on the way that is a link is refused. Only the saved file goes out, not unsaved changes. Advanced mode shows the text of each file. Prompts have no export, since they are sent as messages.
+The box lists what it will write before anything happens. It never replaces a file: one that is already there is shown as kept and left as it is, and a folder on the way that is a link is refused. Only the saved file goes out, not unsaved changes. The **Show details** view shows the text of each file. Prompts have no export, since they are sent as messages.
 
 ## Plugins
 
@@ -112,7 +120,7 @@ Opening or observing a changed file records a revision backed by its original by
 To compare documents:
 
 1. Open the folders you need. Several folders can be listed at once, and adding, closing or reopening one leaves the current pair and result alone. The list is remembered for the next start.
-2. Drag a file onto side A or B, or tick it. The first ticked file goes to A, the second to B, and further ones are offered in the selector of each side. Each side uses CURRENT, or in Advanced mode one of that document's revisions.
+2. Drag a file onto side A or B, or tick it. The first ticked file goes to A, the second to B, and further ones are offered in the selector of each side. Each side uses CURRENT, or in the **Show details** view one of that document's revisions.
 3. The comparison runs as soon as dragging or ticking completes a pair. After choosing in a selector or pasting text, press **Compare A/B**. Use the split or inline view and change navigation to inspect the line/word diff.
 
 Drag the bar above the result to change the height of the picker; double-click it to reset. **Recent pairs** brings back one of the last eight pairs of files in one click, including its folders.
@@ -126,7 +134,7 @@ Once a pair is chosen, the picker folds into one line with both file names, **Sw
 | Overview | A one-line summary, a bar for each section of A with the kinds of difference in it, the length of A and B against a platform limit you choose, the sentences to read first, what the agent said, and the rules that may only be reworded. |
 | Differences | Each sentence or list item that differs, with its line in A and B and its words marked. |
 | Whole text | The full line and word diff, split or inline. |
-| Technical | In Advanced mode only. See below. |
+| Technical | In the **Show details** view only. See below. |
 
 The **Distribution** ring beside every view counts changed, lost, added and moved sentences. Press a kind to show only that kind; press a section bar in the Overview to open the Differences of that section.
 
@@ -148,7 +156,7 @@ The app remembers these choices for each pair of texts, up to the last 100 pairs
 
 ### Ask an agent
 
-The box beside the result sends the differences now listed to the agent you choose and shows an answer under each: same, weaker, stronger, different, lost, new, or unclear. Choose Claude, ChatGPT or Gemini, then **CLI** to use a command-line tool you are signed in to or **API** to use a key saved in Settings. In Simple mode the agent answers at its quickest level; Advanced mode adds the model and the reasoning level, and the number of differences sent in each call.
+The box beside the result sends the differences now listed to the agent you choose and shows an answer under each: same, weaker, stronger, different, lost, new, or unclear. Choose Claude, ChatGPT or Gemini, then **CLI** to use a command-line tool you are signed in to or **API** to use a key saved in Settings. In the view with **Show details** off the agent answers at its quickest level; the **Show details** view adds the model and the reasoning level, and the number of differences sent in each call.
 
 Before you ask, the box estimates the input tokens; after, it shows the tokens the provider reported. Both whole texts go along when they fit, so that the model can find a rule that lives elsewhere; otherwise the box says that only the list was sent. Long lists take several calls, and the number is shown before you ask. When the model says that a missing rule is still kept, it must quote the sentence that keeps it; the app checks the quote and warns when it is not in the text. The answers are an opinion about wording. They are kept for each sentence while the app is open, so changing the threshold or joining a pair asks only about what has no answer yet. Without a provider, copy the question and paste it into any chat.
 
@@ -156,7 +164,7 @@ Each opinion says what it was given under: the agent and model that answered, th
 
 **On this computer** is the fourth agent: a model served by [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) on your computer, so the text stays there while their address is `localhost`. Open one of them with at least one model; the box lists the models it finds each time it shows, with their size, parameter count, quantisation and context. If the server runs but is not yet turned on in the app, press **Turn on** in the box. The box shows how many tokens the model holds and warns when one call would not fit with room for the answer.
 
-Local models are slower and err more than large agents, so each call sends 8 differences by default; Advanced mode changes that. The app asks Ollama for the context each request needs, since Ollama otherwise keeps a short one and cuts what does not fit without saying so, and refuses a request longer than the model holds before sending it. LM Studio keeps the context the model was loaded with: load it with a longer one in LM Studio if the box warns. A call may wait up to ten minutes.
+Local models are slower and err more than large agents, so each call sends 8 differences by default; the **Show details** view changes that. The app asks Ollama for the context each request needs, since Ollama otherwise keeps a short one and cuts what does not fit without saying so, and refuses a request longer than the model holds before sending it. LM Studio keeps the context the model was loaded with: load it with a longer one in LM Studio if the box warns. A call may wait up to ten minutes.
 
 ### Test how an agent follows an AGENTS.md
 
@@ -188,7 +196,7 @@ A call can take minutes. Calls run one at a time, A and B in turn, and **Stop** 
 
 ### Technical view
 
-For people who want to see and control everything. In Advanced mode:
+For people who want to see and control everything. In the **Show details** view:
 
 - **How sentences are paired:** the share of words that makes two sentences one Changed sentence, 50% by default. Sentences you joined are always Changed.
 - **Filter with a regex:** keeps only the differences whose text matches, in the Overview, the Differences and what is sent to the agent.
@@ -198,7 +206,7 @@ For people who want to see and control everything. In Advanced mode:
 
 To compare a prompt from outside the app, leave a side without a file and paste the text into its box; no folder is needed. Pasted text is kept only while the app is open, and a comparison that uses it cannot be recorded as a Change, because there is no saved source to serve as evidence.
 
-CURRENT means the file read from disk at comparison time. It does not mean an unsaved editor draft or an automatic fallback to the latest snapshot. Each side shows its file name; Advanced also shows the source identity and SHA-256 hash. A missing CURRENT file is an error; a historical revision remains usable if its snapshot is intact.
+CURRENT means the file read from disk at comparison time. It does not mean an unsaved editor draft or an automatic fallback to the latest snapshot. Each side shows its file name; **Show details** also shows the source identity and SHA-256 hash. A missing CURRENT file is an error; a historical revision remains usable if its snapshot is intact.
 
 The path filter does not clear hidden comparison candidates. Reloading clears the pair; bring it back from Recent pairs. Editor drafts remain separate from the comparison. In split view, the two panes scroll independently; change navigation moves both to the selected change. The buttons above each side copy that version's text or expand it above the page; the button in the toolbar expands both sides.
 
@@ -235,7 +243,7 @@ With **Ask an AI** and the Audit operation, the chosen set goes along with the t
 
 ## Optional AI operations
 
-Under **Settings › AI connection**, open the provider, tick **Allow use**, fill in what it asks for, and press **Save connection**. The **Base URL** of a cloud provider appears only in Advanced mode. Then choose a provider in the Audit tab. The model defaults to the saved one and can be changed in Advanced mode. No provider is required for the manual document or changelog workflow.
+Under **Settings › AI connection**, open the provider, tick **Allow use**, fill in what it asks for, and press **Save connection**. The **Base URL** of a cloud provider appears only in the **Show details** view. Then choose a provider in the Audit tab. The model defaults to the saved one and can be changed in the **Show details** view. No provider is required for the manual document or changelog workflow.
 
 Select text from a saved CURRENT document or a historical snapshot, then keep one or two selections in the operation panel. An unsaved or stale CURRENT selection must be refreshed before use. A selected diff region can also be included.
 
@@ -246,7 +254,7 @@ Select text from a saved CURRENT document or a historical snapshot, then keep on
 | Improve | Propose a replacement for selection A, using B as optional reference material. |
 | Predict | Separate observed changes, semantic interpretations, and uncertain predicted effects. |
 
-In Advanced mode, the result shows the source and context that were sent. Context is derived from nearby text or enclosing Markdown/YAML structure; it is bounded unless the full-document option is explicitly selected. Requests exceeding the 48,000-character limit are rejected; use the check below for longer text.
+In the **Show details** view, the result shows the source and context that were sent. Context is derived from nearby text or enclosing Markdown/YAML structure; it is bounded unless the full-document option is explicitly selected. Requests exceeding the 48,000-character limit are rejected; use the check below for longer text.
 
 Audit reads wording, so it never confirms a behavioral failure. The application checks every quote against the material it sent and flags those that do not match. A lost guarantee can only be reported when two versions or a diff were supplied; otherwise the finding is shown as a regression risk.
 
@@ -283,7 +291,7 @@ AI generation sends selected Changes' provenance and changed lines, plus any opt
 
 Each Entry separates what was measured from what was observed:
 
-- **Structure** is measured from the recorded snapshots: characters as stored and as pasted, UTF-8 bytes, line endings, final newline, trailing whitespace, BOM, and SHA-256. In Advanced mode, the same line appears under the editor for the saved file.
+- **Structure** is measured from the recorded snapshots: characters as stored and as pasted, UTF-8 bytes, line endings, final newline, trailing whitespace, BOM, and SHA-256. In the **Show details** view, the same line appears under the editor for the saved file.
 - **Model behavior** starts as not run. Mark it user-reported or controlled only with a note giving the environment, method, and result. Accepting an Entry does not change this state.
 
 Copy Markdown produces the saved Entry text followed by this boundary, ready for a changelog file. The boundary is generated by the application, not by the AI proposal.
@@ -294,7 +302,7 @@ A delayed response stays tied to its original Changes. If the selection changes 
 
 An accepted Entry requires resolvable Change evidence. Accepted text and evidence are locked. To edit it, explicitly confirm reopening it as proposed, make the change, and accept it again. Rejected Entries remain retained and locked. There is no action that deletes this history.
 
-Expand an Entry's evidence to read source paths, hashes, change ranges, and the relevant before/after lines; Advanced adds document IDs and revision information. If the original snapshot is missing or corrupt, the Entry and source metadata remain visible with an unavailable-evidence indication. The app does not substitute the current file or another revision.
+Expand an Entry's evidence to read source paths, hashes, change ranges, and the relevant before/after lines; **Show details** adds document IDs and revision information. If the original snapshot is missing or corrupt, the Entry and source metadata remain visible with an unavailable-evidence indication. The app does not substitute the current file or another revision.
 
 ### Dates
 
@@ -331,6 +339,8 @@ To move browser app data into a fresh desktop profile, back up the source, close
 If storage is damaged, retain the original files for recovery. Re-registering documents in a new metadata directory reconstructs their current state, not the old revision identities or changelog history. Rename recognition is a bounded filesystem-identity/hash heuristic, not a guarantee across moves or replacements.
 
 ## Updates
+
+Bản tích hợp alpha.2 hiển thị version và hai nền Simple/Advanced, nhưng chưa có kênh cập nhật được cấu hình. Bộ cập nhật không dò hay áp dụng release legacy. Phần mô tả cơ chế Git bên dưới là của dòng legacy; không áp dụng cho bản tích hợp hiện tại.
 
 **Settings › Updates** shows the version, commit and branch you run. **Check for a new version** asks GitHub what is new on the branch your copy follows and lists the new commits. By default the app also checks once a day when it opens; untick **Check when the app opens, once a day** to stop that, and the app then contacts GitHub only when you press the button. When something is new, **A new version** appears in the side bar and opens this panel.
 

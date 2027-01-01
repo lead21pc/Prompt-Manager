@@ -42,3 +42,13 @@ test('stored settings: damaged values fall back one by one and a hidden tab is n
 test('interface scale follows the window: unchanged on laptops, larger on big screens, capped', () => {
   assert.deepEqual([[960, 640], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [7680, 4320]].map(([w, h]) => fitScale(w, h)), [1, 1, 1.15, 1.5, 1.6, 2.25, 2.4]);
 });
+
+test('workbench settings preserve old canvas profiles and separate presentation choices from details', () => {
+  assert.equal(readSettings(null).workbench, 'simple');
+  const legacy = readSettings(JSON.stringify({ tab: 'diff', files: false, adv: true }));
+  assert.equal(legacy.workbench, 'advanced'); assert.equal(legacy.advancedTab, 'diff'); assert.equal(legacy.advancedFiles, false); assert.equal(legacy.adv, true);
+  const simple = readSettings(JSON.stringify({ workbench: 'simple', simpleTab: 'ver', advancedTab: 'audit', simpleFiles: true, advancedFiles: false, startupWorkbench: 'last', adv: false }));
+  assert.equal(simple.tab, 'ver'); assert.equal(simple.advancedTab, 'audit'); assert.equal(simple.files, true); assert.equal(simple.advancedFiles, false); assert.equal(simple.adv, false);
+  const damaged = readSettings(JSON.stringify({ workbench: 'broken', startupWorkbench: 'unknown', simpleTab: 5, advancedFiles: 'yes' }));
+  assert.deepEqual(damaged, DEFAULTS);
+});

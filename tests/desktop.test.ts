@@ -11,27 +11,30 @@ import { createRequire } from 'node:module';
 import { _electron as electron } from 'playwright';
 import type { ElectronApplication, Page } from 'playwright';
 import { comparisonCorpus, basicComparisonFlow } from './m12-workflow';
-import { addFolder, classicCompareNow, goHistory, goTab } from './ui-helpers';
+import { drawer } from './graph-helpers';
+import { addFolder, classicCompareNow, goHistory, goTab, language } from './ui-helpers';
 
 const repo = path.resolve('.');
-const url = 'http://127.0.0.1:43127';
+const url = 'http://127.0.0.1:43128';
 function env(data: string) {
   const value: NodeJS.ProcessEnv = { ...process.env, PROMPT_MANAGER_USER_DATA: data, GEMINI_API_KEY: '' };
   delete value.ELECTRON_RUN_AS_NODE;
   return value;
 }
 async function launch(data: string, dev = false) {
-  return electron.launch({ args: [repo, ...(dev ? ['--desktop-dev'] : [])],
+  const fixture = await electron.launch({ args: [repo, ...(dev ? ['--desktop-dev'] : [])],
     env: env(data), cwd: os.tmpdir(), timeout: 40000 });
+  await fixture.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
+  return fixture;
 }
 async function pageOf(app: ElectronApplication) {
-  const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor(); return page;
+  const page = await app.firstWindow(); page.setDefaultTimeout(10000); await page.locator('#rail').waitFor(); return page;
 }
 async function assertClosed() {
   await assert.rejects(fetch(`${url}/api/local/workspaces`));
 }
 async function backendPid(app: ElectronApplication) {
-  return app.evaluate(({ app }) => app.getAppMetrics().find(metric => metric.name === 'Prompt Manager Backend')!.pid);
+  return app.evaluate(({ app }) => app.getAppMetrics().find(metric => metric.name === 'PromptManager Backend')!.pid);
 }
 async function assertExited(pid: number) {
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -60,7 +63,7 @@ test('M1.1 desktop: offline UI, native-picker boundary, save/search/history/diff
     assert.deepEqual(await page.evaluate(() => Object.keys(window.promptManagerDesktop!)), ['chooseWorkspace', 'setLanguage']);
     // SIMULATED DEPENDENCY: only OS dialog selection is supplied; real preload/IPC/API/core are exercised.
     await app.evaluate(({ dialog }, selected) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] }); }, root);
-    await page.getByRole('button', { name: 'Mở workspace…', exact: true }).click(); await goTab(page, 'edit');
+    await drawer(page, 'files'); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).click(); await goTab(page, 'edit');
     await page.getByRole('button', { name: /desktop.md markdown/ }).click();
     const editor = () => page.getByRole('textbox', { name: 'Nội dung tài liệu', exact: true });
     await editor().fill('# Desktop\nchanged desktop\n');
@@ -123,12 +126,13 @@ test('Desktop language: native dialogs follow the window, also after a restart',
   try {
     app = await launch(directory); let page = await pageOf(app);
     const title = async (button: string) => {
+      await drawer(page, 'files');
       await app!.evaluate(({ dialog }) => { (dialog as any).showOpenDialog = async (_window: unknown, options: { title: string }) => { (globalThis as any).pmTitle = options.title; return { canceled: true, filePaths: [] }; }; });
       await page.getByRole('button', { name: button, exact: true }).click();
       for (let attempt = 0; attempt < 50; attempt++) { const value = await app!.evaluate(() => (globalThis as any).pmTitle); if (value) return value; await new Promise(resolve => setTimeout(resolve, 50)); }
     };
     assert.equal(await title('Mở workspace…'), 'Mở workspace');
-    await page.getByRole('button', { name: 'English' }).click(); await page.getByRole('button', { name: 'Open folder…', exact: true }).waitFor();
+    await language(page, 'en'); await drawer(page, 'files'); await page.getByRole('button', { name: 'Open folder…', exact: true }).waitFor();
     await app.close(); app = undefined; await assertClosed();
     assert.equal(fs.readFileSync(path.join(directory, 'language'), 'utf8'), 'en');
     app = await launch(directory); page = await app.firstWindow(); await page.getByRole('button', { name: 'Open folder…', exact: true }).waitFor();
@@ -160,7 +164,7 @@ test('M1.1 startup: occupied loopback port and unwritable app-data surface fatal
   const directory = fs.mkdtempSync(path.join(repo, '.cache', 'startup-'));
   const runtime = createRequire(import.meta.url)('electron') as string;
   const listener = net.createServer();
-  await new Promise<void>(resolve => listener.listen(43127, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => listener.listen(43128, '127.0.0.1', resolve));
   try {
     for (const mode of ['port', 'data']) {
       const result = path.join(directory, `${mode}.txt`), data = path.join(directory, mode);
@@ -170,7 +174,7 @@ test('M1.1 startup: occupied loopback port and unwritable app-data surface fatal
       const child = spawn(runtime, [harness], { cwd: os.tmpdir(), env: env(data), windowsHide: true, stdio: 'ignore' });
       const deadline = setTimeout(() => child.kill(), 10000);
       await once(child, 'exit'); clearTimeout(deadline);
-      assert.match(fs.readFileSync(result, 'utf8'), mode === 'port' ? /Cổng loopback 43127/ : /Không tạo được thư mục dữ liệu/);
+      assert.match(fs.readFileSync(result, 'utf8'), mode === 'port' ? /Cổng loopback 43128/ : /Không tạo được thư mục dữ liệu/);
       if (mode === 'data') assert.equal(fs.readFileSync(data, 'utf8'), 'preserve app-data fixture');
     }
   } finally { await new Promise<void>(resolve => listener.close(() => resolve())); fs.rmSync(directory, { recursive: true, force: true }); }
@@ -223,4 +227,19 @@ test('M1.1 bundled M0: real HTTP transport to local provider fixture, key bounda
     const kept = await (await fetch(url + '/api/ai/state')).json(); assert.equal(kept.providers.openai.hasApiKey, true); assert.equal(kept.providers.openai.defaultModel, 'fixture-model');
     assert.ok(fs.existsSync(path.join(directory, 'db.json')));
   } finally { await app?.close(); await new Promise<void>(resolve => provider.close(() => resolve())); fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+
+test('remake identity: default app-data path belongs to PromptManager, independently of the legacy name', { timeout: 20000 }, async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-remake-identity-'));
+  try {
+    const result = path.join(directory, 'identity.json'), harness = path.join(directory, 'identity.cjs');
+    fs.writeFileSync(harness, `const {app}=require('electron'); app.setAppPath(${JSON.stringify(repo)}); app.setPath('appData',${JSON.stringify(directory)}); app.requestSingleInstanceLock=()=>false; require(${JSON.stringify(path.join(repo, 'desktop-dist/main.cjs'))}); require('node:fs').writeFileSync(${JSON.stringify(result)},JSON.stringify({name:app.getName(),data:app.getPath('userData')}));`);
+    const childEnv = env(directory); delete childEnv.PROMPT_MANAGER_USER_DATA;
+    const child = spawn(createRequire(import.meta.url)('electron'), [harness], { cwd: os.tmpdir(), env: childEnv, windowsHide: true, stdio: 'ignore' });
+    const deadline = setTimeout(() => child.kill(), 10000);
+    await once(child, 'exit'); clearTimeout(deadline);
+    assert.deepEqual(JSON.parse(fs.readFileSync(result, 'utf8')), { name: 'PromptManager', data: path.join(directory, 'PromptManager') });
+    assert.equal(fs.existsSync(path.join(directory, 'Prompt Manager')), false);
+  } finally { fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 }); }
 });

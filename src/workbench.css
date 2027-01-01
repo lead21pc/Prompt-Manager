@@ -1,0 +1,19 @@
+#pm > .studio-slot, #pm > .studio-slot > div { display: contents; }
+#pm.simple-app { grid-template-rows: auto minmax(0, 1fr); }
+#pm .workbench-chrome { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 18px; border-bottom: 1px solid var(--line); background: var(--paper); }
+#pm .workbench-controls { display: flex; align-items: center; gap: 12px; flex: none; font-size: 12px; }
+#pm .workbench-controls > div { display: flex; gap: 3px; }
+#pm .workbench-controls button { min-height: 28px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--ink); cursor: pointer; }
+#pm .workbench-controls button[aria-pressed=true] { background: var(--mark); color: #15161a; font-weight: 700; }
+#pm .workbench-controls label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+#pm.canvas-app .canvas-chrome { flex-wrap: wrap; height: auto; padding-block: 5px; }
+#pm.canvas-app .canvas-chrome > span { display: none; }
+#pm:not(.canvas-app) main:not(.fill) { min-height: 0; }
+
+#pm .new-board-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
+#pm .new-board-dialog::backdrop { background: #0008; }
+#pm .new-board-dialog form { display: grid; gap: 16px; }
+#pm .new-board-dialog h2, #pm .new-board-dialog p { margin: 0; }
+#pm .new-board-dialog label { display: grid; gap: 6px; }
+#pm .new-board-dialog .row { justify-content: flex-end; }
+@media (max-width: 760px) { #pm .workbench-chrome, #pm .workbench-controls { flex-wrap: wrap; } }

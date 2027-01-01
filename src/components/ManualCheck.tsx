@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import { useWorkspaceSession } from '../sessions/WorkspaceSession';
+import type { Answer } from '../sessions/manual-check-session';
+import { useMemo } from 'react';
 import { copyText } from './clipboard';
 import { toMessage, useUi } from '../settings';
 import type { Message } from '../settings';
@@ -6,13 +8,6 @@ import { QUESTIONS, measurePrompt } from '../prompt-check';
 import { useRegexWork } from '../regex-work';
 import type { Check } from '../check-sets';
 
-/** of: what the answer was given against, the question's own wording and, when it compares, version B. Answers from before it was kept have none. */
-type Answer = { ok: boolean; note: string; of?: string };
-type Answers = Record<string, Answer>;
-const read = (key: string): Answers => {
-  try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return Object.fromEntries(Object.entries(value).filter(([, a]: any) => typeof a?.ok === 'boolean' && typeof a.note === 'string' && (a.of === undefined || typeof a.of === 'string'))) as Answers; }
-  catch { return {}; }
-};
 /** A short fingerprint, enough to tell two texts apart on one computer: FNV-1a over the UTF-16 units, twice with different seeds. */
 const print = (text: string) => [0x811c9dc5, 0x01000193 ^ 0x5bd1e995].map(seed => { let h = seed >>> 0; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); }).join('');
 type Question = { id: string; ask: Message; look: Message; check?: Check; pair?: boolean };
@@ -20,7 +15,8 @@ type Question = { id: string; ask: Message; look: Message; check?: Check; pair?:
  * With a set of the person's own checks, those are the questions, and their answers are kept apart from the app's. */
 export default function ManualCheck({ id, name, text, other, set }: { id: string; name: string; text: string; other?: string; set?: { key: string; checks: Check[] } }) {
   const { L, say, n } = useUi(), key = set ? `manual-check-${set.key}-${id}` : `manual-check-${id}`;
-  const [answers, setAnswers] = useState<Answers>(() => read(key)), [note, setNote] = useState<Message>('');
+  const { manualModel } = useWorkspaceSession();
+  const { answers, setAnswers, note, setNote } = manualModel;
   // A set of one's own may ask about B in its own words, so its answers hold for this B only, as the app's comparing question does.
   const facts = measurePrompt(text), questions: Question[] = set ? set.checks.map(c => ({ id: c.id, ask: c.ask, look: c.look, check: c, pair: other !== undefined })) : QUESTIONS.filter(q => !q.pair || other !== undefined);
   const checked = useRegexWork(useMemo(() => set ? { kind: 'scan' as const, items: set.checks.map(check => ({ check, text })) } : null, [set?.checks, text]));

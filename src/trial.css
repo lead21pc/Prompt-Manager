@@ -1,0 +1,10 @@
+#pm .trial-form { display: grid; gap: 12px; padding: 14px; }
+#pm .trial-form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 12px; min-width: 0; }
+#pm .trial-form label { display: grid; gap: 5px; font-size: 12px; }
+#pm .trial-form textarea { width: 100%; min-height: 130px; resize: vertical; }
+#pm .trial-form input:not([type=checkbox]), #pm .trial-form select { width: 100%; }
+#pm .trial-form .trial-confirm { display: flex; align-items: flex-start; gap: 8px; }
+#pm .trial-form small { display: block; line-height: 1.6; }
+#pm .trial-form code { display: block; overflow-wrap: anywhere; font-size: 11px; }
+#pm .trial-hashes, #pm .trial-frozen { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+#pm .trial-frozen pre { white-space: pre-wrap; overflow-wrap: anywhere; }

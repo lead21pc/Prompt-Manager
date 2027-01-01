@@ -30,6 +30,8 @@ export async function checkUpdates(source: string | undefined, fetch = true): Pr
   const checkedAt = new Date().toISOString();
   if (!source) return { source: 'none', version: '' };
   const own = version(source);
+  // The remake has no published update channel yet; legacy releases must never replace it.
+  try { if (JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8')).name === 'promptmanager') return { source: 'none', version: own }; } catch { /* Existing handling below reports missing metadata. */ }
   let top = '';
   try { top = await git(source, ['rev-parse', '--show-toplevel']); } catch { /* not a checkout */ }
   if (!top || same(top) !== same(source)) {

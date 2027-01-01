@@ -14,9 +14,9 @@ test('M2 Electron production: shared backend/provider, selection/result, draft-o
   let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
   try {
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
-    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor(); await classicCompareNow(page);
+    const page = await app.firstWindow(); await page.locator('#rail').waitFor(); await classicCompareNow(page);
     const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
-    await m2Flow(page, 'http://127.0.0.1:43127', root, provider.baseUrl);
+    await m2Flow(page, 'http://127.0.0.1:43128', root, provider.baseUrl);
     assert.ok(provider.calls.some(c => c.operation === 'predict' && c.source.diff.facts.length)); assert.deepEqual(errors, []);
     assert.equal(fs.readFileSync(path.join(dir, 'data', 'desktop.log'), 'utf8').includes('fixture-key-only'), false);
   } finally { await app?.close(); await provider.close(); fs.rmSync(dir, { recursive: true, force: true }); }

@@ -1,165 +1,138 @@
 # Prompt Manager
 
-**Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
+**Viết, so sánh và quản lý phiên bản prompt, custom instruction và tài liệu hướng dẫn agent ngay trên máy của bạn.**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version 0.5.0](https://img.shields.io/badge/version-0.5.0-blue.svg)
-![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
-![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
+[![Giấy phép MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Bản tích hợp alpha.2](https://img.shields.io/badge/release-0.1.0--alpha.2-orange.svg)](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2)
+![Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 
-Prompt Manager helps you write, compare, check and version the instructions you give to ChatGPT, Claude, Gemini and coding agents. It works on the Markdown and text files you already have, on your own computer. It shows which rules an edit may have lost, which ones it may only have reworded, and which version is in use. AI can help, but nothing needs it.
+**Prompt Manager v0.5/0.1.0-alpha.2** là bản tích hợp hai giao diện dùng chung tài liệu và bản nháp:
 
-![A demo of Compare: two rule files from two folders, an overview of the differences by section, a lost and an added rule joined as one rewording, an agent's opinion under each difference, the Technical view, and a set of the user's own checks.](docs/images/demo.webp)
+| Giao diện | Cách làm việc | Nền phiên bản |
+| --- | --- | --- |
+| **Simple** | Điều hướng theo tab: Soạn, So sánh, Kiểm tra, Nhật ký và Phiên bản. | `0.5.0` |
+| **Advanced** | Canvas với các module độc lập; nối nguồn, so sánh, kiểm tra và cấu hình theo công việc. | `0.1.0-alpha.1` trước tích hợp |
 
-*The demo uses sample files and a simulated AI.*
+Phiên bản gói tích hợp và tag phát hành là **`0.1.0-alpha.2` / `v0.1.0-alpha.2`**. Đây là **pre-release từ mã nguồn**, chưa có bộ cài hoặc gói EXE. Simple và Advanced là hai giao diện trong cùng ứng dụng; chuyển giao diện giữ ngữ cảnh riêng và dùng chung bộ lưu tài liệu. **Hiện chi tiết / Show details** là tùy chọn độc lập.
 
-[Install](#install) · [Usage](#usage) · [User guide](docs/USAGE.md) · [Development](docs/DEVELOPMENT.md) · [FAQ](#faq) · [Contributing](#contributing)
+[Tải bản này](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2) · [Bắt đầu](#bắt-đầu) · [Hướng dẫn](docs/USAGE.md) · [Phát triển](docs/DEVELOPMENT.md) · [Đóng góp](CONTRIBUTING.md) · [Báo lỗi](https://github.com/lead21pc/Prompt-Manager/issues)
 
-## Why
+## Dùng để làm gì?
 
-A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still demands the same thing. A plain text diff does not answer that: it marks every reworded sentence as deleted and added.
+Khi hướng dẫn cho AI thay đổi qua nhiều lần sửa, bạn cần đọc được chính xác điều gì đã thêm, mất hoặc đổi nghĩa, và biết kết luận dựa trên nguồn nào. Prompt Manager giữ toàn văn nguồn, revision và bằng chứng đối chiếu để bạn tự quyết định phiên bản cần dùng.
 
-Prompt Manager treats instructions as something you engineer:
+- **Viết trên file của bạn:** Markdown, text và các định dạng hướng dẫn được hỗ trợ; xem trước nội dung, kiểm tra giới hạn và điền `{{variables}}`.
+- **So sánh đầy đủ A/B:** dùng file, revision hoặc văn bản dán; đọc tổng quan, từng khác biệt hoặc toàn văn. Gợi ý ghép câu được viết lại vẫn cần người dùng xác nhận.
+- **Canvas theo công việc:** thêm module tại con trỏ bằng Space, kéo từ cổng ra nền để tạo module đích tương thích, đọc tóm tắt nguồn trên node và bố trí các node tránh chồng lên nhau.
+- **Phiên bản và Nhật ký:** lưu snapshot, quan hệ kế thừa, core và thay đổi có nguồn đối chiếu; tách phép đo, nhận xét của AI và kết quả hành vi đã quan sát.
+- **Kiểm tra tùy chọn với AI:** dùng API, CLI đã đăng nhập hoặc endpoint mô hình cục bộ. Soạn, diff, revision và kiểm tra thủ công không cần tài khoản AI.
+- **Cấu hình và thử nghiệm:** lưu cấu hình, tình huống và manifest đã chuẩn bị. Manifest chuẩn bị phiên thử, chưa phải kết quả thực thi.
+- **Theo dõi file đã cài:** liên kết đường dẫn hướng dẫn/cấu hình với phiên bản và ghi trace về trạng thái file trên đĩa. Trace không chứng minh agent đã nạp file đó.
+- **VI/EN:** đổi ngôn ngữ ngay trên thanh đầu, cùng tùy chọn sáng/tối, kích thước hiển thị và bảng Workspace có thể kéo chỉnh chiều rộng.
 
-- **Every version is kept** with its exact text, and you can see which one it came from.
-- **A change is described by the rule it affects**, with the two texts as evidence.
-- **Measurements stay apart from opinions.** What the app measured in the text, what an AI thinks about the wording, and what a model was seen to do are three different things, and the app never presents one as another.
+Ứng dụng phục vụ custom instruction, prompt/megaprompt và tài liệu như `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, Cursor rules hoặc Copilot instructions. Nó quản lý các tài liệu bạn sở hữu, không cung cấp kho prompt hay dịch vụ lưu trữ đám mây.
 
-## Features
+## Giao diện
 
-| | |
-| --- | --- |
-| **Compare dashboard** | Compare any two files from any folders, or pasted text. An overview gives a one-line summary, the differences per section, the length of both versions against a platform limit, and the rules to read first. A ring of kinds filters by changed, lost, added and moved. |
-| **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down. What is left has no counterpart found yet, and needs reading before you call it lost. |
-| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
-| **Technical view** | In Advanced mode: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
-| **Your own checks** | A file named `name.checks.md` holds your own questions, with words that must or must not appear. Use it to check by hand or send it with an AI audit. It holds text only, so it can be shared safely. |
-| **Write with a preview** | See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. Correct a limit in Settings. |
-| **Versions** | Name versions, mark the one in use, and see when a project has fallen behind the core it was built on. |
-| **Behaviour test** | Give a coding agent the same tasks with version A and version B of an `AGENTS.md`, in a copy of a sample folder, and see which version it follows. Words that must or must not appear in each answer score it, and the result can go into the changelog. |
-| **Export** | Write a saved file where each tool reads its rules: `AGENTS.md`, `CLAUDE.md`, a Claude Code or Antigravity skill, a Cursor rule or Copilot instructions. It never replaces a file. |
-| **Plugins** | Add a tab, a panel, a Preview platform, a check or an export format. Each plugin runs in an isolated frame and gets only the permissions you turn on, one by one. See [PLUGINS.md](docs/PLUGINS.md). |
-| **Changelog** | Turn a comparison into an entry with its evidence, then accept or reject it. |
-| **Prompt tools** | Fill `{{variables}}`, compare two answers, find repeated rules, and audit a long text part by part. |
-| **Crash protection** | Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days. |
-| **Updates** | The app tells you when GitHub has a newer version and updates only when none of your own edits would be overwritten. |
-| **Two languages** | Vietnamese and English, switched instantly. Simple and Advanced modes, light and dark themes. |
+![Simple: so sánh hai nguồn đầy đủ trong giao diện theo tab.](docs/images/integrated-simple.png)
 
-It covers three kinds of text: custom instructions, prompts and megaprompts, and agent rule files such as `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, Cursor and Copilot rules.
+![Advanced: các nguồn A/B nối với module so sánh trên canvas.](docs/images/integrated-advanced.png)
 
-<details>
-<summary>More screenshots</summary>
+*Ảnh chụp bản tích hợp đang chạy với văn bản mẫu; không sử dụng tài liệu cá nhân hoặc gọi model thật.*
 
-![The overview of a comparison: a summary line, a stacked bar for each section, the length of A and B against the ChatGPT limit, the rules to read first, and a ring of kinds beside it.](docs/images/overview.webp)
+## Bắt đầu
 
-![The list of differences with an agent's opinion under each one and a pair of sentences joined by the user.](docs/images/differences.webp)
+### Yêu cầu
 
-![The Technical view in the dark theme: the pairing threshold, a regex filter and the exact request.](docs/images/technical-dark.webp)
+- **Windows x64** là nền tảng desktop đã kiểm chứng.
+- **Node.js từ 22.13.0**, có npm, và Git nếu cài theo lệnh bên dưới.
+- Mạng cho lần đầu tải dependency và Electron. Chức năng AI qua dịch vụ ngoài cần kết nối tương ứng.
 
-![The Audit tab checking a pasted prompt by hand against a set of the user's own checks.](docs/images/checks.webp)
+### Cài bản tích hợp từ mã nguồn
 
-![The Write tab with the editor on the left and the platform preview on the right.](docs/images/write.webp)
+Chọn đúng tag để tránh lấy nhầm dòng legacy hoặc một nhánh đang phát triển:
 
-</details>
+```powershell
+git clone --branch v0.1.0-alpha.2 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
+cd PromptManager
+.\PromptManager.bat
+```
 
-## Requirements
+Bạn cũng có thể tải **Source code** tại [trang phát hành](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.1.0-alpha.2), giải nén rồi mở `PromptManager.bat`. Launcher cài dependency theo lockfile và build khi cần; lần đầu có thể mất vài phút. Đóng ứng dụng trước khi thay mã hoặc build lại.
 
-- Windows x64. Other operating systems are not supported.
-- [Node.js](https://nodejs.org) 22.13.0 or later, which includes npm.
-- An internet connection for the first start, to download the libraries.
-- Git, if you want the app to update itself.
-
-## Install
-
-1. Get the source with Git:
-
-   ```powershell
-   git clone https://github.com/lead21pc/Prompt-Manager.git
-   ```
-
-   Or use **Code › Download ZIP** on GitHub; such a copy can tell you about new releases but cannot update itself.
-
-2. Open the folder and double-click **`Prompt Manager.bat`**.
-
-The first start downloads the libraries and builds the app, which can take a few minutes. Later starts open the app directly.
-
-There is no `.exe`: the `.bat` file runs the source you have, so you can read it and change it. After you edit the source, open the same file and it rebuilds what changed. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs).
-
-**Update:** in **Settings › Updates**, press **Check for a new version**, then **Update**. The app checks once a day by itself unless you turn that off. It only moves forward to GitHub's version: if you edited the app's code or made commits of your own, it stops and says which. Then close the app and open the `.bat` file again. Your data is in `%APPDATA%\Prompt Manager`, outside the source folder.
-
-**Uninstall:** delete the source folder. Delete `%APPDATA%\Prompt Manager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
-
-## Usage
-
-1. The app starts in Vietnamese; press **EN** at the bottom left for English. On **Home**, add a folder, then choose an area. This opens **Write**, where you open or create a file.
-2. Edit the file and press **Save file**. Nothing is written to your file until you save.
-3. In **Compare**, drag two files onto A and B. Read the **Overview**, join the rules that were only reworded, and open **Differences** to read each one.
-4. Press **Record change** when a difference is worth documenting, then describe it in **Changelog**.
-5. In **Versions**, name the text you put to use and mark it as in use.
-
-The [user guide](docs/USAGE.md) covers every tab, backups and troubleshooting. **Library** in the app explains how to write changelogs, rationales and audits.
-
-## AI and your data
-
-Everything except the AI functions works without an account or an API key. To use AI, open **Settings › AI connection** and connect one of these:
-
-- an installed command-line tool you are signed in to: Claude Code, Codex CLI, Antigravity (`agy`), or Gemini CLI for Google Workspace accounts;
-- an API: Anthropic, OpenAI, Gemini, OpenRouter, or a compatible endpoint of your own;
-- a model on this computer through Ollama or LM Studio, which the app lists with its size and context length. Nothing leaves the computer.
-
-Know this before you connect one:
-
-- The text you ask about is sent to the provider you chose. Asking about differences sends the listed differences and, when they fit, both whole texts. The Technical view shows exactly what is sent.
-- API keys are stored **unencrypted** in `db.json` in the data folder. Do not share that file.
-- The data folder also holds full copies of the files in the folders you add. Treat it as private.
-- The update check contacts GitHub once a day. Turn it off in **Settings › Updates**.
-- Answers about meaning were measured on sample pairs written for the purpose, not on real instruction sets. An AI answer is an opinion about wording, not a behavior test.
-
-## Limitations
-
-- Comparisons work on wording. The app suggests rewordings, but only you or an agent can say that two sentences mean the same.
-- The preview shows content and length, not the look of each platform. Limits that a vendor does not publish are labelled.
-- Files changed by another program are noticed when you scan, search, open or compare, not at once.
-- There is no installer.
-- Plugins run in an isolated frame. In an ordinary browser a plugin could still try WebRTC; the desktop app blocks that too.
-- A behaviour test shows what an agent did with a few tasks, not how it behaves in general.
-
-## FAQ
-
-**Is this a prompt library?** No. It manages the files you keep yourself, wherever they are, and focuses on what changed between versions and why.
-
-**Does it need an API key?** No. Writing, comparing, versioning, the changelog and checking by hand all work offline. AI is an option, and a signed-in command-line tool works without a key.
-
-**How is it different from `git diff`?** A text diff compares lines. Prompt Manager compares sentences and list items, ignores bullets and line breaks but not how items are nested, points to changed lines its sentences leave out, tells moved rules from lost ones, suggests rewordings, and can ask an agent whether the meaning survived. It also keeps versions and evidence without needing Git.
-
-**Can I use it for `AGENTS.md` or `CLAUDE.md`?** Yes. Agent rule files are one of the three areas, with a preview of how each tool reads them.
-
-**Why Windows only?** It is built and tested on Windows alone, and the launcher, the desktop window and the paths follow Windows conventions.
-
-## Development
+Muốn chạy thủ công:
 
 ```powershell
 npm ci
-npm run dev          # browser version at http://127.0.0.1:3000
-npm run lint         # type check
-npm test             # backend tests
 npm run build
-npm run test:ui      # browser tests, need Microsoft Edge
-npm run test:desktop # Electron tests
+npm run desktop:compile
+npm run desktop:start
 ```
 
-The app uses React, TypeScript, Express, SQLite and Electron. See the [development guide](docs/DEVELOPMENT.md) for the architecture, the tests and the configuration.
+Microsoft Edge được dùng cho bộ kiểm thử trình duyệt; cửa sổ ứng dụng chạy bằng Electron. Chưa xác nhận hỗ trợ desktop macOS hoặc Linux.
 
-`legacy/` and `legacy_demo/` hold earlier versions for reference. They are not part of the app.
+### Công việc đầu tiên
 
-## Contributing
+1. Chọn **Tạo board mới**, nhập tên rồi bấm **Tạo và mở**. Bạn không cần chuẩn bị thư mục có sẵn. Để làm trên dự án đang có, dùng **Mở workspace…** trong danh sách file.
+2. Trong **Simple**, tạo hoặc mở tài liệu, soạn bản nháp rồi chọn **Lưu file** khi muốn thay nội dung trên đĩa.
+3. Mở **So sánh** để chọn file/revision hoặc dán toàn văn A/B. Đọc khác biệt trước khi ghi nhận xét hay chấp nhận thay đổi.
+4. Chuyển sang **Advanced** khi cần nối nhiều module. Dùng **Mở trong Advanced / Simple** để chuyển nguồn cụ thể; nút đổi giao diện chỉ trở lại ngữ cảnh của giao diện đó.
+5. Chọn **Lưu canvas** để giữ bố cục, nguồn và form qua restart. Bản nháp tài liệu có cơ chế lưu và khôi phục riêng.
 
-Bug reports, ideas and pull requests are welcome.
+Nếu canvas chưa thuộc board nào, tạo board đầu tiên sẽ giữ và lưu canvas đang soạn. Tạo thêm board khi đã có board sẽ bắt đầu trống. Lỗi mở board đích giữ nguyên board và bản nháp đang làm.
 
-- **Bugs:** open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with the version from `package.json`, your Windows and Node.js versions, the steps, and what you expected. Remove API keys and private text first.
-- **Larger changes:** open an issue before you write the code.
-- **Pull requests:** keep each one to a single topic and run the [checks](docs/DEVELOPMENT.md#verification). Write commits as `type: summary` (`feat`, `fix`, `docs`, `test`, `refactor`, `chore`), followed by a short paragraph on what changed.
+## Dữ liệu, AI và khôi phục
 
-## License
+| Thành phần | Bản tích hợp | Dòng legacy |
+| --- | --- | --- |
+| Hồ sơ desktop mặc định | `%APPDATA%\PromptManager` | `%APPDATA%\Prompt Manager` |
+| Cổng loopback | `43128` | `43127` |
+| Board tạo trong ứng dụng | `boards/<tên>-<id>` trong hồ sơ tích hợp | Không tự nhập sang bản tích hợp |
 
-[MIT](LICENSE) © 2026 Sheeplark. Third-party libraries keep their own licenses.
+- Chuyển Simple/Advanced không chuyển hồ sơ dữ liệu và không tự nhập dữ liệu legacy. Hai giao diện cùng dùng một bộ lưu file và bản nháp.
+- File thuộc workspace ngoài hồ sơ vẫn ở vị trí bạn chọn. **File của board do ứng dụng tạo nằm trong thư mục `boards` của hồ sơ**; xóa hồ sơ cũng xóa những file này.
+- Hồ sơ chứa SQLite, snapshot, bản nháp, lịch sử và cấu hình. Khóa API được lưu **không mã hóa** trong `db.json`. Không đưa hồ sơ, backup hay log chưa kiểm tra vào issue, PR hoặc repository công khai.
+- Đóng ứng dụng rồi sao lưu toàn bộ hồ sơ và các workspace bên ngoài trước khi thử bản alpha hoặc đổi phiên bản. Chưa có luồng tự động nhập hồ sơ legacy.
+- Khi bạn gọi AI, nội dung được gửi đến CLI, provider hoặc endpoint đã chọn. Chỉ gọi chức năng tương ứng sau khi kiểm tra nguồn và cấu hình; endpoint cục bộ là tùy chọn của bạn.
+- Restart khôi phục bản nháp tài liệu và canvas đã lưu. Kết quả chỉ trong RAM và tác vụ model đang chạy không tự tiếp tục sau khi đóng ứng dụng.
+- Kênh tự cập nhật của bản tích hợp **chưa được cấu hình**. Tải tag/release cụ thể để cập nhật thủ công; ứng dụng không nhận bản cập nhật của dòng legacy.
+
+## Trạng thái và giới hạn
+
+Bản alpha này đã qua **140 kiểm thử backend, 46 kiểm thử trình duyệt và 18 kiểm thử Electron** trên Windows, cùng kiểm tra TypeScript và build. Các ca kiểm thử dùng hồ sơ tạm, CLI/HTTP fixture; không đồng nghĩa mọi provider thật, mọi bộ tài liệu hoặc gói EXE đã được kiểm chứng. Xem [báo cáo tích hợp và kiểm toán](docs/REMAKE.md#kiểm-toán-trước-push--tạo-board-và-khôi-phục-alpha2).
+
+- So sánh câu chữ và gợi ý viết lại không tự chứng minh hai hướng dẫn tương đương về nghĩa.
+- Thay đổi file bên ngoài được phát hiện khi quét, mở, tìm hoặc so sánh; không theo dõi tức thời mọi thay đổi trên đĩa.
+- **Lưu canvas** vẫn là thao tác cần thiết cho thay đổi của board sau lần lưu gần nhất.
+- Thử nghiệm hành vi chỉ cho thấy kết quả trong điều kiện của lần thử; trace file và manifest không phải bằng chứng model đã làm theo hướng dẫn.
+- Plugin chạy trong iframe cô lập với quyền bật riêng. Xem [hướng dẫn plugin](docs/PLUGINS.md) trước khi cài mã bên ngoài.
+
+## Phát triển và đóng góp
+
+Stack hiện tại: **React, TypeScript, Express, SQLite và Electron**. Không cần file `.env` hoặc khóa API cho luồng làm việc offline. Thư mục `legacy/` và `legacy_demo/` là tư liệu tham khảo, không phải ứng dụng đang chạy.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Bản trình duyệt phục vụ tại `http://127.0.0.1:3000`; dữ liệu mặc định nằm trong `data/` của checkout, tách với hồ sơ Electron.
+
+Các lệnh kiểm chứng:
+
+```powershell
+npm run lint
+npm test
+npm run build
+npm run test:ui
+npm run desktop:compile
+npm run test:desktop
+```
+
+Chạy các bộ Electron theo thứ tự vì dùng cổng cố định. `npm run test:cli` là bộ kiểm tra riêng với công cụ/model thật và có thể sử dụng hạn mức tài khoản; nó không thuộc CI mặc định.
+
+Mời đóng góp báo lỗi, cải thiện tài liệu và PR có phạm vi rõ. Đọc [CONTRIBUTING.md](CONTRIBUTING.md) để chuẩn bị thay đổi, dữ liệu tái hiện và kiểm thử. Tham khảo [hướng dẫn phát triển](docs/DEVELOPMENT.md), [hướng dẫn sử dụng](docs/USAGE.md) và [thiết kế/kiểm chứng](docs/REMAKE.md).
+
+## Giấy phép
+
+Mã nguồn được phát hành theo [MIT License](LICENSE), © 2026 Sheeplark. Dependency và phần mềm bên thứ ba giữ giấy phép riêng của chúng. Dự án không liên kết hay được bảo trợ bởi các nhà cung cấp AI được nhắc đến.

@@ -1,4 +1,4 @@
-// What "Prompt Manager.bat" runs: make sure the libraries and the build match this checkout, then open the window.
+// What "PromptManager.bat" runs: make sure the libraries and the build match this checkout, then open the window.
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -27,12 +27,12 @@ function fingerprint(...names) {
 const read = file => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 // Fixed command text only: nothing from the user or from a file goes into the shell.
 const npm = command => spawnSync(`npm ${command}`, { shell: true, stdio: 'inherit' }).status === 0;
-const running = () => new Promise(resolve => { const socket = net.connect(43127, '127.0.0.1'); socket.once('connect', () => { socket.destroy(); resolve(true); }); socket.once('error', () => resolve(false)); });
+const running = () => new Promise(resolve => { const socket = net.connect(43128, '127.0.0.1'); socket.once('connect', () => { socket.destroy(); resolve(true); }); socket.once('error', () => resolve(false)); });
 
 const installed = path.join('node_modules', '.prompt-manager'), built = path.join('desktop-dist', '.source');
 const libraries = fingerprint('package-lock.json'), source = fingerprint('src', 'backend', 'desktop', 'server.ts', 'index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json');
 const install = read(installed) !== libraries, build = install || read(built) !== source || !fs.existsSync(path.join('dist', 'index.html'));
-if (build && await running()) stop('Code đã đổi nhưng app đang mở. Hãy đóng Prompt Manager rồi chạy lại file này.', 'The code has changed but the app is open. Close Prompt Manager, then run this file again.');
+if (build && await running()) stop('Code đã đổi nhưng app đang mở. Hãy đóng PromptManager rồi chạy lại file này.', 'The code has changed but the app is open. Close PromptManager, then run this file again.');
 if (install) {
   say('Đang tải thư viện. Lần đầu cần mạng và có thể mất vài phút.', 'Downloading libraries. The first run needs a connection and can take a few minutes.');
   fs.rmSync(installed, { force: true });

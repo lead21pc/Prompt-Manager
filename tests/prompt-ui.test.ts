@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, classicCompare, goTab } from './ui-helpers';
+import { addFolder, classicCompare, goTab, saveBoard } from './ui-helpers';
 import { fakeCli } from './fake-cli';
 
 test('Prompts from outside: pasted into Compare, checked by hand without AI, then by an installed command-line tool', { timeout: 90000 }, async () => {
@@ -27,7 +27,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     await b.fill('Trả lời đầy đủ.\nKhông bịa nguồn.'); await compare.click(); await page.getByTestId('physical-diff').waitFor();
     assert.match(await page.getByTestId('diff-old-pane').locator('mark').first().innerText(), /ngắn/); assert.equal(await page.getByRole('button', { name: 'Ghi Change' }).count(), 0);
     assert.equal(await b.inputValue(), 'Trả lời đầy đủ.\nKhông bịa nguồn.');
-    await page.getByRole('button', { name: 'Đổi A/B', exact: true }).click(); assert.match(await a.inputValue(), /đầy đủ/);
+    await page.getByRole('region', { name: 'So sánh tài liệu', exact: true }).getByRole('button', { name: 'Đổi A/B', exact: true }).click(); assert.match(await a.inputValue(), /đầy đủ/);
     // A file on one side, pasted text on the other; the pasted text survives registering the folder.
     await a.fill(''); await addFolder(page, root); await page.getByLabel('Chọn so sánh mine.md').check();
     assert.equal(await a.count(), 0); assert.equal(await b.inputValue(), 'Trả lời ngắn.\nKhông bịa nguồn.');
@@ -46,7 +46,7 @@ test('Prompts from outside: pasted into Compare, checked by hand without AI, the
     const report = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(report, /- \[x\] Không còn chỗ trống bỏ quên: CÓ VẤN ĐỀ\. Chưa điền tên/); assert.match(report, /- \[ \] Không có hai câu chống nhau: chưa xem/); assert.match(report, /Chưa chạy thử trên model nào/);
     // The same text finds its answers again after a restart; another text starts empty.
-    await page.reload(); await paste.fill(prompt); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.getByText('2/8 đã xem · 1 vấn đề').waitFor();
+    await saveBoard(page); await page.reload(); await goTab(page, 'audit'); await paste.fill(prompt); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.getByText('2/8 đã xem · 1 vấn đề').waitFor();
     await paste.fill('Bản B'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click(); await hand.locator('[data-question=lost]').waitFor();
     // Comparing with B holds for that B only: with another B the answer is an earlier check and counts nowhere.
     const lost = hand.locator('[data-question=lost]'); await lost.getByRole('button', { name: 'Ổn', exact: true }).click(); await hand.getByText('3/9 đã xem · 1 vấn đề').waitFor();

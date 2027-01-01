@@ -103,6 +103,7 @@ test('M1.2 browser: filter/candidates/pairs/sources, real wheel scroll, navigati
     await added.waitFor(); await still();
     assert.equal((await (await fetch(base + '/api/local/workspaces')).json() as any).activeWorkspaceId, active);
     await page.reload();
+    await goTab(page, 'diff');
     await page.getByRole('checkbox', { name: /ci_rules.yaml/ }).waitFor();
     assert.match(await comparison.innerText(), /Đã chọn 0/);
     assert.deepEqual(errors, []);

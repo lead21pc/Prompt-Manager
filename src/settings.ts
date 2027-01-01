@@ -27,6 +27,9 @@ export const DIFF_COLORS = [
 export const SCALES = [0, 0.9, 1, 1.25, 1.5] as const; // 0: fit the window
 
 export interface Settings {
+  workbench: 'simple' | 'advanced';
+  startupWorkbench: 'last' | 'simple' | 'advanced';
+  simpleTab: Tab; advancedTab: Tab; simpleFiles: boolean; advancedFiles: boolean;
   lang: Lang; tab: Tab; area: DocumentKind; adv: boolean; files: boolean;
   theme: 'auto' | 'light' | 'dark'; brand: string; del: string; add: string; strength: number;
   fontSize: number; scale: number; dense: boolean; hide: Tab[];
@@ -36,6 +39,7 @@ export interface Settings {
   plugin: string;
 }
 export const DEFAULTS: Settings = {
+  workbench: 'simple', startupWorkbench: 'last', simpleTab: 'home', advancedTab: 'home', simpleFiles: true, advancedFiles: true,
   lang: 'vi', tab: 'home', area: 'ci', adv: false, files: true,
   theme: 'auto', brand: 'ink', del: '#e0322b', add: '#0f9d58', strength: 26,
   fontSize: 16, scale: 0, dense: false, hide: [], split: 0, limits: {}, plugin: '',
@@ -50,6 +54,8 @@ const flag = oneOf([true, false]), color = (v: unknown) => typeof v === 'string'
 const LIMIT_KEYS = PLATFORMS.flatMap(p => p.limits.map(l => limitKey(p, l)));
 export const isLimit = (v: unknown): v is number => Number.isInteger(v) && between(1, 10_000_000)(v);
 const valid: Record<keyof Settings, (v: unknown) => boolean> = {
+  workbench: oneOf(['simple', 'advanced']),
+  startupWorkbench: oneOf(['last', 'simple', 'advanced']), simpleTab: oneOf([...TABS, 'plug']), advancedTab: oneOf([...TABS, 'plug']), simpleFiles: flag, advancedFiles: flag,
   lang: oneOf(['vi', 'en']), tab: oneOf([...TABS, 'plug']), area: oneOf(KINDS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
   brand: oneOf(BRANDS.map(b => b.id)), del: color, add: color, strength: between(8, 40), fontSize: between(14, 21),
   scale: oneOf(SCALES), dense: flag, hide: v => Array.isArray(v) && v.every(t => HIDEABLE.includes(t)),
@@ -63,6 +69,13 @@ export function readSettings(raw: string | null): Settings {
   const result = { ...DEFAULTS } as any;
   if (saved && typeof saved === 'object') for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) if (valid[key](saved[key])) result[key] = saved[key];
   if (result.hide.includes(result.tab)) result.tab = 'edit';
+  // Existing canvas profiles predate the workbench choice. Keep their current tool and file drawer.
+  if (saved && !valid.workbench(saved.workbench) && valid.tab(saved.tab)) result.workbench = 'advanced';
+  const tabKey = result.workbench === 'simple' ? 'simpleTab' : 'advancedTab', filesKey = result.workbench === 'simple' ? 'simpleFiles' : 'advancedFiles';
+  if (!saved || !valid[tabKey](saved[tabKey])) result[tabKey] = result.tab;
+  if (!saved || !valid[filesKey](saved[filesKey])) result[filesKey] = result.files;
+  for (const key of ['simpleTab', 'advancedTab']) if (result.hide.includes(result[key])) result[key] = 'edit';
+  result.tab = result[tabKey]; result.files = result[filesKey];
   return result;
 }
 export const fitScale = (width: number, height: number) =>
@@ -70,11 +83,25 @@ export const fitScale = (width: number, height: number) =>
 
 function stored() { try { return localStorage.getItem(KEY); } catch { return null; } }
 let current = typeof window === 'undefined' ? DEFAULTS : readSettings(stored());
+let initialWorkbenchPending = false;
+if (typeof window !== 'undefined') {
+  let saved: any; try { saved = JSON.parse(stored() || ''); } catch { /* New or damaged settings. */ }
+  initialWorkbenchPending = !valid.workbench(saved?.workbench) && !valid.tab(saved?.tab) && current.startupWorkbench === 'last';
+  if (current.startupWorkbench !== 'last') current = { ...current, workbench: current.startupWorkbench, tab: current[`${current.startupWorkbench}Tab`], files: current[`${current.startupWorkbench}Files`] };
+}
 const listeners = new Set<() => void>();
 export function setSettings(patch: Partial<Settings>) {
-  current = { ...current, ...patch };
+  const workbench = patch.workbench || current.workbench;
+  if (patch.workbench) initialWorkbenchPending = false;
+  const tab = patch.tab ?? patch[`${workbench}Tab`] ?? current[`${workbench}Tab`], files = patch.files ?? patch[`${workbench}Files`] ?? current[`${workbench}Files`];
+  current = { ...current, ...patch, workbench, tab, files, [`${workbench}Tab`]: tab, [`${workbench}Files`]: files };
   try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* The choice still applies until the window closes. */ }
   apply(); listeners.forEach(notify => notify());
+}
+/** A saved board selects Advanced only for a profile that has never chosen a workbench. */
+export function resolveInitialWorkbench(savedBoard: boolean) {
+  if (!initialWorkbenchPending) return;
+  setSettings({ workbench: savedBoard ? 'advanced' : 'simple' });
 }
 export const resetLook = () => setSettings(Object.fromEntries(LOOK.map(key => [key, DEFAULTS[key]])));
 

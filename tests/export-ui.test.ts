@@ -1,3 +1,4 @@
+import { language } from './ui-helpers';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ test('export browser: the saved file goes where each chosen tool reads it, after
     await box.getByLabel('Mô tả', { exact: true }).fill('Quy tắc chung.'); await planned.locator('li[data-status=exists]').nth(4).waitFor();
     assert.equal(await box.getByRole('button', { name: 'Xuất', exact: true }).isDisabled(), true);
     // English, at once.
-    await page.locator('#rail').getByRole('button', { name: 'English' }).click(); await page.getByRole('region', { name: 'Export', exact: true }).getByText('already there, kept').first().waitFor();
+    await language(page, 'en'); await page.getByRole('region', { name: 'Export', exact: true }).getByText('already there, kept').first().waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await new Promise<void>(r => server.close(() => r())); }
 });

@@ -5,7 +5,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { addFolder, advanced, goTab } from './ui-helpers';
+import { addFolder, advanced, goTab, saveBoard } from './ui-helpers';
+import { drawer, closeDrawer } from './graph-helpers';
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v03-ui-'));
 after(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -35,10 +36,12 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     const dash = page.getByRole('region', { name: 'Kết quả so sánh' }), strip = page.getByRole('group', { name: 'Cặp đang so' }), view = (name: string) => dash.getByRole('button', { name, exact: true }).click();
     const unfold = async () => { const button = strip.getByRole('button', { name: 'Chọn file khác' }); if (await button.count()) await button.click(); };
     await addFolder(page, project); await row('FTH v3.4').waitFor();
+    const count = await page.locator('.react-flow__node').count();
     await row('Global v8.9').dragTo(side('A')); await row('FTH v3.4').dragTo(side('B')); await dash.waitFor();
+    assert.equal(await page.locator('.react-flow__node').count(), count, 'a drop handled by A/B must not create a source on the board');
     assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']); assert.equal(await editor.inputValue(), 'bản nháp');
     // The picker folds into one line with the folder of each side, and the overview comes first.
-    assert.match(await strip.innerText(), /A\s+Global v8\.9\.md\s+global[\s\S]*B\s+FTH v3\.4\.md\s+project/); assert.equal(await row('Global v8.9').isVisible(), false);
+    assert.match(await strip.innerText(), /A\s+Global v8\.9\.md\s+global[\s\S]*B\s+FTH v3\.4\.md\s+project/); assert.equal(await row('Global v8.9').isVisible(), true); assert.equal(await side('A').isVisible(), false);
     const overview = dash.getByTestId('overview'); assert.match(await overview.innerText(), /^1 câu của A không còn trong B\n/);
     assert.match(await overview.innerText(), /Mất · có “every”\s+Mark every claim that was not checked\./); assert.match(await overview.innerText(), /A 184 \/ 5\.000 ký tự/);
     await unfold(); assert.deepEqual(await page.locator('.tree label > b').allInnerTexts(), ['A', 'B']);
@@ -46,8 +49,8 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     // Dropping a file on the other side makes the two change places.
     await row('FTH v3.4').dragTo(side('A')); assert.deepEqual(await chosen(), ['FTH v3.4.md', 'Global v8.9.md']); await page.getByTestId('physical-diff').waitFor();
     // An open picker stays open for the next pair, until it is folded again.
-    await row('Global v8.9').dragTo(side('A')); await page.getByTestId('physical-diff').waitFor(); assert.equal(await row('Global v8.9').isVisible(), true);
-    await strip.getByRole('button', { name: 'Thu gọn khung chọn' }).click(); assert.equal(await row('Global v8.9').isVisible(), false);
+    await row('Global v8.9').scrollIntoViewIfNeeded(); await page.waitForTimeout(100); await row('Global v8.9').dragTo(side('A'), { sourcePosition: { x: 35, y: 10 }, targetPosition: { x: 20, y: 20 } }); assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']); await page.getByTestId('physical-diff').waitFor(); assert.match(await page.getByTestId('diff-old-head').innerText(), /Global v8\.9/); assert.equal(await row('Global v8.9').isVisible(), true);
+    await strip.getByRole('button', { name: 'Thu gọn khung chọn' }).click(); assert.equal(await row('Global v8.9').isVisible(), true); assert.equal(await side('A').isVisible(), false);
 
     // Only the differences, by kind, filtered from the ring.
     const rows = dash.locator('article'), legend = dash.getByRole('group', { name: 'Lọc theo loại khác biệt' });
@@ -104,7 +107,7 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await dash.locator('article[data-kind=lost]', { hasText: 'Ask before' }).getByText('chung 75% số từ').waitFor(); await dash.locator('article[data-kind=added]', { hasText: 'Ask only' }).getByText(/bản viết lại của câu ở A dòng 2/).waitFor();
     await dash.locator('article[data-kind=lost]', { hasText: 'Ask before' }).getByRole('button', { name: 'Không phải' }).click(); assert.equal(await dash.locator('.maybe').count(), 0);
     await view('Tổng quan'); await overview.getByText('Không còn cặp câu Mất và Thêm nào').waitFor(); await overview.getByRole('button', { name: 'Hiện lại các cặp đã bỏ' }).click();
-    await maybe.getByRole('button', { name: join }).click(); await page.reload(); await page.locator('.recent button').first().click(); await dash.waitFor(); await legend.getByRole('button', { name: 'Mất 1' }).waitFor();
+    await maybe.getByRole('button', { name: join }).click(); await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await page.locator('.recent button').first().click(); await dash.waitFor(); await legend.getByRole('button', { name: 'Mất 1' }).waitFor();
     await advanced(page); await view('Kỹ thuật'); await tech.getByLabel(/Ngưỡng giống nhau/).fill('50'); await advanced(page);
 
     // The change belongs to the folder of B, and its changelog opens from here.
@@ -113,12 +116,13 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
 
     // Drag the splitter; the height, the open folders and the pair come back after a restart.
     await goTab(page, 'diff'); await unfold(); const height = () => side('A').evaluate(el => el.closest('.sides')!.clientHeight), before = await height(), bar = (await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).boundingBox())!;
-    await page.mouse.move(bar.x + 300, bar.y + 8); await page.mouse.down(); await page.mouse.move(bar.x + 300, bar.y - 72, { steps: 4 }); await page.mouse.up(); assert.ok(Math.abs(before - await height() - 80) <= 2, `${before} ${await height()}`);
-    const small = await height(); await page.reload(); await row('FTH v3.4').waitFor(); await row('Global v8.9').waitFor(); assert.ok(Math.abs(await height() - small) <= 1);
+    const canvasScale = await side('A').evaluate(el => { const sides = el.closest('.sides') as HTMLElement; return sides.getBoundingClientRect().height / sides.clientHeight; });
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2); await page.mouse.down(); await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2 - 80 * canvasScale, { steps: 4 }); await page.mouse.up(); assert.ok(Math.abs(before - await height() - 80) <= 2, `${before} ${await height()}`);
+    const small = await height(); await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await row('FTH v3.4').waitFor(); await row('Global v8.9').waitFor(); assert.ok(Math.abs(await height() - small) <= 1);
     await page.locator('.recent button').first().click(); await dash.waitFor(); await unfold(); assert.deepEqual(await chosen(), ['Global v8.9.md', 'FTH v3.4.md']);
     await page.getByRole('separator', { name: 'Chiều cao khung chọn file' }).focus(); await page.keyboard.press('ArrowDown'); assert.ok(Math.abs(await height() - small - 24) <= 1);
     // The pair can be reopened even when its folder is not on the list.
-    await page.getByRole('button', { name: 'Đóng thư mục project' }).click(); await page.reload(); await row('Global v8.9').waitFor(); assert.equal(await row('FTH v3.4').count(), 0);
+    await page.getByRole('button', { name: 'Đóng thư mục project' }).click(); await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await row('Global v8.9').waitFor(); assert.equal(await row('FTH v3.4').count(), 0);
     await page.locator('.recent button').first().click(); await dash.waitFor(); await unfold(); await row('FTH v3.4').waitFor();
 
     // Leaving the tab from inside a lifted panel closes it, so the next page takes clicks.
@@ -133,14 +137,18 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
 
     // A slow folder does not replace what was picked meanwhile.
     await unfold(); await row('Global v8.9').dragTo(side('B')); await dash.waitFor(); await unfold(); assert.equal(await page.getByLabel('Cặp gần đây').locator('option').count(), 3);
-    await page.getByRole('button', { name: 'Đóng thư mục global' }).click(); await page.reload(); await page.locator('.files fieldset:enabled').waitFor(); await row('FTH v3.4').waitFor(); assert.equal(await row('Global v8.9').count(), 0);
+    await page.getByRole('button', { name: 'Đóng thư mục global' }).click();
+    // Changelog no longer switches the board workspace. Start a project board explicitly so the closed global folder is genuinely unloaded after restart.
+    await (await drawer(page, 'files')).getByLabel('Workspace đã đăng ký').selectOption({ label: project }); await page.waitForFunction(() => !document.querySelector('.studio-work[inert]')); await closeDrawer(page); await goTab(page, 'diff');
+    await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await page.locator('.comparison-sources fieldset:enabled').waitFor(); await row('FTH v3.4').waitFor(); assert.equal(await row('Global v8.9').count(), 0);
+    await a.selectOption(''); await b.selectOption('');
     await page.route('**/scan', async route => { await new Promise(r => setTimeout(r, 700)); await route.continue(); });
     const forward = page.getByLabel('Cặp gần đây').locator('option', { hasText: /Global.*→.*FTH/ }); await page.getByLabel('Cặp gần đây').selectOption((await forward.getAttribute('value'))!);
     await page.getByLabel('Văn bản dán B').fill('Pasted meanwhile.'); await row('Global v8.9').waitFor(); await page.waitForTimeout(400); assert.deepEqual([await a.inputValue(), await b.inputValue()], ['', '']); assert.equal(await page.getByLabel('Văn bản dán B').inputValue(), 'Pasted meanwhile.'); await page.unroute('**/scan');
 
     // A corrected limit is used by the preview at once and can be taken back.
     await goTab(page, 'set'); const limits = page.getByRole('region', { name: 'Giới hạn nền tảng' }), claude = limits.locator('li', { hasText: 'Claude · Project' }); assert.equal(await claude.getByRole('spinbutton').inputValue(), '32768'); assert.match(await claude.innerText(), /hãng không công bố/);
-    await claude.getByRole('spinbutton').fill('5'); await claude.getByRole('spinbutton').blur(); await claude.getByText('số của bạn, app ghi 32.768').waitFor();
+    await claude.getByRole('spinbutton').fill('5'); await claude.getByRole('spinbutton').blur(); await claude.getByText('số của bạn, app ghi 32.768').waitFor().catch(async error => { await page.screenshot({ path: '.cache/graph-v03-settings.png' }); throw new Error(`${error.message} ${JSON.stringify(await page.evaluate(() => ({ settings: JSON.parse(localStorage.getItem('pm-settings') || '{}'), drawer: localStorage.getItem('pm-drawer'), active: document.activeElement?.outerHTML.slice(0, 200) })))}`); });
     await claude.getByRole('spinbutton').fill('-3'); await claude.getByRole('spinbutton').blur(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '5');
     await goTab(page, 'edit'); await page.getByRole('button', { name: /FTH v3\.4\.md markdown/ }).click(); await page.getByLabel('Nền tảng xem trước').selectOption('claude-project'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/5 ký tự, vượt giới hạn .*\(số của bạn\)/); await page.getByTestId('preview-overflow').waitFor();
     await goTab(page, 'set'); await claude.getByRole('button').click(); assert.equal(await claude.getByRole('spinbutton').inputValue(), '32768'); await goTab(page, 'edit'); assert.match(await page.getByTestId('preview-checks').innerText(), /\/32\.768 ký tự, còn/);
@@ -151,8 +159,8 @@ test('v0.3 browser: two folders, dragging, automatic diff, Ask Agents, splitter,
     await page.unroute('**/draft'); await page.getByRole('button', { name: 'Bỏ draft / nạp lại' }).click(); await page.waitForFunction(() => /^# Scope/.test((document.querySelector('.editor textarea') as HTMLTextAreaElement).value));
 
     // The folder being written in is gone at the next start: the other folders stay listed.
-    await goTab(page, 'diff'); fs.renameSync(project, project + '-away'); fs.renameSync(mine, mine + '-away'); await page.reload(); await page.getByRole('alert').first().waitFor();
-    assert.equal(await page.getByRole('group', { name: /^(global|project)$/ }).count(), 2); fs.renameSync(mine + '-away', mine); await page.reload(); await row('Global v8.9').waitFor();
+    await goTab(page, 'diff'); fs.renameSync(project, project + '-away'); fs.renameSync(mine, mine + '-away'); await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await page.getByRole('alert').first().waitFor();
+    assert.equal(await page.getByRole('group', { name: /^(global|project)$/ }).count(), 2); fs.renameSync(mine + '-away', mine); await saveBoard(page); await page.reload(); await goTab(page, 'diff'); await row('Global v8.9').waitFor();
     assert.deepEqual(errors, []);
   } finally { await browser.close(); await new Promise<void>(r => server.close(() => r())); await new Promise<void>(r => provider.close(() => r())); }
 });

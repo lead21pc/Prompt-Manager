@@ -13,8 +13,8 @@ test('M3 Electron production: full manual/LLM flow and accepted evidence after a
   const provider = await m3Provider(); let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
   try {
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
-    const page = await app.firstWindow(); await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor(); await classicCompareNow(page);
-    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await m3Flow(page, 'http://127.0.0.1:43127', root, provider.baseUrl); assert.deepEqual(errors, []);
+    const page = await app.firstWindow(); await page.locator('#rail').waitFor(); await classicCompareNow(page);
+    const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await m3Flow(page, 'http://127.0.0.1:43128', root, provider.baseUrl); assert.deepEqual(errors, []);
     await app.close(); app = undefined;
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 40000 });
     const reopened = await app.firstWindow(); await goTab(reopened, 'log'); const entries = reopened.getByTestId('changelog-entry'); await entries.nth(1).waitFor();
@@ -33,7 +33,7 @@ test('Electron regex: the production window permits the worker and remains usabl
   try {
     app = await electron.launch({ args: [path.resolve('.')], env, cwd: os.tmpdir(), timeout: 20000 });
     const page = await app.firstWindow(); page.setDefaultTimeout(8000);
-    await page.getByRole('button', { name: 'Mở workspace…', exact: true }).waitFor();
+    await page.locator('#rail').waitFor();
     await addFolder(page, root); await goTab(page, 'audit');
     await page.getByLabel('Dán prompt cần kiểm tra').fill('a'.repeat(2000) + '!'); await page.getByRole('button', { name: 'Dùng văn bản dán', exact: true }).click();
     const sets = page.getByRole('group', { name: 'Bộ câu hỏi' }).first(), hand = page.getByRole('region', { name: 'Tự kiểm tra', exact: true });

@@ -1,59 +1,24 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../api';
-import { DIFFERENCE_KINDS, differences, PAIRING, questionText, shapeName, unitKey, unseenLines } from '../differences';
-import type { Difference, DifferenceKind, Meaning, MeaningItem } from '../differences';
-import { bySection, count, headline, MEANING_ORDER, opinions, patchText, reviewFirst, rewordingKey, rewordings, sectionOf } from '../compare-summary';
+import { useWorkspaceSession } from '../sessions/WorkspaceSession';
+import React, { useLayoutEffect, useState } from 'react';
+import { DIFFERENCE_KINDS, PAIRING, questionText, shapeName } from '../differences';
+import type { Difference, DifferenceKind, Meaning } from '../differences';
+import { bySection, count, headline, MEANING_ORDER, opinions, patchText, reviewFirst, rewordingKey, sectionOf } from '../compare-summary';
 import type { Rewording } from '../compare-summary';
-import { deploymentTargets, detectPlatform, measure, targetLimit } from '../instruction-platforms';
+import { deploymentTargets, measure, targetLimit } from '../instruction-platforms';
 import { copyText } from './clipboard';
 import { ExpandButton, usePopout } from './popout';
 import AgentBox from './AgentBox';
 import BehaviorTest from './BehaviorTest';
-import { slowRegex } from '../check-sets';
-import { useRegexWork } from '../regex-work';
-import type { Choice, Usage } from './AgentBox';
-import { keep, stored } from '../storage';
+import { keep } from '../storage';
 import { toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
-import type { OperationRequest, OperationResponse } from '../operation-types';
-import type { DocumentComparison, WorkspaceDocument } from '../workspace-types';
+import type { DocumentComparison } from '../workspace-types';
+import { VIEWS } from '../sessions/compare-review-session';
+import type { From } from '../sessions/compare-review-session';
 
 export const KINDS: Record<DifferenceKind, Pair> = { changed: ['Đổi', 'Changed'], lost: ['Mất', 'Lost'], added: ['Thêm', 'Added'], moved: ['Dời chỗ', 'Moved'] };
 const MEANINGS: Record<Meaning, Pair> = { same: ['Giữ nguyên', 'Same'], weaker: ['Yếu đi', 'Weaker'], stronger: ['Mạnh hơn', 'Stronger'], different: ['Đổi nghĩa', 'Different'], lost: ['Mất', 'Lost'], new: ['Mới', 'New'], unclear: ['Chưa rõ', 'Unclear'] };
-type View = 'over' | 'list' | 'full' | 'behavior' | 'tech';
-const VIEWS: [View, Pair][] = [['over', ['Tổng quan', 'Overview']], ['list', ['Khác biệt', 'Differences']], ['full', ['Cả bài', 'Whole text']], ['behavior', ['Hành vi', 'Behaviour']], ['tech', ['Kỹ thuật', 'Technical']]];
-const PREVIEWS = 3, VIEW = 'pm-compare-view', PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log', JOINED = 'pm-joined';
-/** What a person decided about possible rewordings of one pair of texts: pairs joined, as [oldUnit, newUnit], and pairs turned down. */
-type Decisions = { join: [number, number][]; no: string[] };
-const readDecisions = (pair: string): Decisions => {
-  const all = stored<any>(JOINED, {}), mine = all && typeof all === 'object' ? all[pair] : undefined;
-  const join = Array.isArray(mine?.join) ? mine.join.filter((p: any) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger)) : [];
-  return { join, no: Array.isArray(mine?.no) ? mine.no.filter((k: any) => typeof k === 'string') : [] };
-};
-function keepDecisions(pair: string, value: Decisions) {
-  const all = stored<any>(JOINED, {}), rest = all && typeof all === 'object' && !Array.isArray(all) ? Object.entries(all).filter(([k]) => k !== pair) : [];
-  // The newest hundred pairs of texts; an empty decision takes no room.
-  keep(JOINED, Object.fromEntries([...(value.join.length || value.no.length ? [[pair, value]] : []), ...rest].slice(0, 100)));
-}
-/** One call to an agent, kept on this computer for the Technical view. Holds no text of the prompts. */
-/** What an opinion was given under: the agent, its reasoning level, the extra instruction, and whether it read both versions or only the list. */
-type From = { by: string; effort: string; instruction: string; full: boolean };
-/** of names the conditions the opinion holds for; under other conditions it is an earlier answer that counts nowhere. */
-type Said = MeaningItem & { from: From; of: string };
-type Call = { at: string; provider: string; model: string; effort?: string; items: number; input: number; output: number; reasoning: number; ms: number; error?: Message };
-const readLog = () => { const list = stored<any>(LOG, []); return (Array.isArray(list) ? list.filter(c => c && typeof c.at === 'string' && typeof c.model === 'string') : []) as Call[]; };
-const readPairing = () => { const v = stored<any>(PAIRING_KEY, PAIRING.default); return typeof v === 'number' && v >= PAIRING.min && v <= PAIRING.max ? v : PAIRING.default; };
-
-/** Few enough per call for a model to answer each one with care, and for the request to stay under the server's limit. */
-export function batches(list: Difference[], perCall = 20) {
-  const result: Difference[][] = []; let size = 0;
-  for (const d of list) {
-    const length = (d.oldText?.length || 0) + (d.newText?.length || 0);
-    if (!result.length || result.at(-1)!.length >= perCall || size + length > 15000) { result.push([]); size = 0; }
-    result.at(-1)!.push(d); size += length;
-  }
-  return result;
-}
+const PAIRING_KEY = 'pm-pairing', TARGET = 'pm-length-target', LOG = 'pm-ai-log';
 function save(name: string, type: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type })), link = document.createElement('a');
   link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -87,97 +52,31 @@ function Distribution({ counts, only, setOnly }: { counts: Record<DifferenceKind
 }
 
 /** Everything about a pair: an overview, the differences, the whole text and, in Advanced mode, the technical details. Mount with a key that names both texts. */
-export default function CompareDashboard({ result, diff, workspaceId, heads, record, whole, documents = [], created = async () => {} }: {
-  result: DocumentComparison; diff: Omit<NonNullable<OperationRequest['diff']>, 'factIds' | 'pairing'>; workspaceId: string;
-  heads: [React.ReactNode, React.ReactNode]; record: React.ReactNode; whole: React.ReactNode; documents?: WorkspaceDocument[]; created?: (workspaceId: string, id: string) => Promise<void>;
+export default function CompareDashboard({ result, heads, record, whole }: {
+  result: DocumentComparison;
+  heads: [React.ReactNode, React.ReactNode]; record: React.ReactNode; whole: React.ReactNode;
 }) {
-  const { L, say, n, lang, tab, adv, limits, when, area } = useUi();
-  const [a, b] = useMemo(() => (['oldText', 'newText'] as const).map(side => result.rows.map(row => row[side]).filter(line => line !== undefined).join('\n')), [result]);
-  const [pairing, setPairing] = useState(readPairing), [pattern, setPattern] = useState(''), [section, setSection] = useState<string | null>(null);
-  const pairKey = `${result.left.contentHash}:${result.right.contentHash}`, [decided, setDecided] = useState(() => readDecisions(pairKey)), [maybeOnly, setMaybeOnly] = useState(false);
-  const list = useMemo(() => differences(a, b, pairing, decided.join), [a, b, pairing, decided.join]);
-  // Lines the line diff saw change that the sentences leave out: shown so the list is never taken for the whole story.
-  const unseen = useMemo(() => unseenLines(a, b, list), [a, b, list]), quiet = unseen.old.length + unseen.new.length;
-  const quietNote = () => quiet > 0 && <div className="note unseen" role="note"><p>{L(`Phép so theo dòng thấy ${n(quiet)} dòng đổi mà danh sách theo câu không tính (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Thường là dấu đầu mục, khoảng trắng hay cách xuống dòng, nhưng cũng có thể là thứ phép tách câu bỏ qua. Xem “Cả bài” trước khi coi danh sách này là đủ.`,
-    `The line diff found ${n(quiet)} changed ${quiet === 1 ? 'line' : 'lines'} that the list of sentences leaves out (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Usually bullets, spacing or line breaks, but it may be something the sentence split misses. Read “Whole text” before you take this list as complete.`)}</p>
-    <button onClick={() => setView('full')}>{L('Xem Cả bài', 'Open Whole text')}</button></div>;
-  const [view, setViewState] = useState<View>(() => { const v = stored<View>(VIEW, 'over'); return VIEWS.some(([id]) => id === v) ? v : 'over'; });
-  // A behaviour test runs an agent on a rule file it reads from a folder, and needs two saved versions to stand as evidence.
-  const behaves = area === 'agents' && result.left.kind !== 'text' && result.right.kind !== 'text' && !!workspaceId;
-  const shownView: View = (view === 'tech' && !adv) || (view === 'behavior' && !behaves) ? 'over' : view, setView = (v: View) => { setViewState(v); keep(VIEW, v); };
-  const [only, setOnly] = useState<DifferenceKind | ''>(''), [focus, setFocus] = useState(''), [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
-  const [choice, setChoice] = useState<Choice | null>(null), [estimate, setEstimate] = useState<number>(), [used, setUsed] = useState<Usage>({ input: 0, output: 0, reasoning: 0, calls: 0 });
-  // Kept by sentence, not by number: a new pairing or a join numbers the list anew.
-  const [answers, setAnswers] = useState<Record<string, Said>>({}), [basis, setBasis] = useState<Choice | null>(null), [log, setLog] = useState(readLog);
-  const [note2, setNote2] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<Message>(''), [note, setNote] = useState<Message>(''), generation = useRef(0), counting = useRef(0);
-  const [preview, setPreview] = useState<{ system: string; content: string; inputTokens: number; command?: { line: string; systemFile?: string; env: string[]; stdin: string } } | null>(null), [previewError, setPreviewError] = useState<Message>('');
-  const [target, setTarget] = useState(() => { const saved = stored<string>(TARGET, ''), found = detectPlatform(result.right.relativePath || ''), has = (id: string) => deploymentTargets.some(t => t.id === id && t.limit);
-    return has(saved) ? saved : deploymentTargets.find(t => t.limit && found && (t.id === found || t.id.startsWith(`${found}:`)))?.id || 'chatgpt:paid'; });
-
-  // The agent, its level and the extra instruction shape every opinion. With no agent chosen, the last one stands.
-  const of = JSON.stringify([basis?.provider || '', basis?.model || '', basis?.effort || '', note2.trim()]), now = useRef(of); now.current = of;
-  const byId = useMemo(() => Object.fromEntries(list.flatMap(d => answers[unitKey(d)]?.of === of ? [[d.id, answers[unitKey(d)]]] : [])) as Record<string, Said>, [list, answers, of]);
-  const earlierOf = (d: Difference) => { const a = answers[unitKey(d)]; return a && a.of !== of ? a : undefined; };
-  const maybe = useMemo(() => rewordings(list, d => byId[d.id], new Set(decided.no)), [list, byId, decided.no]);
-  const maybeOf = useMemo(() => new Map<string, Rewording>(maybe.flatMap(r => [[r.lost.id, r], [r.added.id, r]])), [maybe]);
-  function decide(next: Decisions) { setDecided(next); keepDecisions(pairKey, next); }
-  const join = (r: Rewording) => decide({ ...decided, join: [...decided.join, [r.lost.oldUnit!, r.added.newUnit!]] });
-  const split = (d: Difference) => decide({ ...decided, join: decided.join.filter(([x, y]) => x !== d.oldUnit || y !== d.newUnit) });
-  const reject = (r: Rewording) => decide({ ...decided, no: [...decided.no, rewordingKey(r)] });
-  const slow = slowRegex(pattern), regex = useMemo(() => { if (!pattern.trim()) return null; if (slowRegex(pattern)) return undefined; try { return new RegExp(pattern, 'iu'); } catch { return undefined; } }, [pattern]);
-  const filtered = useRegexWork(useMemo(() => regex ? { kind: 'filter' as const, pattern, items: list.map(d => [d.oldText || '', d.newText || '']) } : null, [regex, list]));
-  const matched = regex ? list.filter((_d, i) => filtered.result?.matches?.[i]) : list;
-  const inSection = section === null ? matched : matched.filter(d => sectionOf(d) === section), counts = count(inSection);
-  const kinds = only ? inSection.filter(d => d.kind === only) : inSection, shown = maybeOnly ? kinds.filter(d => maybeOf.has(d.id)) : kinds;
-  const open = shown.filter(d => !byId[d.id]), todo = open.length ? open : shown;
-  const groups = batches(todo, choice?.perCall), calls = groups.length;
-  const request = (note2.trim() || L('Viết explanation bằng tiếng Việt.', 'Write every explanation in English.'));
-  const build = (batch: Difference[]): OperationRequest => ({ contractVersion: 'm2-v1', workspaceId, operation: 'meaning', selections: [], fullDocument: false, provider: choice!.provider, model: choice!.model,
-    ...(choice!.effort ? { effort: choice!.effort } : {}), diff: { ...diff, factIds: batch.map(d => d.id), ...(pairing !== PAIRING.default ? { pairing } : {}), ...(decided.join.length ? { joined: decided.join } : {}) }, userRequest: request });
-  const plan = choice && groups.length && !busy ? JSON.stringify([choice, groups.map(g => g.map(d => d.id)), request, pairing, decided.join]) : '';
-  useEffect(() => {
-    // Counted on the server from the exact request, a moment after the choice settles.
-    const token = ++counting.current; setEstimate(undefined); setPreview(null); setPreviewError('');
-    if (!plan) return;
-    // Each preview recomputes the differences on the server, so the first few batches stand for the rest, at their average.
-    const sample = groups.slice(0, PREVIEWS);
-    const timer = setTimeout(() => void Promise.all(sample.map(g => api<NonNullable<typeof preview>>('/llm-operation/preview', build(g))))
-      .then(found => { if (token === counting.current) { const sum = found.reduce((total, f) => total + f.inputTokens, 0); setEstimate(Math.round(sum + sum / found.length * (groups.length - found.length))); setPreview(found[0]); } }, e => { if (token === counting.current) setPreviewError(toMessage(e)); }), 300);
-    return () => clearTimeout(timer);
-  }, [plan]);
-  useEffect(() => () => { generation.current++; counting.current++; }, []);
-  // A new pairing or a join numbers the differences anew; the answers stay with their sentences.
-  useEffect(() => setFocus(''), [list]);
+  const { reviewModel } = useWorkspaceSession();
+  const {
+    L, say, n, lang, tab, adv, limits,
+    when, agentSaved, setAgentSaved, a, b, pairing, setPairing,
+    pattern, setPattern, section, setSection, decided, maybeOnly, setMaybeOnly,
+    list, unseen, quiet, behaves, shownView, setView, only,
+    setOnly, focus, setFocus, choice, estimate, used, log,
+    setLog, note2, setNote2, busy, error, note, setNote,
+    preview, previewError, target, setTarget, byId, earlierOf,
+    maybe, maybeOf, decide, join, split, reject, slow,
+    regex, filtered, matched, counts, shown, todo,
+    calls, choose, stop, ask
+  } = reviewModel;
+  const [pop, setPop] = useState(false), shell = usePopout<HTMLElement>(pop, () => setPop(false));
   useLayoutEffect(() => {
     if (shownView !== 'list' || !focus) return;
     shell.current?.querySelector(`[data-id="${focus}"]`)?.scrollIntoView({ block: 'center' });
   }, [shownView, focus]);
-  function choose(next: Choice | null) { stop(); setChoice(next); if (next) setBasis(next); }
-  function stop() { generation.current++; setBusy(false); }
-  function remember(entry: Call) { setLog(previous => { const next = [entry, ...previous].slice(0, 50); keep(LOG, next); return next; }); }
-  async function ask() {
-    const token = ++generation.current, asked = of, instruction = note2.trim(); setBusy(true); setError(''); setNote('');
-    try {
-      for (const batch of groups) {
-        // Another agent, level or instruction while it runs ends the run; what was asked under the old ones is not mixed in.
-        if (now.current !== asked) break;
-        const started = performance.now(), sent = build(batch);
-        let response: OperationResponse;
-        try { response = await api<OperationResponse>('/llm-operation', sent); }
-        catch (e) { remember({ at: new Date().toISOString(), provider: sent.provider, model: sent.model, effort: sent.effort, items: batch.length, input: 0, output: 0, reasoning: 0, ms: Math.round(performance.now() - started), error: toMessage(e) }); throw e; }
-        const { result: found, execution } = response, u = execution.usage, failed = found?.operation !== 'meaning';
-        remember({ at: new Date().toISOString(), provider: execution.actualProvider, model: execution.actualModel || execution.requestedModel, effort: sent.effort, items: batch.length,
-          input: u?.input ?? execution.tokensUsed ?? 0, output: u?.output || 0, reasoning: u?.reasoning || 0, ms: execution.latencyMs ?? Math.round(performance.now() - started),
-          ...(failed ? { error: execution.error || ['AI không trả về kết quả dùng được.', 'The AI gave no usable result.'] } : {}) });
-        if (token !== generation.current || now.current !== asked) return;
-        if (u || execution.tokensUsed) setUsed(previous => ({ input: previous.input + (u?.input ?? execution.tokensUsed ?? 0), output: previous.output + (u?.output || 0), reasoning: previous.reasoning + (u?.reasoning || 0), calls: previous.calls + 1 }));
-        if (failed) { setError(execution.error || ['AI không trả về kết quả dùng được.', 'The AI gave no usable result.']); return; }
-        const from: From = { by: `${execution.actualProvider}/${execution.actualModel || execution.requestedModel}`, effort: sent.effort || '', instruction, full: !!response.texts };
-        setAnswers(previous => ({ ...previous, ...Object.fromEntries(found.items.flatMap(item => { const d = batch.find(x => x.id === item.id); return d ? [[unitKey(d), { ...item, from, of: asked }]] : []; })) }));
-      }
-    } catch (e) { if (token === generation.current) setError(toMessage(e)); }
-    finally { if (token === generation.current) setBusy(false); }
-  }
+  const quietNote = () => quiet > 0 && <div className="note unseen" role="note"><p>{L(`Phép so theo dòng thấy ${n(quiet)} dòng đổi mà danh sách theo câu không tính (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Thường là dấu đầu mục, khoảng trắng hay cách xuống dòng, nhưng cũng có thể là thứ phép tách câu bỏ qua. Xem “Cả bài” trước khi coi danh sách này là đủ.`,
+    `The line diff found ${n(quiet)} changed ${quiet === 1 ? 'line' : 'lines'} that the list of sentences leaves out (A: ${unseen.old.length ? unseen.old.map(n).join(', ') : '–'}; B: ${unseen.new.length ? unseen.new.map(n).join(', ') : '–'}). Usually bullets, spacing or line breaks, but it may be something the sentence split misses. Read “Whole text” before you take this list as complete.`)}</p>
+    <button onClick={() => setView('full')}>{L('Xem Cả bài', 'Open Whole text')}</button></div>;
   const fromText = (f: From) => [f.by, f.effort && `${L('mức suy luận', 'reasoning')} ${f.effort}`, f.full ? L('đã đọc cả hai bản', 'read both versions') : L('chỉ nhận danh sách, không đọc cả bài', 'saw only the list, not the whole text'),
     f.instruction ? `${L('lời dặn thêm', 'extra instruction')}: “${f.instruction}”` : L('không có lời dặn thêm', 'no extra instruction')].filter(Boolean).join(' · ');
   const current = Object.values(byId), agents = [...new Set(current.map(a => a.from.by))], partial = current.filter(a => !a.from.full).length;
@@ -319,10 +218,10 @@ export default function CompareDashboard({ result, diff, workspaceId, heads, rec
       <div className="end">{note && <span role="status"><small>{say(note)}</small></span>}{record}<ExpandButton open={pop} name={L('kết quả so sánh', 'the comparison')} toggle={() => setPop(!pop)} /></div>
     </div>
     <div className="view">{shownView === 'over' ? overview() : shownView === 'list' ? differenceList() : shownView === 'tech' ? technical()
-      : shownView === 'behavior' ? <BehaviorTest left={diff.left} right={diff.right} leftHash={diff.leftHash} rightHash={diff.rightHash} workspaceId={documents.find(d => d.id === result.right.documentId)?.workspaceId || workspaceId} documents={documents} created={created} /> : whole}</div>
+      : shownView === 'behavior' ? <BehaviorTest /> : whole}</div>
     {shownView !== 'full' && shownView !== 'behavior' && <div className="side-col">
       <Distribution counts={counts} only={only} setOnly={kind => { setOnly(kind); if (kind && shownView !== 'over') setView('list'); }} />
-      <AgentBox onChoice={choose} estimate={estimate} calls={calls} used={used} active={tab === 'diff'}>
+      <AgentBox preferences={{ saved: agentSaved, setSaved: setAgentSaved }} onChoice={choose} estimate={estimate} calls={calls} used={used} active={tab === 'diff'}>
         <div className="row">
           {busy ? <button onClick={stop}>{L('Dừng', 'Stop')}</button> : <button className="go" disabled={!choice || !choice.model.trim() || !shown.length} onClick={() => void ask()}>{L(`Hỏi về ${n(todo.length)} chỗ`, `Ask about ${n(todo.length)}`)}</button>}
           <button disabled={!shown.length} onClick={() => void copyText(questionText(shown, a, b, lang)).then(() => setNote(['Đã sao chép câu hỏi.', 'Question copied.']), e => setNote(toMessage(e)))}>{L('Sao chép câu hỏi', 'Copy the question')}</button>

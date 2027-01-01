@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PhysicalDiff } from './PhysicalDiff';
+import InstallationPanel from './InstallationPanel';
 import { api } from '../api';
 import { AREAS, toMessage, useUi } from '../settings';
 import type { Message, Pair } from '../settings';
@@ -17,10 +18,10 @@ const targetsOf = (area: DocumentKind) => area === 'prompt' ? [{ id: PROMPT_TARG
 const suggestLine = (path: string) => path.split(/[\\/]/).at(-1)!.replace(/\.[^.]+$/, '').replace(/[\s_.-]*(v|rev)\s?\d.*$/i, '').replace(/[\s_-]+(ci|version|instructions?|prompt)(?=[\s_-]|$)/gi, '').replace(/[_#]+/g, ' ').trim().slice(0, 60);
 
 /** Named versions of the area you are in. Registering reads the file; nothing here writes to it. */
-export default function VersionPanel({ visible, workspaceId, documents, opened }: { visible: boolean; workspaceId: string; documents: WorkspaceDocument[]; opened?: string }) {
-  const { L, say, n, when, area, adv, limits } = useUi();
+export default function VersionPanel({ visible, workspaceId, documents, opened, kind, initialChosen = '', onSelected }: { visible: boolean; workspaceId: string; documents: WorkspaceDocument[]; opened?: string; kind?: DocumentKind; initialChosen?: string; onSelected?: (version: InstructionVersion | null) => void }) {
+  const { L, say, n, when, area: appArea, adv, limits } = useUi(), area = kind || appArea;
   const [versions, setVersions] = useState<InstructionVersion[]>([]), [everywhere, setEverywhere] = useState<VersionName[]>([]);
-  const [chosen, setChosen] = useState(''), [ticked, setTicked] = useState<string[]>([]), [error, setError] = useState<Message>(''), [busy, setBusy] = useState(false);
+  const [chosen, setChosen] = useState(initialChosen), [ticked, setTicked] = useState<string[]>([]), [error, setError] = useState<Message>(''), [busy, setBusy] = useState(false);
   const [report, setReport] = useState<CoreReport | null>(null), [diff, setDiff] = useState<{ data: DocumentComparison; names: [string, string] } | null>(null);
   const files = documents.filter(d => !d.missing && (!d.kind || d.kind === area));
   const [form, setForm] = useState<{ documentId: string; label: string; target: string; line: string; status: VersionStatus } | null>(null);
@@ -29,7 +30,8 @@ export default function VersionPanel({ visible, workspaceId, documents, opened }
   const current = shown.find(v => v.id === chosen);
   async function act(action: () => Promise<void>) { setBusy(true); setError(''); try { await action(); } catch (e) { setError(toMessage(e)); } finally { setBusy(false); } }
   async function take(list: InstructionVersion[]) { setVersions(list); setEverywhere(await api<VersionName[]>('/versions/all')); }
-  useEffect(() => { setVersions([]); setChosen(''); setForm(null); }, [workspaceId]);
+  useEffect(() => { setVersions([]); setChosen(initialChosen); setForm(null); }, [workspaceId]);
+  useEffect(() => { onSelected?.(current?.workspaceId === workspaceId ? current : null); }, [current?.id, current?.revisionId, workspaceId]);
   useEffect(() => { if (visible && workspaceId) void act(async () => take(await api<InstructionVersion[]>(`/versions?workspaceId=${workspaceId}`))); }, [visible, workspaceId, documents]);
   useEffect(() => { setTicked([]); setDiff(null); setForm(null); }, [workspaceId, area]);
   useEffect(() => { if (!current && shown.length) setChosen((shown.find(v => v.status === 'active') || shown.at(-1)!).id); }, [shown, current]);
@@ -93,6 +95,8 @@ export default function VersionPanel({ visible, workspaceId, documents, opened }
         <div className="row">{current.parentId && versions.some(v => v.id === current.parentId) && <button disabled={busy} onClick={() => void compare(versions.find(v => v.id === current.parentId)!, current)}>{L('So với bản trước', 'Compare with the previous')}</button>}
           {area !== 'agents' && <button disabled={busy} onClick={() => void act(async () => take(await api(`/versions/${current.id}/deployed`, { workspaceId })))}>{L('Tôi vừa dán bản này lên nền tảng', 'I just pasted this into the platform')}</button>}
           {current.deployedAt && <small>{L('Dán lần cuối', 'Last pasted')}: {when(current.deployedAt)}</small>}</div>
+        <hr />
+        <InstallationPanel key={current.id} version={current} />
         <hr />
         <label>{L('Phần core lấy từ', 'Core taken from')}<select aria-label={L('Phần core lấy từ', 'Core taken from')} disabled={busy} value={current.coreId || ''} onChange={e => void patch({ coreId: e.target.value || null })}><option value="">{L('Không ghi', 'Not recorded')}</option>
           {cores.map(v => <option key={v.id} value={v.id}>{v.label} · {lineName(v.target)} · {v.relativePath}</option>)}</select></label>

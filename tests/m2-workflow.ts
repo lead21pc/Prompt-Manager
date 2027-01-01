@@ -94,6 +94,7 @@ export async function m2Flow(page: Page, base: string, root: string, baseUrl: st
   assert.match(await panel.innerText(), /Dự đoán, chưa kiểm chứng/);
   const second = path.join(root, 'second-workspace'); fs.mkdirSync(second);
   await goTab(page, 'edit'); await addFolder(page, second);
+  await page.locator('.files').getByLabel('Workspace đã đăng ký').selectOption({ label: second });
   await page.waitForFunction(() => !document.querySelector('[aria-label="Nội dung tài liệu"]'));
   assert.equal(await panel.getByTestId('selection-0').count(), 0); assert.equal(await panel.getByTestId('operation-result').count(), 0);
 }
