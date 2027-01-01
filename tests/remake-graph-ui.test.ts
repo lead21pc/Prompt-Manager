@@ -29,11 +29,12 @@ test('text graph UI: compact drawers, independent module instances, real typed w
     assert.equal(await page.getByTestId('editor-surface').count(), 0, 'the compare workflow has no Editor');
     assert.notEqual(await da.locator('.studio-delta-group > div').first().evaluate(el => getComputedStyle(el).color), await db.locator('.studio-delta-group > div').first().evaluate(el => getComputedStyle(el).color));
     await page.getByRole('button', { name: 'Vừa khung', exact: true }).click(); await page.screenshot({ path: '.cache/graph-quad.png', fullPage: true });
-    await focusModule(page, a); const node = page.locator(`.react-flow__node[data-id="${a}"]`), beforeMove = await node.boundingBox(), grip = (await node.locator('.studio-grip').boundingBox())!;
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await page.mouse.down(); await page.mouse.move(grip.x + grip.width / 2 + 80, grip.y + grip.height / 2 + 40, { steps: 6 }); await page.mouse.up();
-    assert.ok((await node.boundingBox())!.x > beforeMove!.x + 60, 'the grip moves the module on the actual canvas');
+    await focusModule(page, a); await page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))); const node = page.locator(`.react-flow__node[data-id="${a}"]`), beforeMove = await node.boundingBox(), grip = (await node.locator('.studio-grip').boundingBox())!;
+    // Move away from both source B on the right and its delta panel below.
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await page.mouse.down(); await page.mouse.move(grip.x + grip.width / 2 - 80, grip.y + grip.height / 2 - 40, { steps: 6 }); await page.mouse.up();
+    assert.ok((await node.boundingBox())!.x < beforeMove!.x - 60, `the grip moves through free space: ${JSON.stringify({ beforeMove, afterMove: await node.boundingBox() })}`);
     const resizer = node.locator('.react-flow__resize-control.handle.bottom.right'); await resizer.waitFor(); const handle = (await resizer.boundingBox())!, width = (await node.boundingBox())!.width;
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down(); await page.mouse.move(handle.x + handle.width / 2 + 70, handle.y + handle.height / 2 + 40, { steps: 6 }); await page.mouse.up(); assert.ok((await node.boundingBox())!.width > width + 50);
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down(); await page.mouse.move(handle.x + handle.width / 2 + 70, handle.y + handle.height / 2 - 40, { steps: 6 }); await page.mouse.up(); assert.ok((await node.boundingBox())!.width > width + 50);
     const d2 = await addModule(page, 'diff'), c = await addModule(page, 'source');
     await moduleView(page, c).getByRole('textbox').fill('Shared context.\nThird source.\nKeep footer.');
     await connectInput(page, d2, 'A', c); await connectInput(page, d2, 'B', b); await moduleView(page, d2).getByRole('button', { name: 'Phân giải A/B', exact: true }).click(); await moduleView(page, d2).getByRole('status').waitFor();

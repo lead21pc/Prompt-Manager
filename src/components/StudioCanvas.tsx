@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Background, Controls, Handle, NodeResizer, Position, ReactFlow, ReactFlowProvider } from '@xyflow/react';
-import type { NodeProps, ReactFlowInstance, XYPosition } from '@xyflow/react';
+import type { NodeProps, ReactFlowInstance, XYPosition, OnConnectEnd } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import '../studio.css';
 import '../canvas-app.css';
@@ -10,7 +10,7 @@ import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 import { AREAS, setSettings, useUi } from '../settings';
 import type { Pair, Tab } from '../settings';
 import type { StudioNode, Surface } from '../sessions/studio-session';
-import { MODULES, ports, emptySource, validConnection } from '../graph';
+import { MODULES, ports, portName, emptySource, validConnection } from '../graph';
 import type { ModuleKind, Port } from '../graph';
 import { usePlugins } from '../plugin-host';
 import { live, textOf } from '../plugin-types';
@@ -22,6 +22,7 @@ import VersionModule from './VersionModule';
 import ChangelogPanel from './ChangelogPanel';
 import { Slot } from './module-slots';
 import { keep, stored } from '../storage';
+import NodeSources from './NodeSources';
 
 export const STUDIO_DRAG = 'application/x-promptmanager-node';
 const NAMES: Record<ModuleKind, Pair> = {
@@ -33,6 +34,31 @@ const NAMES: Record<ModuleKind, Pair> = {
 const CATALOG: ModuleKind[] = ['source', 'editor', 'reader', 'diff', 'delta', 'delta-a', 'delta-b', 'audit', 'ver', 'trial', 'config', 'scenario'];
 const TEMPLATES = [['write', 'Soạn văn bản', 'Write text'], ['compare', 'So sánh · hai phía', 'Compare · two sides'], ['quad', 'So sánh · 2×2', 'Compare · 2×2'], ['testing', 'Chuẩn bị phiên thử', 'Prepare a trial']] as const;
 type Drawer = 'modules' | 'templates' | 'files' | 'home' | 'set' | 'lib' | 'log' | 'plug' | null;
+type AddMenu = { screen: XYPosition; position: XYPosition; workspace: string; from?: { source: string; handle: string } };
+type AddChoice = { id: string; label: string; role?: ModuleKind; input?: string; template?: typeof TEMPLATES[number][0] };
+function QuickAdd({ menu, choices, choose, close }: { menu: AddMenu; choices: AddChoice[]; choose: (choice: AddChoice) => void; close: () => void }) {
+  const { L } = useUi(), ref = useRef<HTMLDivElement>(null), [query, setQuery] = useState(''), [selected, setSelected] = useState(0);
+  const matches = choices.filter(c => c.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  useLayoutEffect(() => { const el = ref.current!, box = el.getBoundingClientRect(); el.style.left = `${Math.max(8, Math.min(menu.screen.x, innerWidth - box.width - 8))}px`; el.style.top = `${Math.max(8, Math.min(menu.screen.y, innerHeight - box.height - 8))}px`; }, [menu, query]);
+  useEffect(() => {
+    const outside = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape, true);
+    return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape, true); };
+  }, [close]);
+  useEffect(() => { ref.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [selected]);
+  return <div ref={ref} className="canvas-quick-add nodrag nopan nowheel" role="dialog" aria-label={menu.from ? L('Tạo module đích', 'Create destination module') : L('Thêm tại con trỏ', 'Add at cursor')} style={{ left: menu.screen.x, top: menu.screen.y }} onKeyDown={e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); setSelected(i => matches.length ? (i + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length : 0); }
+    else if (e.key === 'Enter' && matches[selected]) { e.preventDefault(); choose(matches[selected]); }
+  }}>
+    <strong>{menu.from ? L('Nối tới module mới', 'Connect to a new module') : L('Thêm module hoặc template', 'Add module or template')}</strong>
+    <input autoFocus role="combobox" aria-label={L('Tìm module hoặc template', 'Find module or template')} aria-expanded="true" aria-controls="canvas-add-options" aria-activedescendant={matches[selected] ? `add-${matches[selected].id}` : undefined} value={query} onChange={e => { setQuery(e.target.value); setSelected(0); }} />
+    <div id="canvas-add-options" role="listbox">{matches.map((choice, i) => <button id={`add-${choice.id}`} key={choice.id} type="button" role="option" aria-selected={i === selected} onPointerMove={() => setSelected(i)} onClick={() => choose(choice)}>{choice.label}</button>)}
+      {!matches.length && <p role="status">{L('Không có module tương thích với tìm kiếm này.', 'No compatible modules match this search.')}</p>}</div>
+    <small>{L('↑↓ chọn · Enter thêm · Esc hủy', '↑↓ select · Enter add · Esc cancel')}</small>
+  </div>;
+}
 function WorkspaceDrawerResizer({ width, resize }: { width: number; resize: (width: number) => void }) {
   const { L } = useUi(), drag = useRef<{ pointer: number; x: number; width: number; scale: number } | null>(null);
   function dimensions(handle: HTMLElement) {
@@ -51,7 +77,7 @@ function WorkspaceDrawerResizer({ width, resize }: { width: number; resize: (wid
     onKeyDown={e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return; e.preventDefault(); const { width, min, max } = dimensions(e.currentTarget), step = e.shiftKey ? 64 : 24; apply(e.currentTarget, e.key === 'Home' ? min : e.key === 'End' ? max : width + (e.key === 'ArrowLeft' ? -step : step)); }} />;
 }
 function Connector({ port, direction }: { port: Port; direction: 'source' | 'target' }) {
-  const { lang } = useUi(), title = port.label.split(' / ')[lang === 'en' ? 1 : 0] || port.label;
+  const { lang } = useUi(), title = portName(port, lang);
   return <div className={`module-port port-${port.type} port-${direction}`}><Handle id={port.id} type={direction} position={direction === 'source' ? Position.Right : Position.Left} data-port={port.id} data-direction={direction} /><span>{title}</span></div>;
 }
 function StudioNodeView({ id, data, selected }: NodeProps<StudioNode>) {
@@ -60,6 +86,7 @@ function StudioNodeView({ id, data, selected }: NodeProps<StudioNode>) {
     <NodeResizer isVisible={selected} minWidth={data.role === 'source' ? 260 : 360} minHeight={180} />
     <div className="studio-grip"><span aria-hidden="true">⠿</span><h2>{title}</h2><small title={id}>{id.slice(0, 12)}</small><button className="node-close nodrag nopan" aria-label={`${L('Đóng node', 'Close node')} ${title}`} onClick={() => studio.close(id)}>×</button></div>
     {!!(p.inputs.length || p.outputs.length) && <div className="module-ports"><div>{p.inputs.map(port => <Connector key={port.id} port={port} direction="target" />)}</div><div>{p.outputs.map(port => <Connector key={port.id} port={port} direction="source" />)}</div></div>}
+    <NodeSources nodeId={id} />
     <div className="studio-node-body nowheel"><Slot id={id} /></div>
   </article>;
 }
@@ -109,9 +136,10 @@ export default function StudioCanvas({ children: _children, controls: _controls,
   return <Canvas files={files} surfaces={surfaces} />;
 }
 function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial<Record<Surface, React.ReactNode>> }) {
-  const { root, slots } = useModuleRuntime(), { L, say, lang, tab, active, studioModel: studio, trialModel: trial } = root;
+  const { root, slots, output: nodeOutput } = useModuleRuntime(), { L, say, lang, tab, active, studioModel: studio, trialModel: trial } = root;
   const [drawer, setDrawer] = useState<Drawer>(() => { const value = stored<Drawer>('pm-drawer', ['set', 'lib', 'log', 'plug'].includes(tab) ? tab as Drawer : null); return value && ['modules', 'templates', 'files', 'home', 'set', 'lib', 'log', 'plug'].includes(value) ? value : null; }), [flow, setFlow] = useState<ReactFlowInstance<StudioNode> | null>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(340);
+  const [addMenu, setAddMenu] = useState<AddMenu | null>(null), pointer = useRef<XYPosition | null>(null), reconnecting = useRef(false);
   const flowElement = useRef<HTMLDivElement>(null), previousTab = useRef(tab), { hide, plugin } = useUi(), plugins = usePlugins().plugins.filter(p => live(p, 'tab'));
   for (const n of studio.nodes) if (!slots.hosts.has(n.id)) slots.hosts.set(n.id, document.createElement('div'));
   for (const name of ['files', 'home', 'log', 'lib', 'plug', 'set']) if (!slots.hosts.has(`drawer:${name}`)) slots.hosts.set(`drawer:${name}`, document.createElement('div'));
@@ -137,6 +165,41 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
   }
   function drag(e: React.DragEvent, payload: object) { e.dataTransfer.setData(STUDIO_DRAG, JSON.stringify(payload)); e.dataTransfer.effectAllowed = 'copy'; }
   function positionAt(x: number, y: number): XYPosition { const el = flowElement.current!, rect = el.getBoundingClientRect(), scale = rect.width / el.offsetWidth; return flow!.screenToFlowPosition({ x: rect.left + (x - rect.left) / scale, y: rect.top + (y - rect.top) / scale }); }
+  const emptyCanvas = (target: EventTarget | null) => target instanceof Element && !!target.closest('.react-flow__pane') && !target.closest('.react-flow__node, .react-flow__edge, .react-flow__controls, .react-flow__handle');
+  function openAdd(screen: XYPosition, from?: AddMenu['from']) { if (!flow || trial.loading) return; setAddMenu({ screen, position: positionAt(screen.x, screen.y), workspace: active, from }); }
+  useEffect(() => {
+    const keydown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !pointer.current || trial.loading || addMenu || !flow) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, button, [contenteditable], .react-flow__node, [role=dialog], [role=separator]')) return;
+      if (!emptyCanvas(document.elementFromPoint(pointer.current.x, pointer.current.y))) return;
+      e.preventDefault(); e.stopPropagation(); openAdd(pointer.current);
+    };
+    window.addEventListener('keydown', keydown, true); return () => window.removeEventListener('keydown', keydown, true);
+  }, [flow, active, trial.loading, addMenu]);
+  useEffect(() => { setAddMenu(null); pointer.current = null; }, [active, trial.loading]);
+  const connectEnd: OnConnectEnd = (event, state) => {
+    if (reconnecting.current || state.isValid || state.fromHandle?.type !== 'source' || !state.fromNode || !state.fromHandle.id) return;
+    const screen = 'changedTouches' in event ? event.changedTouches[0] : event;
+    if (screen && emptyCanvas(document.elementFromPoint(screen.clientX, screen.clientY))) openAdd({ x: screen.clientX, y: screen.clientY }, { source: state.fromNode.id, handle: state.fromHandle.id });
+  };
+  const choices: AddChoice[] = CATALOG.filter(role => !hide.includes((role === 'editor' ? 'edit' : role) as Tab)).flatMap<AddChoice>(role => {
+    if (!addMenu?.from) return [{ id: role, role, label: say(NAMES[role]) }];
+    const origin = studio.nodes.find(n => n.id === addMenu.from!.source), output = origin && ports(origin.data.role).outputs.find(p => p.id === addMenu.from!.handle);
+    const value = origin && nodeOutput(origin.id, addMenu.from.handle);
+    if (role === 'ver' && value?.type === 'source' && !value.side.documentId) return [];
+    return ports(role).inputs.filter(p => p.type === output?.type).map(p => ({ id: `${role}-${p.id}`, role, input: p.id, label: `${say(NAMES[role])} · ${portName(p, lang)}` }));
+  });
+  if (!addMenu?.from) choices.push(...TEMPLATES.map(([template, vi, en]) => ({ id: `template-${template}`, template, label: `Template · ${L(vi, en)}` })));
+  function choose(choice: AddChoice) {
+    if (!addMenu || addMenu.workspace !== active || trial.loading) { setAddMenu(null); return; }
+    if (choice.template) studio.template(choice.template, addMenu.position);
+    else if (choice.role) {
+      if (addMenu.from && !studio.addConnected(addMenu.from.source, addMenu.from.handle, choice.role, choice.input!, addMenu.position)) { setAddMenu(null); return; }
+      else if (!addMenu.from) studio.select(studio.add(choice.role, addMenu.position));
+      if (['editor', 'diff', 'audit', 'ver'].includes(choice.role)) { const tab = choice.role === 'editor' ? 'edit' : choice.role as Tab; previousTab.current = tab; setSettings({ tab }); }
+    }
+    setAddMenu(null);
+  }
   function drop(e: React.DragEvent) {
     if (e.defaultPrevented) return;
     if (!flow) return; const documentId = e.dataTransfer.getData(FILE_DRAG);
@@ -153,11 +216,12 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
       <div className="drawer-content">{drawer === 'modules' ? <><p>{L('Kéo template module ra board. Mỗi lần kéo tạo một instance riêng.', 'Drag a module template onto the board. Each drop creates a separate instance.')}</p><nav>{CATALOG.filter(role => !hide.includes((role === 'editor' ? 'edit' : role) as Tab)).map(role => <button key={role} draggable data-tray-item={role} data-tab={['editor', 'diff', 'audit', 'ver'].includes(role) ? role === 'editor' ? 'edit' : role : undefined} onDragStart={e => drag(e, { role })} onClick={() => add(role)}>{say(NAMES[role])}<small>{ports(role).inputs.map(p => p.id).join(' · ') || L('Nguồn / nhập tại module', 'Source / local input')} → {ports(role).outputs.map(p => p.id).join(' · ') || L('Kết quả hiển thị', 'Displayed result')}</small></button>)}</nav><details><summary>{L('Các instance trên board', 'Board instances')}</summary>{studio.nodes.map(n => <div className="instance-row" key={n.id}><button data-instance-open={n.id} onClick={() => openInstance(n)}>{say(NAMES[n.data.role])} · {n.data.params.label || n.id.slice(-8)}{!n.data.visible ? L(' (đã đóng)', ' (closed)') : ''}</button><button aria-label={`${L('Xóa instance', 'Remove instance')} ${n.id}`} disabled={trial.nodeBusy(active, n.id)} onClick={() => { if (!n.data.params.dirty || window.confirm(L('Bỏ nội dung module chưa lưu và xóa instance khỏi board?', 'Discard unsaved module edits and remove this instance from the board?'))) studio.remove(n.id); }}>×</button></div>)}</details></> : drawer === 'templates' ? <nav>{TEMPLATES.map(([name, vi, en]) => <button key={name} draggable data-template={name} onDragStart={e => drag(e, { template: name })} onClick={() => studio.template(name)}>{L(vi, en)}</button>)}</nav> : <Slot id={`drawer:${drawer}`} />}</div>
       {drawer === 'home' && <WorkspaceDrawerResizer width={workspaceWidth} resize={setWorkspaceWidth} />}
     </aside>}
-    <div className={`studio-work ${studio.nodes.some(n => n.data.visible && n.data.placement === 'docked') ? 'studio-has-dock' : ''}`} inert={trial.loading}><div className="studio-flow" ref={flowElement} onDragOver={e => { if (e.dataTransfer.types.some(t => t === STUDIO_DRAG || t === FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={drop}>
-      <ReactFlowProvider><ReactFlow nodes={rendered} edges={studio.edges.map(e => ({ ...e, hidden: !visibleIds.has(e.source) || !visibleIds.has(e.target) }))} nodeTypes={nodeTypes} onNodesChange={studio.onNodesChange} onEdgesChange={studio.onEdgesChange} onConnect={c => { studio.connect(c); }} onReconnect={(old, next) => { studio.connect(next, old.id); }} isValidConnection={c => validConnection(studio.nodes.map(n => ({ id: n.id, role: n.data.role })), studio.edges, { ...c, sourceHandle: c.sourceHandle || '', targetHandle: c.targetHandle || '' }, 'id' in c ? c.id : undefined)} onInit={setFlow} viewport={studio.viewport} onViewportChange={studio.setViewport} minZoom={.2} maxZoom={1.6} onlyRenderVisibleElements={false} colorMode="system" aria-label={L('Canvas tài liệu', 'Document canvas')}><Background gap={20} /><Controls showInteractive={false} /></ReactFlow></ReactFlowProvider>
+    <div className={`studio-work ${studio.nodes.some(n => n.data.visible && n.data.placement === 'docked') ? 'studio-has-dock' : ''}`} inert={trial.loading}><div className="studio-flow" ref={flowElement} onPointerMoveCapture={e => { if (emptyCanvas(e.target)) pointer.current = { x: e.clientX, y: e.clientY }; }} onPointerLeave={() => { pointer.current = null; }} onDragOver={e => { if (e.dataTransfer.types.some(t => t === STUDIO_DRAG || t === FILE_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }} onDrop={drop}>
+      <ReactFlowProvider><ReactFlow nodes={rendered} edges={studio.edges.map(e => ({ ...e, hidden: !visibleIds.has(e.source) || !visibleIds.has(e.target) }))} nodeTypes={nodeTypes} onNodeClick={(event, node) => { if (!(event.target as Element).closest('button, input, textarea, select, a, [contenteditable]')) studio.avoidOverlap(node.id); }} onNodesChange={studio.onNodesChange} onEdgesChange={studio.onEdgesChange} onConnectEnd={connectEnd} onReconnectStart={() => { reconnecting.current = true; setAddMenu(null); }} onReconnectEnd={() => { reconnecting.current = false; }} onMoveStart={() => setAddMenu(null)} onConnect={c => { studio.connect(c); }} onReconnect={(old, next) => { studio.connect(next, old.id); }} isValidConnection={c => validConnection(studio.nodes.map(n => ({ id: n.id, role: n.data.role })), studio.edges, { ...c, sourceHandle: c.sourceHandle || '', targetHandle: c.targetHandle || '' }, 'id' in c ? c.id : undefined)} onInit={setFlow} viewport={studio.viewport} onViewportChange={studio.setViewport} minZoom={.2} maxZoom={1.6} onlyRenderVisibleElements={false} colorMode="system" aria-label={L('Canvas tài liệu', 'Document canvas')}><Background gap={20} /><Controls showInteractive={false} /></ReactFlow></ReactFlowProvider>
       {!studio.nodes.some(n => n.data.visible) && <div className="board-empty"><h1>{L('Board văn bản', 'Text board')}</h1><p>{L('Lấy đúng module cần dùng, nối các đầu vào theo chức năng.', 'Add the modules you need and connect their functional inputs.')}</p><button onClick={() => setDrawer('modules')}>{L('Mở module', 'Open modules')}</button><button onClick={() => setDrawer('templates')}>{L('Chọn template', 'Choose a template')}</button></div>}
     </div>{studio.nodes.some(n => n.data.visible && n.data.placement === 'docked') && <aside className="studio-dock" aria-label={L('Vùng gắn cạnh', 'Docked surfaces')}>{studio.nodes.filter(n => n.data.visible && n.data.placement === 'docked').map(n => <Slot key={n.id} id={n.id} />)}</aside>}</div>
-    <footer className="studio-status"><span>{trial.loading ? L('Đang khôi phục board…', 'Restoring board…') : studio.connectionError || trial.error || trial.notice ? say(studio.connectionError || trial.error || trial.notice) : L('Kéo dây theo cổng · đóng panel giữ phiên · Lưu canvas để giữ board', 'Connect typed ports · closing keeps sessions · save canvas to retain the board')}</span><span>{studio.nodes.length} module · {studio.edges.length} {L('dây nối', 'connections')}</span></footer>
+    {addMenu && <QuickAdd key={JSON.stringify(addMenu)} menu={addMenu} choices={choices} choose={choose} close={() => setAddMenu(null)} />}
+    <footer className="studio-status"><span>{trial.loading ? L('Đang khôi phục board…', 'Restoring board…') : studio.connectionError || trial.error || trial.notice ? say(studio.connectionError || trial.error || trial.notice) : L('Space: thêm tại con trỏ · thả cổng ra nền: tạo đích · Lưu canvas để giữ board', 'Space: add at cursor · drop output on canvas: create destination · save canvas to retain the board')}</span><span>{studio.nodes.length} module · {studio.edges.length} {L('dây nối', 'connections')}</span></footer>
     {(['files', 'home', 'log', 'lib', 'plug', 'set'] as const).map(name => createPortal(<div data-testid={`${name}-surface`} data-utility={name}>
       {name === 'files' ? files : name === 'log' ? <><label>{L('Workspace nhật ký', 'Changelog workspace')}<select aria-label={L('Workspace nhật ký', 'Changelog workspace')} value={root.logWorkspace || active} onChange={e => root.openLog(e.target.value)}>{root.workspaces.map(w => <option key={w.id} value={w.id}>{w.rootPath}</option>)}</select></label><ChangelogPanel key={root.logWorkspace || active} visible={drawer === 'log'} workspaceId={root.logWorkspace || active} documents={root.everything.filter(d => d.workspaceId === (root.logWorkspace || active))} recorded={root.recorded} /></> : name === 'plug' ? <><nav>{plugins.map(p => <button key={p.manifest.id} data-plugin={p.manifest.id} onClick={() => setSettings({ plugin: p.manifest.id })}>{textOf(p.manifest.contributes.tab!.title, lang)}</button>)}</nav>{surfaces.plug}</> : surfaces[name]}
       {name === 'set' && <div id="switches"><div role="group" aria-label="Ngôn ngữ / Language"><button aria-label="Tiếng Việt" onClick={() => setSettings({ lang: 'vi' })}>VI</button><button aria-label="English" onClick={() => setSettings({ lang: 'en' })}>EN</button></div><div role="group" aria-label={L('Chế độ', 'Mode')}><button onClick={() => setSettings({ adv: false })}>{L('Đơn giản', 'Simple')}</button><button onClick={() => setSettings({ adv: true })}>{L('Nâng cao', 'Advanced')}</button></div></div>}

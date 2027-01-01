@@ -14,6 +14,26 @@ export type GraphNode = { id: string; role: ModuleKind; position: { x: number; y
 export type GraphEdge = { id: string; source: string; sourceHandle: string; target: string; targetHandle: string };
 export type GraphSnapshot = { version: 2; nodes: GraphNode[]; edges: GraphEdge[]; viewport: { x: number; y: number; zoom: number } };
 export type Port = { id: string; type: PortType; label: string };
+export function portName(port: Port, language: 'vi' | 'en') {
+  const name = port.label.split(' / ')[language === 'en' ? 1 : 0] || port.label;
+  return ['A', 'B'].includes(port.id) ? `${port.id} · ${name.replace(/^[AB]\s*·\s*/, '')}` : name;
+}
+/** Closest free rectangle with a small impact zone; existing rectangles never move. */
+export function freeNodePosition(node: { x: number; y: number; width: number; height: number }, others: { x: number; y: number; width: number; height: number }[], gap = 24) {
+  const overlapX = (x: number, b: typeof node) => x < b.x + b.width + gap && x + node.width + gap > b.x;
+  const xs = [...new Set([node.x, ...others.flatMap(b => [b.x + b.width + gap, b.x - node.width - gap])])].filter(x => Math.abs(x) <= 1000000);
+  let best = { x: node.x, y: node.y }, distance = Infinity;
+  for (const x of xs) {
+    if ((x - node.x) ** 2 > distance) continue;
+    const intervals = others.filter(b => overlapX(x, b)).map(b => [b.y - node.height - gap, b.y + b.height + gap]).sort((a, b) => a[0] - b[0]);
+    const merged: number[][] = [];
+    for (const interval of intervals) { const last = merged.at(-1); if (last && interval[0] < last[1]) last[1] = Math.max(last[1], interval[1]); else merged.push([...interval]); }
+    const containing = merged.find(([low, high]) => node.y > low && node.y < high);
+    const ys = containing ? containing.filter(y => Math.abs(y) <= 1000000) : [node.y];
+    for (const y of ys) { const d = (x - node.x) ** 2 + (y - node.y) ** 2; if (d < distance) { distance = d; best = { x, y }; } }
+  }
+  return best;
+}
 const source: Port = { id: 'source', type: 'source', label: 'Văn bản / Text' };
 export function ports(role: ModuleKind): { inputs: Port[]; outputs: Port[] } {
   switch (role) {

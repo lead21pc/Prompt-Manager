@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { applyNodeChanges } from '@xyflow/react';
 import type { Node, NodeChange, Connection, EdgeChange, Viewport, XYPosition } from '@xyflow/react';
-import { emptySource, graphTemplate, migrateCanvas, newGraphNode, validConnection } from '../graph';
+import { emptySource, freeNodePosition, graphTemplate, migrateCanvas, newGraphNode, validConnection } from '../graph';
 import type { GraphEdge, GraphNode, GraphParams, GraphSnapshot, ModuleKind } from '../graph';
 import { SURFACES, isSurface } from '../trial-types';
 import type { CanvasSnapshot, CanvasItem, Placement, Surface } from '../trial-types';
@@ -10,6 +10,13 @@ export type { CanvasItem, Surface, Placement };
 export type StudioNode = Node<{ role: ModuleKind; params: GraphParams; placement: 'floating' | 'docked'; visible: boolean }>;
 const toFlow = (n: GraphNode): StudioNode => ({ id: n.id, type: 'studio', position: n.position, style: { width: n.width, ...(n.height ? { height: n.height } : {}) }, zIndex: n.zIndex, data: { role: n.role, params: n.params, placement: n.placement, visible: n.visible }, dragHandle: '.studio-grip', deletable: false });
 const stored = (n: StudioNode): GraphNode => ({ id: n.id, role: n.data.role, position: n.position, width: Number(n.style?.width) || 480, ...(n.style?.height ? { height: Number(n.style.height) } : {}), ...(n.zIndex === undefined ? {} : { zIndex: n.zIndex }), visible: n.data.visible, placement: n.data.placement, params: n.data.params });
+function settleNode(nodes: StudioNode[], id: string) {
+  const node = nodes.find(n => n.id === id);
+  if (!node?.data.visible || node.data.placement !== 'floating' || !node.measured?.height) return nodes;
+  const rectangle = (n: StudioNode) => ({ ...n.position, width: Number(n.style?.width) || n.measured?.width || 480, height: Number(n.style?.height) || n.measured?.height || 360 });
+  const position = freeNodePosition(rectangle(node), nodes.filter(n => n.id !== id && n.data.visible && n.data.placement === 'floating').map(rectangle));
+  return position.x === node.position.x && position.y === node.position.y ? nodes : nodes.map(n => n.id === id ? { ...n, position } : n);
+}
 export const initialStudioNodes = (): StudioNode[] => [];
 /** Instances and typed connections belong to the board; closing a view keeps its session. */
 export function useStudioSession() {
@@ -20,13 +27,17 @@ export function useStudioSession() {
   const [focusRequest, setFocusRequest] = useState<{ id: string; serial: number } | null>(null);
   const [reading, setReading] = useState<'document' | 'left' | 'right'>('document');
   const [connectionError, setConnectionError] = useState(''), [selected, setSelected] = useState('');
+  const impactFocus = useRef<string | null>(null);
+  function settle(list: StudioNode[], id: string) { const next = settleNode(list, id); if (next !== list) impactFocus.current = id; return next; }
+  useEffect(() => { const id = impactFocus.current; if (id) { impactFocus.current = null; setFocusRequest(p => ({ id, serial: (p?.serial || 0) + 1 })); } }, [nodes]);
   function select(id: string, raise = false) {
     if (id === selected && !raise) return;
     setSelected(id); setNodes(ns => { const zIndex = Math.max(0, ...ns.map(n => n.zIndex || 0)) + 1; return ns.map(n => n.id === id ? { ...n, zIndex, selected: true } : n.selected ? { ...n, selected: false } : n); });
   }
-  function focus(id: string) { select(id, true); setFocusRequest(p => ({ id, serial: (p?.serial || 0) + 1 })); }
+  function avoidOverlap(id: string) { setNodes(ns => settle(ns, id)); }
+  function focus(id: string) { select(id, true); avoidOverlap(id); setFocusRequest(p => ({ id, serial: (p?.serial || 0) + 1 })); }
   function patch(id: string, params: Partial<GraphParams>) { setNodes(ns => ns.map(n => n.id === id ? { ...n, data: { ...n.data, params: { ...n.data.params, ...params } } } : n)); }
-  function resize(id: string, width: number) { setNodes(ns => ns.map(n => n.id === id ? { ...n, style: { ...n.style, width } } : n)); }
+  function resize(id: string, width: number) { setNodes(ns => settle(ns.map(n => n.id === id ? { ...n, style: { ...n.style, width } } : n), id)); }
   const idFor = (role: ModuleKind, occupied = nodes.map(n => n.id)) => !occupied.includes(role) ? role : `${role}:${crypto.randomUUID()}`;
   function add(role: ModuleKind, position?: XYPosition, params: GraphParams = {}) {
     const id = idFor(role), n = newGraphNode(role, id, position || { x: 100 - viewport.x / viewport.zoom, y: 80 - viewport.y / viewport.zoom }, params);
@@ -60,6 +71,11 @@ export function useStudioSession() {
     const previous = edges.find(e => e.id === replacing); if (previous) clearInput(previous.target, previous.targetHandle); clearInput(edge.target, edge.targetHandle);
     setEdges(es => [...es.filter(e => e.id !== replacing && !(e.target === edge.target && e.targetHandle === edge.targetHandle)), { ...edge, id: crypto.randomUUID() }]); setConnectionError(''); return true;
   }
+  function addConnected(source: string, sourceHandle: string, role: ModuleKind, targetHandle: string, position: XYPosition) {
+    const id = idFor(role), node = newGraphNode(role, id, position), edge = { id: crypto.randomUUID(), source, sourceHandle, target: id, targetHandle };
+    if (!validConnection([...nodes.map(stored), node], edges, edge)) return false;
+    setNodes(ns => [...ns, toFlow(node)]); setEdges(es => [...es, edge]); select(id); setConnectionError(''); return true;
+  }
   function disconnect(target: string, input: string) { clearInput(target, input); setEdges(es => es.filter(e => e.target !== target || e.targetHandle !== input)); }
   function attach(source: string, sourceHandle: string, role: ModuleKind, targetHandle: string) {
     const linked = edges.find(e => e.source === source && e.sourceHandle === sourceHandle && e.targetHandle === targetHandle && nodes.some(n => n.id === e.target && n.data.role === role));
@@ -76,12 +92,16 @@ export function useStudioSession() {
     const made = graphTemplate(name, id, origin); setNodes(ns => [...ns, ...made.nodes.map(toFlow)]); setEdges(es => [...es, ...made.edges]); setFitNodes(made.nodes.map(n => n.id)); setFitRequest(n => n + 1); return made.nodes.map(n => n.id);
   }
   function arrange() { setNodes(ns => ns.map((n, i) => ({ ...n, position: { x: 50 + i % 3 * 800, y: 50 + Math.floor(i / 3) * 650 } }))); setFitNodes([]); setFitRequest(n => n + 1); }
-  function restore(snapshot: CanvasSnapshot | GraphSnapshot) { const graph = migrateCanvas(snapshot); setNodes(graph.nodes.map(toFlow)); setEdges(graph.edges); setViewport(graph.viewport); setFitted(fitRequest); setFocusRequest(null); setConnectionError(''); }
+  function restore(snapshot: CanvasSnapshot | GraphSnapshot) { const graph = migrateCanvas(snapshot); setNodes(graph.nodes.map(toFlow)); setEdges(graph.edges); setViewport(graph.viewport); setFitted(fitRequest); setFocusRequest(null); setSelected(''); setConnectionError(''); }
   function snapshot(): GraphSnapshot { return { version: 2, nodes: nodes.map(stored), edges, viewport }; }
   const placement = Object.fromEntries(SURFACES.map(role => [role, nodes.find(n => n.data.role === role)?.data.placement || 'floating'])) as Record<Surface, Placement>;
   const active = new Set(nodes.filter(n => n.data.visible).map(n => n.id));
   return { nodes, edges, viewport, setViewport, active, placement, isOpen: (id: string) => nodes.some(n => (n.id === id || n.data.role === id) && n.data.visible), open, add, close, remove, patch, resize, place, template, reading, setReading, arrange, restore, snapshot, focusRequest, fitRequest, fitNodes, fitted, setFitted, focus, select, selected, connectionError, connect, disconnect, attach,
-    onNodesChange: (changes: NodeChange<StudioNode>[]) => setNodes(ns => applyNodeChanges(changes.filter(c => c.type !== 'remove'), ns)),
+    addConnected, avoidOverlap, onNodesChange: (changes: NodeChange<StudioNode>[]) => setNodes(ns => {
+      let next = applyNodeChanges(changes.filter(c => c.type !== 'remove'), ns);
+      for (const change of changes) if (change.type === 'dimensions' && change.id === selected && !change.resizing || change.type === 'position' && change.dragging === false) next = settle(next, change.id);
+      return next;
+    }),
     onEdgesChange: (changes: EdgeChange[]) => { for (const e of edges) if (changes.some(c => c.type === 'remove' && c.id === e.id)) clearInput(e.target, e.targetHandle); setEdges(es => es.filter(e => !changes.some(c => c.type === 'remove' && c.id === e.id))); },
   };
 }
