@@ -70,10 +70,13 @@ export function ModuleRuntimeProvider({ children }: { children: React.ReactNode 
       return { type: 'source', side };
     }
     if (n.data.role === 'source') return { type: 'source', side: p.source || emptySource() };
-    if (n.data.role === 'ver' && port === 'source') {
+    if (n.data.role === 'ver') {
       const incoming = input(id, 'source'), inputDocument = incoming?.type === 'source' ? incoming.side.documentId : p.documentId;
-      const workspace = root.everything.find(d => d.id === inputDocument)?.workspaceId || p.workspaceId || root.active, owner = root.everything.find(d => d.id === p.source?.documentId)?.workspaceId;
-      return p.source?.revisionId && (!owner || owner === workspace) ? { type: 'source', side: p.source } : undefined;
+      if (studio.edges.some(e => e.target === id && e.targetHandle === 'source') && (incoming?.type !== 'source' || !incoming.side.documentId)) return;
+      if (port === 'source') {
+        const workspace = root.everything.find(d => d.id === inputDocument)?.workspaceId || p.workspaceId || root.active, owner = root.everything.find(d => d.id === p.source?.documentId)?.workspaceId;
+        return p.source?.revisionId && (!owner || owner === workspace) ? { type: 'source', side: p.source } : undefined;
+      }
     }
     if (n.data.role === 'diff' && (port === 'A' || port === 'B')) {
       const wired = input(id, port); if (wired?.type === 'source') return wired;

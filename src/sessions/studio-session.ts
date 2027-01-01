@@ -50,7 +50,7 @@ export function useStudioSession() {
       if (n.id !== target) return n;
       const p = n.data.params;
       const params = n.data.role === 'diff' && (port === 'A' || port === 'B') ? { ...p, selection: { ...(p.selection || { left: emptySource(), right: emptySource(), candidates: [], run: 0 }), [port === 'A' ? 'left' : 'right']: emptySource(), run: 0 } }
-        : port === 'source' ? { ...p, documentId: '', source: emptySource() } : port === 'config' ? { ...p, configId: '' } : port === 'scenario' ? { ...p, scenarioId: '' } : p;
+        : port === 'source' ? n.data.role === 'ver' ? { ...p, documentId: '' } : { ...p, documentId: '', source: emptySource() } : port === 'config' ? { ...p, configId: '' } : port === 'scenario' ? { ...p, scenarioId: '' } : p;
       return { ...n, data: { ...n.data, params } };
     }));
   }
@@ -62,11 +62,13 @@ export function useStudioSession() {
   }
   function disconnect(target: string, input: string) { clearInput(target, input); setEdges(es => es.filter(e => e.target !== target || e.targetHandle !== input)); }
   function attach(source: string, sourceHandle: string, role: ModuleKind, targetHandle: string) {
-    const existing = nodes.find(n => n.data.role === role && n.data.visible), target = existing?.id || idFor(role), made = existing || toFlow(newGraphNode(role, target));
+    const linked = edges.find(e => e.source === source && e.sourceHandle === sourceHandle && e.targetHandle === targetHandle && nodes.some(n => n.id === e.target && n.data.role === role));
+    if (linked) { open(linked.target); return; }
+    const existing = nodes.find(n => n.data.role === role && n.data.visible && !edges.some(e => e.target === n.id && e.targetHandle === targetHandle)), target = existing?.id || idFor(role), made = existing || toFlow(newGraphNode(role, target));
     const all = existing ? nodes : [...nodes, made], edge = { id: crypto.randomUUID(), source, sourceHandle, target, targetHandle };
     if (!validConnection(all.map(stored), edges, edge)) return;
     if (!existing) setNodes(ns => [...ns, made]);
-    setEdges(es => [...es.filter(e => e.target !== target || e.targetHandle !== targetHandle), edge]); focus(target);
+    setEdges(es => [...es, edge]); focus(target);
   }
   function template(name: Parameters<typeof graphTemplate>[0], position?: XYPosition) {
     const occupied = nodes.map(n => n.id), id = (role: ModuleKind) => { const next = idFor(role, occupied); occupied.push(next); return next; };

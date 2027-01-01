@@ -22,7 +22,7 @@ export function ports(role: ModuleKind): { inputs: Port[]; outputs: Port[] } {
     case 'diff': return { inputs: [{ ...source, id: 'A', label: 'A · đầy đủ / complete' }, { ...source, id: 'B', label: 'B · đầy đủ / complete' }], outputs: [{ id: 'result', type: 'comparison', label: 'So sánh / Comparison' }, { ...source, id: 'A', label: 'A · đầy đủ / complete' }, { ...source, id: 'B', label: 'B · đầy đủ / complete' }] };
     case 'delta': case 'delta-a': case 'delta-b': return { inputs: [{ id: 'result', type: 'comparison', label: 'So sánh / Comparison' }], outputs: [] };
     case 'audit': return { inputs: [source, { id: 'selection', type: 'selection', label: 'Vùng chọn / Selection' }, { id: 'result', type: 'comparison', label: 'So sánh / Comparison' }], outputs: [] };
-    case 'ver': return { inputs: [source], outputs: [{ ...source, label: 'Revision đã chọn / Selected revision' }, { id: 'selection', type: 'selection', label: 'Vùng chọn / Selection' }] };
+    case 'ver': return { inputs: [{ ...source, label: 'File hoặc revision / File or revision' }], outputs: [{ ...source, label: 'Revision đã chọn / Selected revision' }, { id: 'selection', type: 'selection', label: 'Vùng chọn / Selection' }] };
     case 'config': return { inputs: [], outputs: [{ id: 'config', type: 'config', label: 'Cấu hình / Configuration' }] };
     case 'scenario': return { inputs: [], outputs: [{ id: 'scenario', type: 'scenario', label: 'Tình huống / Scenario' }] };
     case 'trial': return { inputs: [{ ...source, id: 'A', label: 'A · đầy đủ / complete' }, { ...source, id: 'B', label: 'B · đầy đủ / complete' }, { id: 'config', type: 'config', label: 'Cấu hình / Configuration' }, { id: 'scenario', type: 'scenario', label: 'Tình huống / Scenario' }], outputs: [] };

@@ -35,7 +35,13 @@ export function useOperationSession({ visible, workspaceId, pending, diff, docum
   // Keys are edited in Settings, so read them again each time this tab opens.
   useEffect(() => { if (visible) void loadProviders(); }, [visible]);
   useEffect(() => { reset(); setSelections(previous => previous.filter(s => s.source.kind === 'text')); setUseDiff(false); }, [workspaceId]);
-  useEffect(() => { reset(); }, [selections, documents, draft, diff, operation, provider, model, userRequest, fullDocument, useDiff, own.set?.key]);
+  // Reopening or saving an unrelated document must not clear this operation or cancel its response.
+  const documentState = (id: string) => { const doc = documents.find(d => d.id === id); return doc ? [doc.id, doc.currentHash, doc.missing, doc.relativePath] : null; };
+  const sourceState = JSON.stringify([
+    selections.map(s => s.source.kind === 'text' ? null : s.source.kind === 'revision' ? documents.some(d => d.id === s.documentId) : [documentState(s.documentId), opened?.document.id === s.documentId ? [opened.hash, draft] : null]),
+    useDiff && diff ? [diff.left, diff.right].map(source => source.kind === 'current' ? documentState(source.documentId) : null) : null,
+  ]);
+  useEffect(() => { reset(); }, [selections, sourceState, diff, operation, provider, model, userRequest, fullDocument, useDiff, own.set?.key]);
   useEffect(() => () => { generation.current++; }, []);
   function stale(s: TextSelection) {
     if (s.source.kind === 'text') return false;
