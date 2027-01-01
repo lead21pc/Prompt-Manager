@@ -20,6 +20,8 @@ test('first friction package Electron: Space picker, typed destination, summary 
     app = await launch(); let page = await app.firstWindow(); page.setDefaultTimeout(12000); await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1; });
     await page.locator('#rail').waitFor(); await page.waitForFunction(() => !document.querySelector('.studio-work[inert]')); await closeDrawer(page);
     await page.getByRole('group', { name: 'Giao diện làm việc', exact: true }).getByRole('button', { name: 'Advanced', exact: true }).click();
+    // Simple shows no board, so the wait above passes before the board has loaded; the board ignores input until it has.
+    await page.waitForFunction(() => !!document.querySelector('.studio-work') && !document.querySelector('.studio-work[inert]'));
     await page.mouse.click(180, 180); await page.keyboard.press('Space'); let menu = page.getByRole('dialog'); await menu.getByRole('combobox').fill('Nguồn'); await page.keyboard.press('Enter');
     await moduleView(page, 'source').getByLabel(/^Nguồn canvas/).selectOption(docId); const handle = (await page.locator('.react-flow__node[data-id=source] [data-direction=source]').boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down(); await page.mouse.move(900, 250, { steps: 12 }); await page.mouse.up();
