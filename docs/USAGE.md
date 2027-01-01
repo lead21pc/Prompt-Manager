@@ -1,6 +1,6 @@
-> Bản tích hợp PromptManager v0.1.0-alpha.2 dùng hồ sơ desktop `%APPDATA%\PromptManager` và cổng `43128`. Hồ sơ cũ `%APPDATA%\Prompt Manager` cùng cổng `43127` thuộc bản v0.5.0. Hướng dẫn bên dưới mô tả các chức năng kế thừa; xem [phục hồi và tách dữ liệu](REMAKE.md).
+> Bản tích hợp PromptManager __TAG__ dùng hồ sơ desktop `%APPDATA%\PromptManager` và cổng `43128`. Hồ sơ cũ `%APPDATA%\Prompt Manager` cùng cổng `43127` thuộc bản v0.5.0. Hướng dẫn bên dưới mô tả các chức năng kế thừa; xem [phục hồi và tách dữ liệu](REMAKE.md).
 
-> Bản tích hợp `0.1.0-alpha.2`: bộ chọn **Simple / Advanced** trên thanh đầu đổi giao diện. **Hiện chi tiết / Show details** là tùy chọn độc lập cho thông số và điều khiển chi tiết; hướng dẫn luồng theo tab bên dưới áp dụng cho Simple. Advanced dùng các module tương ứng trên canvas. Cài đặt là một form dùng chung giữa hai bên. Bản tích hợp được phát hành dưới dạng pre-release từ mã nguồn; kênh tự cập nhật chưa được cấu hình; xem [README](../README.md) và [kiểm chứng tích hợp](REMAKE.md).
+> Bản tích hợp `__VERSION__`: bộ chọn **Simple / Advanced** trên thanh đầu đổi giao diện. **Hiện chi tiết / Show details** là tùy chọn độc lập cho thông số và điều khiển chi tiết; hướng dẫn luồng theo tab bên dưới áp dụng cho Simple. Advanced dùng các module tương ứng trên canvas. Cài đặt là một form dùng chung giữa hai bên. Bản tích hợp được phát hành từ mã nguồn; kênh tự cập nhật chưa được cấu hình; xem [README](../README.md) và [kiểm chứng tích hợp](REMAKE.md).
 
 
 **Tạo board mới / Create new board** nằm trên thanh đầu ở cả Simple và Advanced. Nhập tên rồi chọn **Tạo và mở / Create and open** để bắt đầu, không cần có thư mục hay workspace từ trước. Board mới có thư mục riêng tại `%APPDATA%\PromptManager\boards\<tên>-<id>` trên desktop; máy chủ chạy từ mã nguồn dùng thư mục `boards` cạnh kho metadata workspace. File, bản nháp và canvas dùng cơ chế lưu hiện có. Board mới bắt đầu trống khi bạn đang ở một board khác; canvas chưa gắn board được giữ và lưu khi tạo board đầu tiên. Giao diện đang chọn được giữ nguyên. Chuyển lại board đã có bằng danh sách **Workspace đã đăng ký / Registered folder** trong danh sách file. Dùng **Lưu canvas / Save canvas** để lưu những thay đổi tiếp theo của board trước khi đóng ứng dụng; bản nháp tài liệu có cơ chế khôi phục riêng.
@@ -340,7 +340,7 @@ If storage is damaged, retain the original files for recovery. Re-registering do
 
 ## Updates
 
-Bản tích hợp alpha.2 hiển thị version và hai nền Simple/Advanced, nhưng chưa có kênh cập nhật được cấu hình. Bộ cập nhật không dò hay áp dụng release legacy. Phần mô tả cơ chế Git bên dưới là của dòng legacy; không áp dụng cho bản tích hợp hiện tại.
+Bản tích hợp __VERSION__ hiển thị version và hai nền Simple/Advanced, nhưng chưa có kênh cập nhật được cấu hình. Bộ cập nhật không dò hay áp dụng release legacy. Phần mô tả cơ chế Git bên dưới là của dòng legacy; không áp dụng cho bản tích hợp hiện tại.
 
 **Settings › Updates** shows the version, commit and branch you run. **Check for a new version** asks GitHub what is new on the branch your copy follows and lists the new commits. By default the app also checks once a day when it opens; untick **Check when the app opens, once a day** to stop that, and the app then contacts GitHub only when you press the button. When something is new, **A new version** appears in the side bar and opens this panel.
 

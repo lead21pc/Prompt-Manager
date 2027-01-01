@@ -15,12 +15,11 @@ Với thay đổi lớn, mở issue để thống nhất vấn đề và phạm 
 ```powershell
 git clone https://github.com/lead21pc/Prompt-Manager.git
 cd Prompt-Manager
-git switch remake/promptmanager
 npm ci
 npm run dev
 ```
 
-Nhánh phát triển bản tích hợp là `remake/promptmanager` trong thời gian PR tích hợp còn mở; dùng tag `v0.1.0-alpha.2` nếu chỉ muốn chạy đúng bản phát hành. Nếu nhánh đã được hợp nhất, kiểm tra trạng thái PR rồi dùng nhánh đích hiện tại.
+Phát triển trên nhánh `main`; dùng tag `__TAG__` nếu chỉ muốn chạy đúng bản phát hành.
 
 ## Chuẩn bị pull request
 
