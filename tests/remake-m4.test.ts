@@ -22,13 +22,18 @@ function fixture() {
     close() { store.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } };
 }
 
-test('M4: fresh byte comparison, BOM/CRLF, multiple locations, known versions and immutable trace survive restart and unlink', () => {
+test('M4: fresh byte comparison, BOM/CRLF, multiple locations, known versions and immutable trace survive restart and unlink', t => {
   const f = fixture();
   try {
     const a = f.installations.create(f.workspace.id, f.input), b = f.installations.create(f.workspace.id, { ...f.input, name: 'Second location', instructionPath: path.join(f.dir, 'not-installed.md') });
     assert.equal(f.installations.list(f.workspace.id).traces.length, 0, 'linking is not an observation');
-    const first = f.installations.trace(f.workspace.id, a.id);
-    assert.equal(first.status, 'same'); assert.equal(first.instruction.hash, f.version.contentHash); assert.equal(first.configs[0].status, 'observed');
+    const observations: unknown[] = [], stat = fs.statSync, fstat = fs.fstatSync;
+    const metadata = (kind: string, value: fs.Stats) => observations.push({ kind, dev: value.dev, ino: value.ino, size: value.size, mtimeMs: value.mtimeMs, ctimeMs: value.ctimeMs });
+    t.mock.method(fs, 'statSync', (...args: Parameters<typeof fs.statSync>) => { const result = stat(...args); metadata(`path:${args[0]}`, result as fs.Stats); return result; });
+    t.mock.method(fs, 'fstatSync', (...args: Parameters<typeof fs.fstatSync>) => { const result = fstat(...args); metadata(`fd:${args[0]}`, result as fs.Stats); return result; });
+    let first: ReturnType<InstallationStore['trace']>;
+    try { first = f.installations.trace(f.workspace.id, a.id); } finally { t.mock.restoreAll(); }
+    assert.equal(first.status, 'same', JSON.stringify(observations)); assert.equal(first.instruction.hash, f.version.contentHash); assert.equal(first.configs[0].status, 'observed');
     assert.deepEqual(first.matchingVersions.map(v => v.id), [f.version.id]);
     f.store.saveDraft(f.doc.id, 'Unsaved instructions', f.doc.currentHash);
     assert.equal(f.installations.trace(f.workspace.id, a.id).status, 'same', 'drafts never become installed bytes');
