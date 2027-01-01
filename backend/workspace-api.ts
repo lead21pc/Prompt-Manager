@@ -78,6 +78,8 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
   router.post('/versions/:id/deployed', (req, res) => res.json(new VersionStore(store).deployed(req.body?.workspaceId, req.params.id)));
   router.delete('/versions/:id', (req, res) => res.json(new VersionStore(store).remove(req.body?.workspaceId, req.params.id)));
   router.get('/workspaces', (_req, res) => res.json({ workspaces: store.list(), activeWorkspaceId: store.active() }));
+  router.post('/boards', (req, res) => res.status(201).json(new TrialStore(store).createBoard(req.body?.name, req.body?.snapshot)));
+  router.post('/workspaces/:id/activate', (req, res) => res.json(store.activate(req.params.id)));
   router.get('/workspaces/:id/studio', (req, res) => res.json(new TrialStore(store).list(req.params.id)));
   router.post('/workspaces/:id/studio/configs', (req, res) => res.json(new TrialStore(store).config(req.params.id, req.body)));
   router.post('/workspaces/:id/studio/scenarios', (req, res) => res.json(new TrialStore(store).scenario(req.params.id, req.body)));

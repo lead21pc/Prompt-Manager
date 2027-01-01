@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { WorkspaceError, WorkspaceStore } from './workspace';
 import { isSurface, SURFACES } from '../src/trial-types';
 import { validateGraph } from '../src/graph';
@@ -19,6 +21,24 @@ function item(value: any): CanvasItem { if (typeof value !== 'string' || !(isSur
 /** M3 uses namespaced rows in the existing state table. No migration or changes to document/draft storage. */
 export class TrialStore {
   constructor(readonly store: WorkspaceStore) {}
+  createBoard(value: unknown, canvas?: unknown) {
+    const name = text(value, 'Tên board', 80, true).trim();
+    if (/[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name)) bad('Tên board không hợp lệ.');
+    let snapshot: GraphSnapshot = { version: 2, nodes: [], edges: [], viewport: { x: 20, y: 20, zoom: .85 } };
+    if (canvas !== undefined) { try { snapshot = validateGraph(canvas); } catch { bad('Canvas graph không hợp lệ.'); } }
+    const boards = path.join(fs.realpathSync(path.dirname(path.resolve(this.store.directory))), 'boards');
+    try { fs.mkdirSync(boards); } catch (error: any) { if (error.code !== 'EEXIST') throw error; }
+    if (fs.lstatSync(boards).isSymbolicLink() || !fs.statSync(boards).isDirectory()) bad('Thư mục board không hợp lệ.');
+    const root = path.join(boards, `${name.replace(/[. ]+$/g, '') || 'board'}-${randomUUID()}`);
+    fs.mkdirSync(root);
+    try {
+      return this.store.transaction(() => {
+        const workspace = this.store.register(root, false);
+        this.write(this.prefix(workspace.id) + 'canvas', { revision: 1, snapshot });
+        return workspace;
+      });
+    } catch (error) { fs.rmdirSync(root); throw error; }
+  }
   private prefix(workspaceId: string) { this.store.workspace(workspaceId); return `studio:m3:${workspaceId}:`; }
   private read<T>(key: string): T | null {
     const row = this.store.db.prepare('SELECT value FROM state WHERE key=?').get(key) as { value: string } | undefined;

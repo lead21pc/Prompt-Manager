@@ -1,8 +1,11 @@
 import { setSettings, useUi } from '../settings';
+import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 
-export default function WorkbenchControls() {
+export default function WorkbenchControls({ onNewBoard }: { onNewBoard: () => void }) {
   const { L, workbench, lang, adv } = useUi();
+  const { busy, initialized } = useWorkspaceSession();
   return <div className="workbench-controls">
+    <button disabled={busy || !initialized} onClick={onNewBoard}>{L('Tạo board mới', 'Create new board')}</button>
     <div role="group" aria-label={L('Giao diện làm việc', 'Workbench')}>
       <button aria-pressed={workbench === 'simple'} onClick={() => setSettings({ workbench: 'simple' })}>Simple</button>
       <button aria-pressed={workbench === 'advanced'} onClick={() => setSettings({ workbench: 'advanced' })}>Advanced</button>

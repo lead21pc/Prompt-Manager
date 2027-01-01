@@ -24,7 +24,7 @@ type Input = {
 /** Forms and requests belong to the workspace, independently of the three node views. */
 export function useTrialSession(input: Input) {
   const cache = useRef(new Map<string, Entry>()), latest = useRef(input); latest.current = input;
-  const [, update] = useState(0), previous = useRef('');
+  const [, update] = useState(0), previous = useRef(''), graphOwner = useRef('');
   const nodeWrites = useRef(new Set<string>());
   const get = (id: string) => { if (!cache.current.has(id)) cache.current.set(id, entry()); return cache.current.get(id)!; };
   const current = get(input.workspaceId), refresh = () => update(n => n + 1);
@@ -41,7 +41,7 @@ export function useTrialSession(input: Input) {
     const owners = [...new Set(resolved.flatMap(r => r.status === 'fulfilled' ? [r.value.document.workspaceId] : []))];
     if (owners.length) await latest.current.hydrate(owners);
     if (latest.current.workspaceId !== id || serial !== e.restoreSerial) return;
-    latest.current.studio.restore(graph); if (snapshot.version === 1) latest.current.setComparison({ ...snapshot.comparison, run: 0 });
+    latest.current.studio.restore(graph); graphOwner.current = id; if (snapshot.version === 1) latest.current.setComparison({ ...snapshot.comparison, run: 0 });
     if (resolved.some(r => r.status === 'rejected')) get(id).error = 'Một số nguồn đã mất hoặc không đọc được. Giữ tham chiếu đã lưu; không thay bằng nguồn khác.';
     } finally { if (serial === e.restoreSerial) { e.restoring = false; refresh(); } }
   }
@@ -61,7 +61,8 @@ export function useTrialSession(input: Input) {
           e.manifestId = saved.manifestId;
         }
         if (restoreCanvas) await restore(saved, id);
-      } else if (restoreCanvas && latest.current.workspaceId === id) latest.current.studio.restore({ version: 2, nodes: [], edges: [], viewport: { x: 20, y: 20, zoom: .85 } });
+      } else if (restoreCanvas && latest.current.workspaceId === id) { latest.current.studio.restore({ version: 2, nodes: [], edges: [], viewport: { x: 20, y: 20, zoom: .85 } }); graphOwner.current = id; }
+      if (!restoreCanvas && latest.current.workspaceId === id) graphOwner.current = id;
       e.ready = true;
     } catch (error) { e.error = String((error as Error).message); }
     finally { e.busy = false; refresh(); }
@@ -69,12 +70,13 @@ export function useTrialSession(input: Input) {
   useEffect(() => {
     if (input.initializing) return;
     const old = previous.current;
-    if (old && old !== input.workspaceId && get(old).ready) get(old).liveCanvas = capture(old);
+    if (old && old !== input.workspaceId && graphOwner.current === old) get(old).liveCanvas = capture(old);
     previous.current = input.workspaceId;
     const e = get(input.workspaceId);
     if (!e.ready) void load(input.workspaceId, input.restoreCanvas && (!!old || latest.current.studio.nodes.length === 0));
-    else if (e.liveCanvas && input.restoreCanvas) {
-      void restore(e.liveCanvas, input.workspaceId).catch(error => { e.error = error.message; refresh(); });
+    else if (input.restoreCanvas) {
+      const saved = e.liveCanvas || e.data.canvas?.snapshot || { version: 2 as const, nodes: [], edges: [], viewport: { x: 20, y: 20, zoom: .85 } };
+      void restore(saved, input.workspaceId).catch(error => { e.error = error.message; refresh(); });
     }
   }, [input.workspaceId, input.initializing]);
   useEffect(() => {

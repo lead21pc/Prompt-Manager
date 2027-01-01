@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WorkspaceScope, WorkspaceSessionProvider, useWorkspaceSession } from './sessions/WorkspaceSession';
 import DocumentWorkspace from './components/DocumentWorkspace';
@@ -13,6 +13,7 @@ import { useModuleRuntime } from './components/ModuleRuntime';
 import { Slot } from './components/module-slots';
 import SimpleShell from './components/SimpleShell';
 import WorkbenchControls from './components/WorkbenchControls';
+import NewBoardDialog from './components/NewBoardDialog';
 import './canvas-app.css';
 import './workbench.css';
 
@@ -20,6 +21,7 @@ export default function App() { return <WorkspaceSessionProvider><AppView /></Wo
 function AppView() {
   const { lang, L, plugin, workbench, simpleTab, advancedTab, simpleFiles } = useUi(), root = useWorkspaceSession(), { slots } = useModuleRuntime();
   const { opened, active, workspaces, dirty } = root;
+  const [newBoard, setNewBoard] = useState(false), openNewBoard = () => setNewBoard(true);
   const tabs = usePlugins().plugins.filter(p => live(p, 'tab')), shown = tabs.find(p => p.manifest.id === plugin);
   const [update, setUpdate] = useUpdates(), visited = useRef(new Set([workbench])); visited.current.add(workbench);
   for (const mode of visited.current) if (!slots.hosts.has(`workbench:${mode}`)) slots.hosts.set(`workbench:${mode}`, document.createElement('div'));
@@ -34,11 +36,12 @@ function AppView() {
   const updateButton = hasUpdate(update) && <button id="update" onClick={() => setSettings({ tab: 'set' })}>{L('Có bản mới', 'A new version')}</button>;
   return <div id="pm" data-workbench={workbench} className={workbench === 'advanced' ? 'canvas-app' : 'simple-app'}>
     <Slot id={`workbench:${workbench}`} />
+    {newBoard && <NewBoardDialog onClose={() => setNewBoard(false)} />}
     {createPortal(<SettingsPanel updates={<UpdatePanel state={update} setState={setUpdate} />} />, slots.hosts.get('workbench:settings')!, 'shared-settings')}
-    {visited.current.has('simple') && createPortal(<WorkspaceScope value={{ ...root, tab: simpleTab, files: simpleFiles, error: root.errorFor('simple'), notice: root.noticeFor('simple') }}><SimpleShell update={updateButton}><DocumentWorkspace layout="simple" tab={simpleTab} extras={extras('simple')} /></SimpleShell></WorkspaceScope>, slots.hosts.get('workbench:simple')!, 'simple-workbench')}
+    {visited.current.has('simple') && createPortal(<WorkspaceScope value={{ ...root, tab: simpleTab, files: simpleFiles, error: root.errorFor('simple'), notice: root.noticeFor('simple') }}><SimpleShell update={updateButton} onNewBoard={openNewBoard}><DocumentWorkspace layout="simple" tab={simpleTab} extras={extras('simple')} /></SimpleShell></WorkspaceScope>, slots.hosts.get('workbench:simple')!, 'simple-workbench')}
     {visited.current.has('advanced') && createPortal(<>
       <header className="canvas-chrome"><div id="logo"><b>PM</b><strong>PromptManager</strong></div><span>{L('Xưởng tự do', 'Free canvas studio')}</span>
-        <small title={workspaces.find(w => w.id === active)?.rootPath}>{workspaces.find(w => w.id === active)?.rootPath || L('Workspace cá nhân', 'Personal workspace')}</small><WorkbenchControls />{updateButton}
+        <small title={workspaces.find(w => w.id === active)?.rootPath}>{workspaces.find(w => w.id === active)?.rootPath || L('Workspace cá nhân', 'Personal workspace')}</small><WorkbenchControls onNewBoard={openNewBoard} />{updateButton}
       </header>
       <main><WorkspaceScope value={{ ...root, tab: advancedTab, openDocument: root.openCanvasDocument, error: root.errorFor('advanced'), notice: root.noticeFor('advanced') }}><DocumentWorkspace tab={advancedTab} extras={extras('advanced')} /></WorkspaceScope></main>
     </>, slots.hosts.get('workbench:advanced')!, 'advanced-workbench')}

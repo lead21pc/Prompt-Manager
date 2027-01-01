@@ -6,6 +6,9 @@ export type Lang = 'vi' | 'en';
  * tests/messages.test.ts fails when the server gains a message that is missing here.
  */
 const TABLE: [vi: string, en: string][] = [
+  ['Tên board', 'Board name'],
+  ['Tên board không hợp lệ.', 'The board name is invalid.'],
+  ['Thư mục board không hợp lệ.', 'The boards folder is invalid.'],
   ['Dữ liệu liên kết cài đặt không hợp lệ; không ghi đè.', 'Installation data is invalid; refusing to overwrite it.'],
   ['Dữ liệu M4 hỏng; giữ nguyên dữ liệu, không reset.', 'M4 data is damaged; nothing was reset.'],
   ['Snapshot phiên bản không khớp hash.', 'The version snapshot does not match its hash.'],

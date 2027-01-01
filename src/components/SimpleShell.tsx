@@ -30,11 +30,11 @@ const ICONS: Record<Tab, React.ReactNode> = {
 };
 
 /** The v0.5.0 navigation, backed by the shared workspace session. */
-export default function SimpleShell({ children, update }: { children: React.ReactNode; update: React.ReactNode }) {
+export default function SimpleShell({ children, update, onNewBoard }: { children: React.ReactNode; update: React.ReactNode; onNewBoard: () => void }) {
   const { lang, area, hide, L, say, plugin } = useUi(), { tab, toAdvanced } = useWorkspaceSession();
   const tabs = usePlugins().plugins.filter(p => live(p, 'tab')), shown = tabs.find(p => p.manifest.id === plugin);
   return <>
-    <div className="workbench-chrome"><strong>PromptManager</strong><WorkbenchControls /></div>
+    <div className="workbench-chrome"><strong>PromptManager</strong><WorkbenchControls onNewBoard={onNewBoard} /></div>
     <aside id="rail">
       <div id="logo">Prompt<br /><b>Manager</b></div>
       <nav aria-label={L('Phần việc', 'Sections')}>

@@ -3,6 +3,9 @@
 > Bản tích hợp `0.1.0-alpha.2`: bộ chọn **Simple / Advanced** trên thanh đầu đổi giao diện. **Hiện chi tiết / Show details** là tùy chọn độc lập cho thông số và điều khiển chi tiết; hướng dẫn luồng theo tab bên dưới áp dụng cho Simple. Advanced dùng các module tương ứng trên canvas. Cài đặt là một form dùng chung giữa hai bên. Bản tích hợp hiện chưa có kênh cập nhật/phát hành; xem [README](../README.md) và [kiểm chứng tích hợp](REMAKE.md).
 
 
+**Tạo board mới / Create new board** nằm trên thanh đầu ở cả Simple và Advanced. Nhập tên rồi chọn **Tạo và mở / Create and open** để bắt đầu, không cần có thư mục hay workspace từ trước. Board mới có thư mục riêng tại `%APPDATA%\PromptManager\boards\<tên>-<id>` trên desktop; máy chủ chạy từ mã nguồn dùng thư mục `boards` cạnh kho metadata workspace. File, bản nháp và canvas dùng cơ chế lưu hiện có. Board mới bắt đầu trống khi bạn đang ở một board khác; canvas chưa gắn board được giữ và lưu khi tạo board đầu tiên. Giao diện đang chọn được giữ nguyên. Chuyển lại board đã có bằng danh sách **Workspace đã đăng ký / Registered folder** trong danh sách file. Dùng **Lưu canvas / Save canvas** để lưu những thay đổi tiếp theo của board trước khi đóng ứng dụng; bản nháp tài liệu có cơ chế khôi phục riêng.
+
+
 # User guide
 
 [Back to README](../README.md) · [Development guide](DEVELOPMENT.md)

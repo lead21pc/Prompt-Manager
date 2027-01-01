@@ -20,6 +20,7 @@ import { useOperationSession } from './operation-session';
 import { useStudioSession } from './studio-session';
 import { useTrialSession } from './trial-session';
 import { ModuleRuntimeProvider } from '../components/ModuleRuntime';
+import type { GraphSnapshot } from '../graph';
 const NONE: WorkspaceDocument[] = [];
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const draftKey = (id: string) => `document-draft-${id}`;
@@ -118,7 +119,9 @@ function useWorkspaceController(tab: Tab) {
   const folder = (id: string) => { const root = workspaces.find(w => w.id === id)?.rootPath || ''; return root.split(/[\\/]/).filter(Boolean).at(-1) || root; };
   /** A folder just opened: list its drafts, and return to the file that was open last if it lives here. */
   async function enter(id: string, report?: (errors: string[]) => void) {
-    const list = await scan(id, report), drafts = await api<StoredDraft[]>(`/workspaces/${id}/drafts`);
+    const data = await read(id, false), list = data.documents, drafts = await api<StoredDraft[]>(`/workspaces/${id}/drafts`);
+    await api(`/workspaces/${id}/activate`, {});
+    setWarnings(data.errors); report?.(data.errors);
     setUnsaved(new Set([...drafts.map(d => d.documentId), ...list.map(d => d.id).filter(doc => localStorage.getItem(draftKey(doc)) !== null)]));
     return list.find(d => d.id === lastDocuments(SIMPLE_DOCUMENT)[id] && !d.missing) || resumable(list)[0];
   }
@@ -233,17 +236,32 @@ function useWorkspaceController(tab: Tab) {
     setFileName(''); await scan(active); await load(made.id, undefined, undefined, !!onCreated); onCreated?.(made.id); setSettings({ [`${workbench}Tab`]: 'edit' });
   }
   async function selectWorkspace(id: string, restoreCanvas = true) {
+    let selected = false;
     await perform(async () => {
-      await settle(); close(); await enter(id); setCanvasNavigation({ workspaceId: id, restore: restoreCanvas }); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
+      await activateWorkspace(id, restoreCanvas); selected = true;
     });
+    return selected;
+  }
+  async function activateWorkspace(id: string, restoreCanvas = true) {
+    await settle(); await enter(id); close(); setCanvasNavigation({ workspaceId: id, restore: restoreCanvas }); setActive(id); show(id); setHits([]); setSearched(false); setFilter('');
+  }
+  async function createBoard(name: string, snapshot?: GraphSnapshot) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await settle();
+      const w = await api<Workspace>('/boards', { name, ...(snapshot ? { snapshot } : {}) });
+      setWorkspaces(prev => [w, ...prev]); show(w.id);
+      await activateWorkspace(w.id);
+      setSettings({ workbench, tab: 'edit', files: true });
+    } finally { setBusy(false); }
   }
   /** From Compare, a further folder is only listed there; anywhere else it becomes the folder you work in. */
   async function registerWorkspace(rootPath: string, activateAs?: boolean) {
     const activate = !active || (activateAs ?? tab !== 'diff'); if (activate) await settle();
-    const w = await api<Workspace>('/workspaces', { rootPath, activate });
+    const w = await api<Workspace>('/workspaces', { rootPath, activate: false });
     setWorkspaces(prev => [w, ...prev.filter(p => p.id !== w.id)]); setRoot(''); show(w.id);
     if (!activate) { await read(w.id, false).then(data => setWarnings(data.errors)); return; }
-    setCanvasNavigation({ workspaceId: w.id, restore: true }); setActive(w.id); close(); setHits([]); setSearched(false); setFilter(''); await enter(w.id);
+    await activateWorkspace(w.id);
   }
   async function saveFile() {
     if (!opened || !draft) return;
@@ -280,7 +298,7 @@ function useWorkspaceController(tab: Tab) {
     history, setHistory, fileName, setFileName, flush, forget, navigation,
     dirty, external, perform, read, scan, readAll, patchDocument,
     show, hide, folder, resumable, goLine, openDocument, load,
-    changeContent, close, pickArea, createFile, selectWorkspace, registerWorkspace, saveFile,
+    changeContent, close, pickArea, createFile, createBoard, selectWorkspace, registerWorkspace, saveFile,
     restoreDraft, created, openLog, comparisonInput, operationInput, rememberPosition, positionFor
   };
 }
@@ -355,7 +373,7 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
     if (!right && left.documentId && !left.revisionId) {
       await workspace.perform(async () => {
         const owner = workspace.everything.find(d => d.id === left.documentId)?.workspaceId;
-        if (owner && owner !== workspace.active) await workspace.selectWorkspace(owner);
+        if (owner && owner !== workspace.active && !await workspace.selectWorkspace(owner)) return;
         await workspace.load(left.documentId);
         rememberDocument(SIMPLE_DOCUMENT, workspace.documentPanel(left.documentId)!.opened.document.workspaceId, left.documentId);
         if (latest.current.workbench === workspace.workbench) setSettings({ workbench: 'simple', tab: 'edit' });
