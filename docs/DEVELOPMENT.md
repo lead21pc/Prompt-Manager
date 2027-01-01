@@ -58,7 +58,7 @@ npm run desktop:compile
 npm run desktop:start
 ```
 
-Production serves built assets, does not start Vite, and does not enable renderer DevTools. The desktop backend runs as an Electron utility process and binds to `127.0.0.1:43127`. It must signal readiness before the window opens. Closing the app shuts down its backend; an unexpected backend exit is surfaced instead of automatically respawning it.
+Production serves built assets, does not start Vite, and does not enable renderer DevTools. The desktop backend runs as an Electron utility process and binds to `127.0.0.1:43128`. It must signal readiness before the window opens. Closing the app shuts down its backend; an unexpected backend exit is surfaced instead of automatically respawning it.
 
 ## Verification
 
@@ -75,13 +75,13 @@ npm run test:desktop
 
 | Command | Scope and prerequisites |
 | --- | --- |
-| `node desktop/launch.mjs --check` | Installs and builds when needed, as `Prompt Manager.bat` does, without opening the window. |
+| `node desktop/launch.mjs --check` | Installs and builds when needed, as `PromptManager.bat` does, without opening the window. |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
 | `npm test` | Backend tests, including documents, versions, sections, and messages: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
-| `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43127. |
+| `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43128. |
 | `npm run test:cli` | Live calls to the Claude Code, Codex, Antigravity and Gemini command-line tools on PATH, with your own sign-in; tools not found are skipped. Real model calls that count against your accounts, so it is not part of `npm test` or CI. |
 
 UI and desktop suites use temporary app data. Provider-backed tests use loopback HTTP fixtures rather than live provider keys or billed model calls. Some dependency failures and native dialog return values are simulated; these checks do not establish end-to-end native picker completion or live model quality.
@@ -92,11 +92,11 @@ For a manual native-picker check, start the desktop app with a temporary data di
 
 ## Launcher
 
-The app is distributed as source; there is no `.exe` build. `Prompt Manager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
+The app is distributed as source; there is no `.exe` build. `PromptManager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
 
 - compares the content of `package-lock.json` with `node_modules/.prompt-manager` and runs `npm ci` when they differ;
 - compares the content of the source files with `desktop-dist/.source` and runs both builds when they differ;
-- refuses to do either while port 43127 is in use, because Windows locks the files of a running app;
+- refuses to do either while port 43128 is in use, because Windows locks the files of a running app;
 - starts Electron with this folder and exits.
 
 A marker is written only after its step succeeded. Edits under `src/`, `backend/`, `desktop/`, or the configuration files are therefore picked up by opening the `.bat` file again. The `.bat` file stays ASCII with CRLF line endings; the messages with Vietnamese letters are in the launcher.
