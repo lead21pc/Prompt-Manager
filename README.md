@@ -1,11 +1,11 @@
 # PromptManager
 
-> Remake v0.1.0 dùng canvas làm màn hình chính, với thanh công cụ gọn mở drawer Module, Template và Tài liệu. Kéo hoặc bấm để tạo nhiều instance Soạn, So sánh, Kiểm tra, Phiên bản và Testing; nối các cổng theo chức năng cần dùng. Template so sánh 2×2 đặt hai bản đầy đủ phía trên và hai panel thêm/bớt độc lập phía dưới. Vùng đọc/sửa tách/gắn được; **Lưu canvas** giữ graph, nguồn, form và tham chiếu M3 trong SQLite. Module **Phiên bản** có **Nơi cài đặt và trace**: liên kết file đã cài, đối chiếu byte với snapshot và giữ hash của file cấu hình đi kèm. Trace xác nhận quan sát file trên đĩa tại thời điểm kiểm tra, chưa xác nhận agent đã nạp cấu hình. Manifest phiên thử bất biến hiện ở trạng thái chuẩn bị, chưa thực thi. Bản v0.5.0 được giữ riêng ở `../Prompt-Manager`. Chưa làm M5, push hay phát hành remake. Xem [thiết kế hiện tại và kiểm chứng](docs/REMAKE.md).
+> Bản tích hợp **0.1.0-alpha.2** có hai giao diện: **Simple** khôi phục luồng bản gốc **0.5.0**; **Advanced** tiếp nối canvas của nền **0.1.0-alpha.1**. Chuyển bằng bộ chọn trên thanh đầu cửa sổ, dùng chung tài liệu/bản nháp và nhớ ngữ cảnh riêng. **Hiện chi tiết** độc lập với giao diện. Advanced giữ module, dây nối, nguồn A/B đầy đủ, cấu hình/tình huống và manifest đã chuẩn bị; **Lưu canvas** để giữ board qua restart. Trace M4 là quan sát file trên đĩa, chưa chứng minh agent nạp cấu hình. Chưa làm M5, push, tạo tag hoặc phát hành. Xem [thiết kế và kiểm chứng](docs/REMAKE.md).
 
 **Version control, diff and audit for prompts, custom instructions and `AGENTS.md` files. A local-first desktop app for Windows, open source, with optional AI.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-blue.svg)
+**Version: `0.1.0-alpha.2`** · nền Simple `0.5.0` · nền Advanced `0.1.0-alpha.1`
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
 
@@ -33,8 +33,8 @@ PromptManager treats instructions as something you engineer:
 | --- | --- |
 | **Compare dashboard** | Compare any two files from any folders, or pasted text. An overview gives a one-line summary, the differences per section, the length of both versions against a platform limit, and the rules to read first. A ring of kinds filters by changed, lost, added and moved. |
 | **Reworded rules** | The app suggests which lost and added sentences may be one rule reworded. You join a pair or turn it down. What is left has no counterpart found yet, and needs reading before you call it lost. |
-| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, say whether each difference keeps, weakens, strengthens or drops the meaning. Simple mode answers at the quickest level; Advanced mode sets the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
-| **Technical view** | In Advanced mode: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
+| **Ask an agent** | Claude, ChatGPT or Gemini, through the command-line tool you are signed in to (Claude Code, Codex, Antigravity) or an API key, or a model on this computer through Ollama or LM Studio, say whether each difference keeps, weakens, strengthens or drops the meaning. With **Show details** off, answers use the quickest level; **Show details** exposes the model and the reasoning level. Input tokens are estimated before you ask and counted after. Without an AI, copy the question into any chat. |
+| **Technical view** | With **Show details** enabled: the exact request and command line, an extra instruction for the agent, the threshold that pairs sentences, a regex filter, a log of AI calls with numbers only, and exports as `.patch`, a JSON report and SHA-256 hashes. |
 | **Your own checks** | A file named `name.checks.md` holds your own questions, with words that must or must not appear. Use it to check by hand or send it with an AI audit. It holds text only, so it can be shared safely. |
 | **Write with a preview** | See the draft as ChatGPT, Claude, Gemini or a coding tool would receive it, with length limits checked. Correct a limit in Settings. |
 | **Versions** | Name versions, mark the one in use, and see when a project has fallen behind the core it was built on. |
@@ -45,7 +45,7 @@ PromptManager treats instructions as something you engineer:
 | **Prompt tools** | Fill `{{variables}}`, compare two answers, find repeated rules, and audit a long text part by part. |
 | **Crash protection** | Drafts are written to disk as you type, with recovery copies every 5 minutes kept for 7 days. |
 | **Updates** | The app tells you when GitHub has a newer version and updates only when none of your own edits would be overwritten. |
-| **Two languages** | Vietnamese and English, switched instantly. Simple and Advanced modes, light and dark themes. |
+| **Two languages** | Vietnamese and English, switched instantly. Simple and Advanced workbenches, an independent **Show details** option, light and dark themes. |
 
 It covers three kinds of text: custom instructions, prompts and megaprompts, and agent rule files such as `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, Cursor and Copilot rules.
 
@@ -73,31 +73,21 @@ It covers three kinds of text: custom instructions, prompts and megaprompts, and
 
 ## Install
 
-1. Get the source with Git:
+Bản tích hợp alpha.2 hiện chỉ được kiểm chứng trong checkout local; chưa push hoặc phát hành. Nhánh `main` trên GitHub thuộc dòng legacy, nên clone mặc định chưa lấy được bản tích hợp này.
 
-   ```powershell
-   git clone https://github.com/lead21pc/Prompt-Manager.git
-   ```
+Trong checkout tích hợp hiện có, mở **`PromptManager.bat`**. Lần đầu launcher cài thư viện theo lockfile và build; các lần sau dùng bản build hiện tại hoặc build lại nếu mã đổi. Chưa có gói `.exe`. Chi tiết nằm trong [`desktop/launch.mjs`](desktop/launch.mjs).
 
-   Or use **Code › Download ZIP** on GitHub; such a copy can tell you about new releases but cannot update itself.
-
-2. Open the folder and double-click **`PromptManager.bat`**.
-
-The first start downloads the libraries and builds the app, which can take a few minutes. Later starts open the app directly.
-
-There is no `.exe`: the `.bat` file runs the source you have, so you can read it and change it. After you edit the source, open the same file and it rebuilds what changed. The steps are in [`desktop/launch.mjs`](desktop/launch.mjs).
-
-**Update:** in **Settings › Updates**, press **Check for a new version**, then **Update**. The app checks once a day by itself unless you turn that off. It only moves forward to GitHub's version: if you edited the app's code or made commits of your own, it stops and says which. Then close the app and open the `.bat` file again. Your data is in `%APPDATA%\PromptManager`, outside the source folder.
+**Cập nhật:** kênh cập nhật của bản tích hợp chưa cấu hình. Cài đặt hiển thị version đang chạy; bản tích hợp không nhận release hoặc tự cập nhật theo dòng legacy. Dữ liệu ở `%APPDATA%\PromptManager`, riêng với hồ sơ cũ; không tự nhập dữ liệu legacy khi đổi Simple/Advanced.
 
 **Uninstall:** delete the source folder. Delete `%APPDATA%\PromptManager` as well if you no longer need the version history, changelog and settings. Your own files stay where they are.
 
 ## Usage
 
-1. The app starts in Vietnamese; press **EN** at the bottom left for English. On **Home**, add a folder, then choose an area. This opens **Write**, where you open or create a file.
-2. Edit the file and press **Save file**. Nothing is written to your file until you save.
-3. In **Compare**, drag two files onto A and B. Read the **Overview**, join the rules that were only reworded, and open **Differences** to read each one.
-4. Press **Record change** when a difference is worth documenting, then describe it in **Changelog**.
-5. In **Versions**, name the text you put to use and mark it as in use.
+1. Hồ sơ mới vào **Simple**; hồ sơ canvas hiện có giữ **Advanced**. Bộ chọn **Simple / Advanced**, **VI / EN** và **Hiện chi tiết** ở thanh đầu. Cài đặt cho phép khởi động bằng lần dùng trước hoặc một giao diện cố định.
+2. Trong Simple, mở thư mục, chọn khu và mở/tạo tài liệu. Sửa rồi bấm **Lưu file**; gõ bản nháp chưa thay file trên đĩa.
+3. Trong **So sánh**, chọn file/revision hoặc dán hai nguồn đầy đủ A/B. Đọc tổng quan, khác biệt hoặc cả bài; ghi Change vào Nhật ký khi cần lưu lập luận và bằng chứng.
+4. Advanced dùng khay Module/Template hoặc **Space** trên canvas. Kéo cổng đầu ra ra nền để tạo module đích tương thích. Bấm switch chỉ trở lại ngữ cảnh riêng; **Mở trong Advanced / Simple** chuyển nguồn tường minh, giữ revision ghim và không sao chép kết quả thực thi.
+5. Trong Advanced, **Lưu canvas** giữ graph, nguồn, form và tham chiếu đã chọn qua restart. Tác vụ đang chạy tiếp tục trong phiên khi đổi giao diện; không tự chạy lại sau khi đóng ứng dụng. Bản nháp tài liệu được lưu cục bộ; cấu hình/tình huống cần lưu thành record hoặc giữ trong bản canvas đã lưu.
 
 The [user guide](docs/USAGE.md) covers every tab, backups and troubleshooting. **Library** in the app explains how to write changelogs, rationales and audits.
 
@@ -114,7 +104,7 @@ Know this before you connect one:
 - The text you ask about is sent to the provider you chose. Asking about differences sends the listed differences and, when they fit, both whole texts. The Technical view shows exactly what is sent.
 - API keys are stored **unencrypted** in `db.json` in the data folder. Do not share that file.
 - The data folder also holds full copies of the files in the folders you add. Treat it as private.
-- The update check contacts GitHub once a day. Turn it off in **Settings › Updates**.
+- Kênh cập nhật bản tích hợp chưa cấu hình; kiểm tra cập nhật hiện không hỏi GitHub hoặc nhận release legacy.
 - Answers about meaning were measured on sample pairs written for the purpose, not on real instruction sets. An AI answer is an opinion about wording, not a behavior test.
 
 ## Limitations

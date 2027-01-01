@@ -1,7 +1,7 @@
 {
   "name": "promptmanager",
   "private": true,
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -12,13 +12,13 @@
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test tests/m0.test.ts tests/m1.test.ts tests/m12.test.ts tests/m2.test.ts tests/m3.test.ts tests/foundation.test.ts tests/preview.test.ts tests/verification.test.ts tests/versions.test.ts tests/messages.test.ts tests/prompt-check.test.ts tests/agents.test.ts tests/compare-summary.test.ts tests/check-sets.test.ts tests/updates.test.ts tests/documents.test.ts tests/behavior.test.ts tests/local-ai.test.ts tests/export.test.ts tests/plugins.test.ts tests/sections.test.ts tests/differences.test.ts tests/remake-m0.test.ts tests/remake-m1.test.ts tests/remake-m3.test.ts tests/remake-graph.test.ts tests/remake-m4.test.ts tests/first-package.test.ts",
-    "test:ui": "node --import tsx --test --test-concurrency=1 tests/m0-ui.test.ts tests/m1-ui.test.ts tests/m12-ui.test.ts tests/m2-ui.test.ts tests/m3-ui.test.ts tests/preview-ui.test.ts tests/shell-ui.test.ts tests/prompt-ui.test.ts tests/v02-ui.test.ts tests/v03-ui.test.ts tests/update-ui.test.ts tests/behavior-ui.test.ts tests/local-ui.test.ts tests/export-ui.test.ts tests/plugin-ui.test.ts tests/structure-ui.test.ts tests/remake-m1-ui.test.ts tests/remake-graph-ui.test.ts tests/remake-graph-editor-ui.test.ts tests/remake-graph-owner-ui.test.ts tests/remake-graph-storage-ui.test.ts tests/remake-graph-source-ui.test.ts tests/remake-graph-routing-ui.test.ts tests/remake-graph-independence-ui.test.ts tests/remake-m4-ui.test.ts tests/workspace-ui.test.ts tests/first-package-ui.test.ts tests/workbench-ui.test.ts",
+    "test": "node --import tsx --test tests/m0.test.ts tests/m1.test.ts tests/m12.test.ts tests/m2.test.ts tests/m3.test.ts tests/foundation.test.ts tests/preview.test.ts tests/verification.test.ts tests/versions.test.ts tests/messages.test.ts tests/prompt-check.test.ts tests/agents.test.ts tests/compare-summary.test.ts tests/check-sets.test.ts tests/updates.test.ts tests/documents.test.ts tests/behavior.test.ts tests/local-ai.test.ts tests/export.test.ts tests/plugins.test.ts tests/sections.test.ts tests/differences.test.ts tests/remake-m0.test.ts tests/remake-m1.test.ts tests/remake-m3.test.ts tests/remake-graph.test.ts tests/remake-m4.test.ts tests/first-package.test.ts tests/remake-release.test.ts",
+    "test:ui": "node --import tsx --test --test-concurrency=1 tests/m0-ui.test.ts tests/m1-ui.test.ts tests/m12-ui.test.ts tests/m2-ui.test.ts tests/m3-ui.test.ts tests/preview-ui.test.ts tests/shell-ui.test.ts tests/prompt-ui.test.ts tests/v02-ui.test.ts tests/v03-ui.test.ts tests/update-ui.test.ts tests/behavior-ui.test.ts tests/local-ui.test.ts tests/export-ui.test.ts tests/plugin-ui.test.ts tests/structure-ui.test.ts tests/remake-m1-ui.test.ts tests/remake-graph-ui.test.ts tests/remake-graph-editor-ui.test.ts tests/remake-graph-owner-ui.test.ts tests/remake-graph-storage-ui.test.ts tests/remake-graph-source-ui.test.ts tests/remake-graph-routing-ui.test.ts tests/remake-graph-independence-ui.test.ts tests/remake-m4-ui.test.ts tests/workspace-ui.test.ts tests/first-package-ui.test.ts tests/workbench-ui.test.ts tests/workbench-lifecycle-ui.test.ts",
     "desktop:compile": "node desktop/build.mjs",
     "desktop:dev": "npm run desktop:compile && electron . --desktop-dev",
     "desktop:start": "electron .",
     "test:cli": "node --import tsx --test --test-concurrency=1 tests/cli-live.test.ts",
-    "test:desktop": "node --import tsx --test --test-concurrency=1 tests/desktop.test.ts tests/m2-desktop.test.ts tests/m3-desktop.test.ts tests/plugin-desktop.test.ts tests/remake-graph-desktop.test.ts tests/remake-m4-desktop.test.ts tests/workspace-desktop.test.ts tests/first-package-desktop.test.ts"
+    "test:desktop": "node --import tsx --test --test-concurrency=1 tests/desktop.test.ts tests/m2-desktop.test.ts tests/m3-desktop.test.ts tests/plugin-desktop.test.ts tests/remake-graph-desktop.test.ts tests/remake-m4-desktop.test.ts tests/workspace-desktop.test.ts tests/first-package-desktop.test.ts tests/workbench-desktop.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

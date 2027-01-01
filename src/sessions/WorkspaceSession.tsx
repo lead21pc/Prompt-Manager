@@ -52,9 +52,13 @@ function useWorkspaceController(tab: Tab) {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searched, setSearched] = useState(false);
-  const [error, setError] = useState<Message>('');
+  const [errors, setErrors] = useState<Record<'simple' | 'advanced', Message>>({ simple: '', advanced: '' });
+  const setError = (value: Message) => setErrors(previous => ({ ...previous, [workbench]: value }));
+  const errorFor = (mode: 'simple' | 'advanced') => errors[mode], error = errorFor(workbench);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [notice, setNotice] = useState<Message>('');
+  const [notices, setNotices] = useState<Record<'simple' | 'advanced', Message>>({ simple: '', advanced: '' });
+  const setNotice = (value: Message) => setNotices(previous => ({ ...previous, [workbench]: value }));
+  const noticeFor = (mode: 'simple' | 'advanced') => notices[mode], notice = noticeFor(workbench);
   const [busy, setBusy] = useState(false);
   const [oldId, setOldId] = useState(''), [newId, setNewId] = useState('');
   const [diff, setDiff] = useState<DocumentDiff | null>(null);
@@ -77,7 +81,7 @@ function useWorkspaceController(tab: Tab) {
   const rememberPosition = (id: string, position: { start: number; end: number; top: number }) => { positions.current.set(id, position); };
   const positionFor = (id: string) => positions.current.get(id);
   const mark = (id: string, on: boolean) => setUnsaved(previous => { const next = new Set(previous); if (on) next.add(id); else next.delete(id); return next; });
-  const [writerQueue] = useState(() => new DraftWriter((id, value) => api(`/documents/${id}/draft`, value || {}, value ? 'PUT' : 'DELETE'), () => setNotice(['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.'])));
+  const [writerQueue] = useState(() => new DraftWriter((id, value) => api(`/documents/${id}/draft`, value || {}, value ? 'PUT' : 'DELETE'), () => { const warning: Message = ['Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.', 'The draft could not be written to the data folder. It is still in the app; save the file soon.']; setNotices({ simple: warning, advanced: warning }); }));
   const flush = () => writerQueue.flush();
   async function settle() {
     if (!await flush() && opened && dirty && localStorage.getItem(draftKey(opened.document.id)) === null) throw new UiError(['Chưa cất được bản nháp ở đâu cả nên app chưa rời file này. Hãy lưu file hoặc sao chép nội dung trước.', 'The draft could not be stored anywhere, so the app has not left this file. Save the file or copy its text first.']);
@@ -269,7 +273,7 @@ function useWorkspaceController(tab: Tab) {
     lang, area, split, recorded, workspaces, active, root, logWorkspace,
     setRoot, loaded, shown, documents, everything, filter, setFilter,
     comparison, setComparison, opened, setOpened, draft, query, setQuery,
-    hits, setHits, searched, setSearched, error, warnings, setWarnings,
+    hits, setHits, searched, setSearched, error, errorFor, noticeFor, warnings, setWarnings,
     notice, setNotice, busy, oldId, setOldId, newId, setNewId,
     diff, setDiff, snapshot, setSnapshot, pendingSelection, setPendingSelection, operationDiff,
     setOperationDiff, capture, unsaved, recovery, setRecovery, exporting, setExporting,

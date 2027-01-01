@@ -1,6 +1,7 @@
 import type { Page, Locator } from 'playwright';
 
 export async function drawer(page: Page, name: string) {
+  await page.locator('#pm').waitFor();
   if (await page.locator('#pm[data-workbench=simple]').count()) await page.getByRole('group', { name: /^(Giao diện làm việc|Workbench)$/ }).getByRole('button', { name: 'Advanced', exact: true }).click();
   const button = page.locator(`#rail [data-drawer=${name}]`); if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
   return page.locator('.desk-drawer');

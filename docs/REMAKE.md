@@ -1,4 +1,4 @@
-# PromptManager · remake v0.1.0
+# PromptManager · tích hợp Simple/Advanced v0.1.0-alpha.2
 
 ## Phạm vi đã chốt
 
@@ -282,3 +282,19 @@ Kiểm chứng checkpoint 1: TypeScript và build đạt; 133/133 backend đạt
 - Bộ trợ giúp kiểm thử cũ chuyển sang Advanced trước khi thao tác drawer; fixture canvas đặt lựa chọn tường minh. Kiểm tra checkbox bộ lọc chỉ đếm ô chọn nguồn, tách khỏi checkbox Hiện chi tiết mới. Các kiểm tra dữ liệu/lưu/so sánh cũ được giữ.
 
 Kiểm chứng checkpoint 2: TypeScript/build đạt; 134/134 backend, 36/36 trình duyệt và 2/2 Electron liên quan đạt. Log cuối: `.cache/workbench-cp2-backend-final.log`, `.cache/workbench-cp2-verified-ui.log`, `.cache/workbench-cp2-verified-desktop.log`. Lượt kiểm thử đã phát hiện và sửa hồi quy tái sử dụng reader/nhớ tài liệu qua restart; các fixture canvas được điều chỉnh tường minh khi mặc định mới là Simple. Chưa đổi gói tích hợp lên alpha.2, chưa push/tag/release.
+
+
+### Checkpoint 3 · vòng đời phiên, restart và nhận diện alpha.2
+
+- Gói tích hợp và lockfile là `0.1.0-alpha.2`. Simple giữ nền `0.5.0`; Advanced trước tích hợp là nền `0.1.0-alpha.1`. Mục Cập nhật hiển thị cả gói đang chạy và hai nền; số nền không phải hai kênh cập nhật độc lập.
+- Giữ guard `name === promptmanager` trong bộ cập nhật: không dò, so sánh hay áp dụng release/upstream legacy. Kênh tích hợp chưa cấu hình; không mở bộ so sánh version số cũ cho prerelease. Test kiểm metadata thật khớp lockfile và không gọi fetch khi kiểm/áp dụng cập nhật của bản tích hợp.
+- Kiểm thử giữ POST so sánh/gọi model/lưu file ở trạng thái chờ rồi đổi giao diện. Kết quả về đúng owner; nguồn đổi làm kết quả cũ vô hiệu; lỗi lưu không ghi đè file và bản nháp còn nguyên. HTTP provider là fixture cục bộ, không gọi model thật.
+- Một lỗi được tái hiện và sửa: Simple save đang chờ trả lỗi sau khi chuyển Advanced thì ô lỗi dùng chung xuất hiện nhầm ở Advanced. Lỗi/thông báo nay được giữ theo giao diện khởi phát; cảnh báo writer chung vẫn hiện ở cả hai vì buffer dùng chung. Không đổi kho dữ liệu.
+- Kiểm cả vị trí cuộn/vùng chọn, revision ghim khi chuyển nguồn, lựa chọn khởi động, profile mới có board nhưng chưa có Local Storage, VI/EN và giới hạn thanh điều khiển ở cửa sổ nhỏ.
+- Restart Electron thật dùng profile fixture: Simple giữ tài liệu A/bản nháp A, Advanced giữ tài liệu B/bản nháp B và form từ canvas đã lưu, ngôn ngữ và version; file gốc không đổi. Các kết quả chỉ trong RAM không được mô tả là kết quả thực thi bền vững; không tự chạy lại tác vụ sau restart.
+
+Rà soát owner Cài đặt phát hiện hai bản form giữ state AI khác nhau khi đổi giao diện. Đã dùng một host Cài đặt chung; ca hồi quy kiểm cùng phần tử model/key khi chuyển, lưu ở Advanced rồi đọc lại ở Simple và xác nhận API không trả key. Thuật ngữ hướng dẫn và cảnh báo giới hạn agent được đổi từ chế độ Nâng cao cũ sang Hiện chi tiết để không nhầm với workbench Advanced.
+
+Kiểm chứng checkpoint 3 cuối: **135/135 backend, 41/41 trình duyệt, 17/17 Electron đạt, không skip**; TypeScript, build web/backend/desktop và `node desktop/launch.mjs --check` đạt. Sau khi đồng bộ thuật ngữ hướng dẫn/cảnh báo, launcher build lại và 7 ca trình duyệt liên quan cùng ca restart Electron tích hợp đạt lại. Log: `.cache/workbench-alpha2-backend.log`, `.cache/workbench-alpha2-final-ui.log`, `.cache/workbench-alpha2-final-desktop.log`, `.cache/workbench-alpha2-lint.log`, `.cache/workbench-alpha2-launcher.log`, `.cache/workbench-alpha2-post-launch-ui.log`, `.cache/workbench-alpha2-post-launch-desktop.log`. Ảnh fixture: `.cache/workbench-alpha2-electron.png`.
+
+Đã xác nhận checkout legacy vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`, package `0.5.0`. Không mở hồ sơ thật để kiểm thử, không tự nhập dữ liệu legacy, không đổi schema SQLite/dependency và không push/tag/release. Kiểm thử model dùng fixture HTTP/CLI cục bộ; chưa kiểm chứng provider thật hoặc gói EXE. Trạng thái RAM chỉ được giữ qua chuyển giao diện trong cùng tiến trình; khả năng khôi phục restart đã kiểm cho draft tài liệu, lựa chọn giao diện/ngôn ngữ và dữ liệu Advanced trong canvas đã lưu, không phải tự tiếp tục một lệnh model đang chạy.
