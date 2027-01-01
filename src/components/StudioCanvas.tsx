@@ -161,8 +161,14 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
     const existing = studio.nodes.find(n => n.data.role === role); if (existing) studio.open(existing.id); else studio.add(role);
   }, [tab]);
 
-  useEffect(() => { if (root.workbench === 'advanced' && flow && studio.fitRequest !== studio.fitted) { const frame = requestAnimationFrame(() => { void flow.fitView({ nodes: studio.fitNodes.length ? studio.fitNodes.map(id => ({ id })) : undefined, padding: .12, maxZoom: 1 }).then(() => studio.setFitted(studio.fitRequest)); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.fitRequest, studio.fitted, root.workbench]);
-  useEffect(() => { if (root.workbench === 'advanced' && flow && studio.focusRequest && handledFocus.current !== studio.focusRequest) { const id = studio.focusRequest.id, n = studio.nodes.find(n => n.id === id); if (n?.data.placement === 'docked') { handledFocus.current = studio.focusRequest; slots.hosts.get(id)?.scrollIntoView?.({ block: 'nearest' }); return; } const frame = requestAnimationFrame(() => { handledFocus.current = studio.focusRequest; void flow.fitView({ nodes: [{ id }], padding: .16, maxZoom: 1 }); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.focusRequest, root.workbench]);
+  // An open drawer lies over the left of the board, so fitting nodes to the whole board can put them under it.
+  function besideDrawer(padding: number) {
+    const covered = document.querySelector('.desk-drawer')?.getBoundingClientRect(), board = flowElement.current?.getBoundingClientRect();
+    const hidden = covered && board ? Math.min(covered.right, board.right) - board.left : 0;
+    return hidden > 0 ? { top: padding, right: padding, bottom: padding, left: `${Math.ceil(hidden) + 16}px` as const } : padding;
+  }
+  useEffect(() => { if (root.workbench === 'advanced' && flow && studio.fitRequest !== studio.fitted) { const frame = requestAnimationFrame(() => { void flow.fitView({ nodes: studio.fitNodes.length ? studio.fitNodes.map(id => ({ id })) : undefined, padding: besideDrawer(.12), maxZoom: 1 }).then(() => studio.setFitted(studio.fitRequest)); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.fitRequest, studio.fitted, root.workbench]);
+  useEffect(() => { if (root.workbench === 'advanced' && flow && studio.focusRequest && handledFocus.current !== studio.focusRequest) { const id = studio.focusRequest.id, n = studio.nodes.find(n => n.id === id); if (n?.data.placement === 'docked') { handledFocus.current = studio.focusRequest; slots.hosts.get(id)?.scrollIntoView?.({ block: 'nearest' }); return; } const frame = requestAnimationFrame(() => { handledFocus.current = studio.focusRequest; void flow.fitView({ nodes: [{ id }], padding: besideDrawer(.16), maxZoom: 1 }); }); return () => cancelAnimationFrame(frame); } }, [flow, studio.focusRequest, root.workbench]);
   function add(role: ModuleKind) { studio.add(role); if (['editor', 'diff', 'audit', 'ver'].includes(role)) { const target = role === 'editor' ? 'edit' : role as Tab; previousTab.current = target; setSettings({ tab: target }); } }
   function openInstance(node: StudioNode) {
     studio.open(node.id);
