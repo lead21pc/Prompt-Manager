@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Phát triển trên nhánh `main`; dùng tag `__TAG__` nếu chỉ muốn chạy đúng bản phát hành.
+Phát triển trên nhánh `main`; dùng tag `v0.6.0` nếu chỉ muốn chạy đúng bản phát hành.
 
 ## Chuẩn bị pull request
 

@@ -36,6 +36,8 @@ Prompt Manager treats instructions as something you engineer:
 
 Switch at any time from the top bar. Each side keeps its own place; **Open in Advanced** and **Open in Simple** carry a specific file or A/B pair across.
 
+Both workbenches ship together under one version number. Simple is the tabbed app of 0.5.0, kept as it was; Advanced is new in 0.6.0. If you want the tabbed app on its own, [v0.5.0](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.5.0) stays available.
+
 ## Features
 
 | | |
@@ -69,7 +71,7 @@ Switch at any time from the top bar. Each side keeps its own place; **Open in Ad
 1. Download **Source code (zip)** from the [latest release](https://github.com/lead21pc/Prompt-Manager/releases/latest) and unzip it, or clone the release tag:
 
    ```powershell
-   git clone --branch __TAG__ --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
+   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
    cd PromptManager
    ```
 
@@ -107,7 +109,7 @@ The [user guide](docs/USAGE.md) covers every area in detail.
 
 - Nothing leaves your computer unless you call an AI. Then the text goes to the CLI, provider or local endpoint you chose.
 - Close the app before you back up, and copy the whole profile together with your workspace folders.
-- The profile of the older 0.5 line (`%APPDATA%\Prompt Manager`, port 43127) is separate and is not imported.
+- The profile of the older 0.5 line (`%APPDATA%\Prompt Manager`, port 43127) is separate and is not imported. Both versions can run side by side; see [recovery and separation](docs/REMAKE.md) to move data across by hand.
 - Never attach a profile, a backup, `db.json` or an unchecked log to an issue.
 
 ## Status and limitations

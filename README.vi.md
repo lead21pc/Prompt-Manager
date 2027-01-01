@@ -36,6 +36,8 @@ Prompt Manager coi hướng dẫn là thứ cần làm kỹ thuật:
 
 Đổi giao diện bất cứ lúc nào trên thanh đầu. Mỗi bên giữ chỗ đang làm của nó; **Mở trong Advanced** và **Mở trong Simple** mang đúng một file hoặc một cặp A/B sang bên kia.
 
+Hai giao diện phát hành chung dưới một số phiên bản. Simple là app theo tab của 0.5.0, giữ nguyên như cũ; Advanced mới có từ 0.6.0. Nếu chỉ muốn dùng app theo tab, [v0.5.0](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.5.0) vẫn còn đó.
+
 ## Tính năng
 
 | | |
@@ -69,7 +71,7 @@ Prompt Manager coi hướng dẫn là thứ cần làm kỹ thuật:
 1. Tải **Source code (zip)** ở [bản phát hành mới nhất](https://github.com/lead21pc/Prompt-Manager/releases/latest) rồi giải nén, hoặc clone đúng tag phát hành:
 
    ```powershell
-   git clone --branch __TAG__ --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
+   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
    cd PromptManager
    ```
 
@@ -107,7 +109,7 @@ Chưa có bộ cài hoặc file EXE, và app chưa tự cập nhật: tải bả
 
 - Không có gì rời khỏi máy trừ khi bạn gọi AI. Khi đó văn bản được gửi tới CLI, provider hoặc endpoint cục bộ bạn chọn.
 - Đóng app trước khi sao lưu, và sao chép toàn bộ hồ sơ cùng các thư mục workspace.
-- Hồ sơ của dòng 0.5 cũ (`%APPDATA%\Prompt Manager`, cổng 43127) tách riêng và không được nhập tự động.
+- Hồ sơ của dòng 0.5 cũ (`%APPDATA%\Prompt Manager`, cổng 43127) tách riêng và không được nhập tự động. Hai bản có thể chạy song song; xem [phục hồi và tách dữ liệu](docs/REMAKE.md) để chuyển dữ liệu bằng tay.
 - Không đính kèm hồ sơ, bản sao lưu, `db.json` hay log chưa kiểm tra vào issue.
 
 ## Trạng thái và giới hạn
