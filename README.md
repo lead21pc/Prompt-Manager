@@ -99,7 +99,7 @@ Nếu canvas chưa thuộc board nào, tạo board đầu tiên sẽ giữ và l
 
 ## Trạng thái và giới hạn
 
-Bản alpha này đã qua **138 kiểm thử backend, 46 kiểm thử trình duyệt và 18 kiểm thử Electron** trên Windows, cùng kiểm tra TypeScript và build. Các ca kiểm thử dùng hồ sơ tạm, CLI/HTTP fixture; không đồng nghĩa mọi provider thật, mọi bộ tài liệu hoặc gói EXE đã được kiểm chứng. Xem [báo cáo tích hợp và kiểm toán](docs/REMAKE.md#kiểm-toán-trước-push--tạo-board-và-khôi-phục-alpha2).
+Bản alpha này đã qua **140 kiểm thử backend, 46 kiểm thử trình duyệt và 18 kiểm thử Electron** trên Windows, cùng kiểm tra TypeScript và build. Các ca kiểm thử dùng hồ sơ tạm, CLI/HTTP fixture; không đồng nghĩa mọi provider thật, mọi bộ tài liệu hoặc gói EXE đã được kiểm chứng. Xem [báo cáo tích hợp và kiểm toán](docs/REMAKE.md#kiểm-toán-trước-push--tạo-board-và-khôi-phục-alpha2).
 
 - So sánh câu chữ và gợi ý viết lại không tự chứng minh hai hướng dẫn tương đương về nghĩa.
 - Thay đổi file bên ngoài được phát hiện khi quét, mở, tìm hoặc so sánh; không theo dõi tức thời mọi thay đổi trên đĩa.

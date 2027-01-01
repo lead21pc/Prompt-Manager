@@ -99,8 +99,12 @@ export class InstallationStore {
         const buffer = Buffer.alloc(Math.min(before.size + 1, LIMIT + 1));
         let count = 0, read = 0;
         while (count < buffer.length && (read = fs.readSync(fd, buffer, count, buffer.length - count, null))) count += read;
-        const after = fs.fstatSync(fd), current = fs.statSync(filename);
-        if (count !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || current.ino !== after.ino || current.dev !== after.dev) return result('unreadable');
+        const after = fs.fstatSync(fd), currentFd = fs.openSync(filename, 'r');
+        try {
+          // Windows path stats can report dev=0; compare identities from handles consistently.
+          const current = fs.fstatSync(currentFd);
+          if (count !== before.size || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs || current.ino !== after.ino || current.dev !== after.dev) return result('unreadable');
+        } finally { fs.closeSync(currentFd); }
         const bytes = buffer.subarray(0, count);
         if (instruction) fileStats(bytes); // Same UTF-8/BOM rules as version snapshots.
         return result('observed', createHash('sha256').update(bytes).digest('hex'), count);
