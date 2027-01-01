@@ -65,6 +65,7 @@ Production serves built assets, does not start Vite, and does not enable rendere
 From an installed checkout:
 
 ```powershell
+npm run format:check
 npm run lint
 npm test
 npm run build
@@ -76,6 +77,7 @@ npm run test:desktop
 | Command | Scope and prerequisites |
 | --- | --- |
 | `node desktop/launch.mjs --check` | Installs and builds when needed, as `PromptManager.bat` does, without opening the window. |
+| `npm run format`, `npm run format:check` | Prettier for `.ts`, `.tsx` and `.mjs` files, with the settings in `.prettierrc.json`; CI fails when a file is not formatted. |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
 | `npm test` | Backend tests, including documents, versions, sections, and messages: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |

@@ -32,6 +32,7 @@ Phát triển trên nhánh `main`; dùng tag `v0.6.0` nếu chỉ muốn chạy 
 Kiểm chứng phù hợp trước khi gửi:
 
 ```powershell
+npm run format
 npm run lint
 npm test
 npm run build
