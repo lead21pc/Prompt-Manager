@@ -10,7 +10,7 @@ import { useOperationSession } from '../sessions/operation-session';
 import { useSectionAuditSession } from '../sessions/section-audit-session';
 import { useManualCheckSession } from '../sessions/manual-check-session';
 import { usePromptSession } from '../sessions/prompt-session';
-import { emptySource } from '../graph';
+import { emptySource, ports } from '../graph';
 import type { StudioNode } from '../sessions/studio-session';
 import type { DocumentComparison, ComparisonSource, OpenDocument } from '../workspace-types';
 import type { OperationRequest, TextSelection } from '../operation-types';
@@ -46,9 +46,9 @@ export function ModuleRuntimeProvider({ children }: { children: React.ReactNode 
   const keyFor = (id: string, visited = new Set<string>(), port?: string): string => {
     if (visited.has(id)) return 'cycle'; visited.add(id);
     const n = studio.nodes.find(n => n.id === id); if (!n) return 'missing';
-    if ((n.data.role === 'editor' || n.data.role === 'reader') && port === 'saved') {
-      const saved = output(id, 'saved'), documentId = saved?.type === 'source' ? saved.side.documentId : '', doc = root.everything.find(d => d.id === documentId);
-      return JSON.stringify([root.active, 'saved', documentId, doc?.currentHash, doc?.missing]);
+    if (port && ports(n.data.role).outputs.some(p => p.id === port && p.type === 'source')) {
+      const value = output(id, port), side = value?.type === 'source' ? value.side : undefined, doc = root.everything.find(d => d.id === side?.documentId);
+      return JSON.stringify([root.active, side ? sourceOf(side) : null, side?.documentId && !side.revisionId ? [doc?.currentHash, doc?.missing] : null]);
     }
     const p = n.data.params, refs = [p.documentId, p.source?.documentId, p.selection?.left.documentId, p.selection?.right.documentId].filter(Boolean);
     const state: unknown[] = refs.map(id => { const d = root.everything.find(d => d.id === id); return [id, d?.currentHash, d?.missing]; });
@@ -61,13 +61,20 @@ export function ModuleRuntimeProvider({ children }: { children: React.ReactNode 
   const output = (id: string, port: string): Output | undefined => {
     const n = studio.nodes.find(n => n.id === id); if (!n) return;
     const p = n.data.params;
-    if ((n.data.role === 'editor' || n.data.role === 'reader') && port === 'saved') {
+    if ((n.data.role === 'editor' || n.data.role === 'reader') && (port === 'saved' || port === 'source')) {
       const wired = input(id, 'source'), hasEdge = studio.edges.some(e => e.target === id && e.targetHandle === 'source');
       const side = wired?.type === 'source' ? wired.side : hasEdge ? undefined : p.documentId ? { ...emptySource(), documentId: p.documentId } : p.source;
-      return side?.documentId && !side.revisionId ? { type: 'source', side: { ...emptySource(), documentId: side.documentId } } : undefined;
+      if (port === 'saved') return side?.documentId && !side.revisionId ? { type: 'source', side: { ...emptySource(), documentId: side.documentId } } : undefined;
+      if (!side) return;
+      if (side.documentId && !side.revisionId) { const panel = root.documentPanel(side.documentId); return panel ? { type: 'source', side: { ...emptySource(), text: panel.draft.content } } : undefined; }
+      return { type: 'source', side };
     }
     if (n.data.role === 'source') return { type: 'source', side: p.source || emptySource() };
-    if (n.data.role === 'ver' && port === 'source') return p.source?.revisionId ? { type: 'source', side: p.source } : undefined;
+    if (n.data.role === 'ver' && port === 'source') {
+      const incoming = input(id, 'source'), inputDocument = incoming?.type === 'source' ? incoming.side.documentId : p.documentId;
+      const workspace = root.everything.find(d => d.id === inputDocument)?.workspaceId || p.workspaceId || root.active, owner = root.everything.find(d => d.id === p.source?.documentId)?.workspaceId;
+      return p.source?.revisionId && (!owner || owner === workspace) ? { type: 'source', side: p.source } : undefined;
+    }
     if (n.data.role === 'diff' && (port === 'A' || port === 'B')) {
       const wired = input(id, port); if (wired?.type === 'source') return wired;
       if (studio.edges.some(e => e.target === id && e.targetHandle === port)) return;
@@ -121,7 +128,7 @@ export function ComparisonModule({ node }: { node: StudioNode }) {
 }
 
 export function useSourceContent(side: ComparisonSide | undefined) {
-  const { root } = useModuleRuntime(), doc = root.everything.find(d => d.id === side?.documentId), key = JSON.stringify([side, doc?.currentHash, doc?.missing]);
+  const { root } = useModuleRuntime(), doc = root.everything.find(d => d.id === side?.documentId), key = JSON.stringify([side ? sourceOf(side) : null, side?.documentId && !side.revisionId ? [doc?.currentHash, doc?.missing] : null]);
   const [loaded, setLoaded] = useState<{ key: string; content: string; hash: string; documentId: string; error: string }>({ key: '', content: '', hash: '', documentId: '', error: '' });
   useEffect(() => {
     let cancelled = false;
@@ -154,10 +161,7 @@ export function EditorModule({ node }: { node: StudioNode }) {
   const dirty = !!panel && panel.draft.content !== panel.opened.content.replace(/\r\n/g, '\n');
   const promptModel = usePromptSession({ documentId: documentId || node.id, value: panel?.draft.content || side?.text || '', kind: panel?.opened.document.kind || root.area });
   useEffect(() => { if (studio.selected === node.id) setPluginContext({ file: panel ? { path: panel.opened.document.relativePath, kind: panel.opened.document.kind || root.area, text: panel.draft.content, saved: !dirty, write: text => root.changePanel(documentId, text) } : undefined }); }, [studio.selected, panel?.draft.content, panel?.opened.document.id, dirty]);
-  useEffect(() => {
-    const current: ComparisonSide | undefined = documentId && panel ? { ...emptySource(), text: panel.draft.content } : side;
-    r.publish(node.id, key, { source: current ? { type: 'source', side: current } : undefined, selection: pendingSelection ? { type: 'selection', selection: pendingSelection } : undefined });
-  }, [key, panel?.draft.content, panel?.opened.hash, pendingSelection]);
+  useEffect(() => { r.publish(node.id, key, { selection: pendingSelection ? { type: 'selection', selection: pendingSelection } : undefined }); }, [key, pendingSelection]);
   const changeContent = (text: string) => { if (documentId) root.changePanel(documentId, text); else studio.patch(node.id, { source: { ...emptySource(), text } }); };
   const capture: Session['capture'] = (range, text, source, hash) => setPendingSelection(range.end > range.start ? { documentId, source, contentHash: hash, range, selectedText: text.slice(range.start, range.end) } : null);
   const scoped: Session = { ...root, active: panel?.opened.document.workspaceId || root.active, area: panel?.opened.document.kind || root.area, opened: panel?.opened || null, draft: panel?.draft || null, busy: busy || !!panel?.busy, error, notice, dirty, external: !!panel && root.everything.find(d => d.id === documentId)?.currentHash !== panel.opened.hash, promptModel, pendingSelection, setPendingSelection, recovery, setRecovery, exporting, setExporting, perform, changeContent, capture, navigation, sendToAudit: () => { studio.attach(node.id, 'selection', 'audit', 'selection'); setSettings({ tab: 'audit' }); },
