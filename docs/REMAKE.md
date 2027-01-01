@@ -165,3 +165,14 @@ Các bài UI cố định quanh hub (`remake-m2-ui`, `remake-canvas-shell-ui`, `
 Kết quả ngày 2027-01-01: **127/127 backend, 25/25 trình duyệt, 13/13 Electron đạt; không skip.** TypeScript, build web/backend, desktop compile và launcher fingerprint đạt. Log local: `.cache/graph-verified-backend.log`, `.cache/graph-verified-ui.log`, `.cache/graph-verified-desktop.log`, `.cache/graph-final-lint.log`, `.cache/graph-launcher.log`. Checkout legacy được kiểm lại, vẫn sạch tại `9702aa89178ea84123abb4a2238970b6dff9b7a7`. Các lần gọi provider/CLI đều dùng fixture cục bộ.
 
 Chưa làm M4, chưa thử model/provider thật hoặc hồ sơ người dùng thật, chưa đóng gói EXE, push, tag hay release. UI chạy được qua launcher hiện có; ảnh fixture 1920×1080 tại `.cache/graph-quad.png` minh họa template 2×2.
+
+### M2/M3 · giữ đúng nguồn tại từng cổng
+
+Người dùng yêu cầu tiếp tục chỉnh M2/M3 và nhắc lại chưa làm M4. Rà hành vi sau checkpoint `37867b2` tái hiện hai lỗi: sửa draft làm mất kết quả So sánh/xác nhận Testing dùng cổng File trên đĩa; sao chép revision rỗng lấy lại văn bản dán cũ và nguồn lỗi vẫn cho tạo bản soạn riêng.
+
+- Cổng File trên đĩa được phân giải trực tiếp theo tham chiếu file; khóa phụ thuộc của cổng này theo workspace, document ID, hash file và trạng thái mất file. Thay đổi buffer không làm cổng này tạm biến mất. Các node nhận tính phụ thuộc theo đúng đầu ra đã nối; Testing dùng cùng quy tắc. Cổng văn bản đang soạn vẫn cập nhật theo buffer. Lưu file thật làm kết quả và xác nhận dùng file đó hết hiệu lực như trước.
+- Tạo bản soạn riêng chỉ lấy nội dung đã đọc thành công, giữ nguyên chuỗi rỗng. Trong lúc đọc hoặc khi đọc lỗi, nút tạo bị khóa; không dùng văn bản dán cũ thay cho revision. Bản soạn từ văn bản riêng không có đầu ra File trên đĩa.
+
+`tests/remake-graph-source-ui.test.ts` tái hiện lỗi trên Edge thật trước sửa, sau đó kiểm cả cổng file đi qua nhiều reader, cổng live, xác nhận M3, lưu file BOM/CRLF, clone revision rỗng và lỗi đọc. Không đổi schema, snapshot v2, định dạng record/draft/recovery, dependency hoặc tuyến provider; vẫn chỉ commit local, chưa push và chưa làm M4.
+
+Kiểm chứng bổ sung đạt **127/127 backend, 26/26 trình duyệt, 13/13 Electron; không skip**, cùng TypeScript, build và launcher. Log: `.cache/m2m3-source-before.log` ghi bằng chứng trước sửa; `.cache/m2m3-refinement-backend.log`, `.cache/m2m3-refinement-ui.log`, `.cache/m2m3-refinement-desktop.log`, `.cache/m2m3-source-lint.log`, `.cache/m2m3-refinement-launcher.log` ghi kết quả cuối. Chỉ dùng dữ liệu/profile và provider/CLI fixture.

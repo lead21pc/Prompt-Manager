@@ -25,7 +25,7 @@ export default function TrialModule({ node }: { node: StudioNode }) {
   const scenario = node.data.role === 'scenario' ? p.form as TrialScenarioInput || savedScenario || newScenario() : savedScenario || newScenario();
   const dirty = !!p.dirty, busy = service.nodeBusy(id, node.id) || reading;
   const a = r.input(node.id, 'A'), b = r.input(node.id, 'B'), left = a?.type === 'source' ? a.side : emptySource(), right = b?.type === 'source' ? b.side : emptySource();
-  const sourcesKey = JSON.stringify([left, right, configId, savedConfig?.revision, scenarioId, savedScenario?.revision, studio.edges.filter(e => e.target === node.id).map(e => [e.targetHandle, r.signature(e.source)])]);
+  const sourcesKey = JSON.stringify([left, right, configId, savedConfig?.revision, scenarioId, savedScenario?.revision, studio.edges.filter(e => e.target === node.id).map(e => [e.targetHandle, r.signature(e.source, e.sourceHandle)])]);
   useEffect(() => { setConfirmed(false); }, [sourcesKey]);
   const stale = !!p.recordId && (node.data.role === 'config' ? p.baseRevision !== undefined && savedConfig?.revision !== p.baseRevision : node.data.role === 'scenario' ? p.baseRevision !== undefined && savedScenario?.revision !== p.baseRevision : false);
   async function act(work: () => Promise<void>) { setError(''); setNotice(''); try { await service.withNodeWrite(id, node.id, work); } catch (e) { if (alive.current) setError((e as Error).message); } }
