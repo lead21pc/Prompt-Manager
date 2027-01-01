@@ -121,7 +121,9 @@ export function useTrialSession(input: Input) {
     const saved = await api<TrialManifest>(`/workspaces/${id}/studio/manifests`, { ...sources, name: e.name, confirmed: e.confirmed, configId: config.id, configRevision: config.revision, scenarioId: scenario.id, scenarioRevision: scenario.revision });
     e.data.manifests = [saved, ...e.data.manifests]; e.manifestId = saved.id; e.confirmed = false; e.notice = 'Đã lưu manifest bất biến. Chưa thực thi.';
   });
-  return { ...current, busy: current.busy || current.restoring, loading: input.initializing || !!input.workspaceId && (!current.ready && current.busy || current.restoring), enabled: !!input.workspaceId && !input.initializing && current.ready && !current.busy && !current.restoring,
+  return { ...current, busy: current.busy || current.restoring,
+    // A workspace that is neither ready nor failed is still loading, also in the render between the end of initialization and the start of its load.
+    loading: input.initializing || !!input.workspaceId && (!current.ready && (current.busy || !current.error) || current.restoring), enabled: !!input.workspaceId && !input.initializing && current.ready && !current.busy && !current.restoring,
     nodeBusy: (id: string, nodeId: string) => nodeWrites.current.has(`${id}:${nodeId}`),
     withNodeWrite: async <T,>(id: string, nodeId: string, work: () => Promise<T>) => {
       const key = `${id}:${nodeId}`; if (nodeWrites.current.has(key)) throw new Error('Đang ghi module này; hãy đợi.'); nodeWrites.current.add(key); refresh();
