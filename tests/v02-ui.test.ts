@@ -56,7 +56,7 @@ test('v0.2 browser: three areas, create and sort files, drafts that survive a cl
     await goTab(page, 'home'); assert.match(await page.locator('.resume').innerText(), /Global CI v1\.md\s+chưa lưu/);
     await page.locator('.resume button').first().click(); await page.getByRole('button', { name: 'Bỏ draft / nạp lại' }).click(); await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('.editor textarea')?.value.includes('Ngắn gọn'));
     await page.getByRole('button', { name: 'Bản khôi phục' }).click(); const recovery = page.getByRole('region', { name: 'Bản khôi phục' });
-    await recovery.getByRole('button', { name: 'Đưa vào bản nháp' }).click(); assert.equal(await editor.inputValue(), '# CI\n- Bản nháp một.\n');
+    await recovery.getByRole('button', { name: 'Đưa vào bản nháp' }).click(); await waitUntil('the recovered draft must reach the editor', async () => await editor.inputValue() === '# CI\n- Bản nháp một.\n');
     await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
 
     await goTab(page, 'set'); await page.getByRole('button', { name: 'Xuất ra thư mục đang mở' }).click(); await page.getByRole('status').filter({ hasText: 'Đã ghi 2 file' }).waitFor();
