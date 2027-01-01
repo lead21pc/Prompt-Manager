@@ -28,7 +28,7 @@ import type { WorkspaceDocument, SearchHit, DocumentDiff } from '../workspace-ty
 const normalized = (text: string) => text.replace(/\r\n/g, '\n');
 const CARET = 'pm-caret';
 const NONE: WorkspaceDocument[] = [];
-export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extras?: Partial<Record<'lib' | 'set' | 'plug', React.ReactNode>> }) {
+export default function DocumentWorkspace({ tab, layout = 'advanced', extras = {} }: { tab: Tab; layout?: 'simple' | 'advanced'; extras?: Partial<Record<'lib' | 'set' | 'plug', React.ReactNode>> }) {
   const {
     L, say, when, n, adv, files, lang, studioModel,
     area, split, recorded, workspaces, active, root, setRoot,
@@ -114,8 +114,8 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
         })}>
           <option value="">{opened.document.kindBasis === 'set' ? L('Để app tự đoán', 'Let the app guess') : `${opened.document.kind ? say(AREAS[opened.document.kind].name) : L('Chưa rõ khu', 'Area unclear')} (${L('tự đoán', 'guessed')})`}</option>
           {KINDS.map(k => <option key={k} value={k}>{say(AREAS[k].name)}</option>)}</select></label>;
-  const fileList = <aside ref={list} hidden={!files && !!opened} className="box files" aria-label={L('Danh sách file', 'File list')}>
-        <>{folders}
+  const fileList = <aside ref={list} hidden={layout === 'simple' ? !['edit', 'diff', 'ver'].includes(tab) || tab !== 'diff' && !files && !!opened : !files && !!opened} className="box files" aria-label={L('Danh sách file', 'File list')}>
+        {layout === 'simple' && tab === 'diff' ? compareFiles : <>{folders}
         <hr />
         {nameFilter}
         <form className="inline" onSubmit={e => { e.preventDefault(); void perform(async () => {
@@ -131,17 +131,17 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
             onClick={() => void openDocument(hit.document.id, hit.line)}>{hit.document.relativePath}:{hit.line}<small>{hit.preview}</small></button>)}
         </div> : <fieldset disabled={busy}><FileTree documents={named(here)}
           selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} />
-          {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>
+          {!!elsewhere.length && <details key={filter ? 'found' : 'all'} open={!!filter}><summary>{L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})</summary><FileTree documents={named(elsewhere)} selected={opened?.document.id} open={id => void openDocument(id)} candidates={[]} /></details>}</fieldset>}</>}
       </aside>;
   const surfaces = {
     home: <Home documents={documents} unsaved={unsaved} pick={pickArea} open={id => { setSettings({ tab: 'edit' }); void openDocument(id); }}
       resume={[...new Set([...documents.filter(d => unsaved.has(d.id)), ...resumable(documents)])].slice(0, 6)}>
-      <p>{L('File mới thuộc khu đang chọn', 'A new file belongs to the chosen area')}: <strong>{say(AREAS[area].name)}</strong></p></Home>,
+      <p>{L('File mới thuộc khu đang chọn', 'A new file belongs to the chosen area')}: <strong>{say(AREAS[area].name)}</strong></p>{layout === 'simple' && folders}</Home>,
     diff: <div className="work pair canvas-comparison" style={{ '--top': split ? `${split}px` : '250px' } as React.CSSProperties}><div className="cells"><ComparisonPanel /></div></div>,
     ver: <div className="stack">
         <div className="seg" role="group" aria-label={L('Loại phiên bản', 'Kind of versions')}><button aria-pressed={!history} onClick={() => setHistory(false)}>{L('Cây phiên bản', 'Version tree')}</button>
           <button aria-pressed={history} onClick={() => setHistory(true)}>{L('Lịch sử lưu của file', 'Save history of a file')}</button></div>
-        <div hidden={history}><VersionPanel visible={studioModel.isOpen('ver') && !history} workspaceId={active} documents={documents} opened={opened?.document.id} /></div>
+        <div hidden={history}><VersionPanel visible={(layout === 'simple' ? tab === 'ver' : studioModel.isOpen('ver')) && !history} workspaceId={active} documents={documents} opened={opened?.document.id} /></div>
         {history && (!opened ? empty : <section aria-label={L('Lịch sử revision', 'Revision history')} className="stack">
           <div className="box pad">
             <h2>{opened.document.relativePath}</h2>
@@ -163,7 +163,7 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
               <div className="foot row"><button disabled={pendingSelection?.source.kind !== 'revision'} onClick={() => setSettings({ tab: 'audit' })}>{L('Đưa sang Kiểm tra', 'Take to Audit')}</button></div></details>}</div>}
         </section>)}
       </div>,
-    log: <ChangelogPanel key={active} visible={studioModel.isOpen('log')} workspaceId={active} documents={documents} recorded={recorded} />,
+    log: <ChangelogPanel key={active} visible={layout === 'simple' ? tab === 'log' : studioModel.isOpen('log')} workspaceId={active} documents={documents} recorded={recorded} />,
     audit: <OperationPanel />,
     ...extras,
   };
@@ -171,6 +171,17 @@ export default function DocumentWorkspace({ tab, extras = {} }: { tab: Tab; extr
     {error && <div role="alert" className="note bad">{say(error)}</div>}
     {notice && <div role="status" className="note">{say(notice)}</div>}
     {!!warnings.length && <div role="alert" className="note">{warnings.map(say).join('\n')}</div>}
-    <StudioCanvas controls={kindControl} files={fileList} surfaces={surfaces}><DocumentEditor /></StudioCanvas>
+    {layout === 'advanced' ? <StudioCanvas controls={kindControl} files={fileList} surfaces={surfaces}><DocumentEditor /></StudioCanvas> : <>
+      <div hidden={tab !== 'home'}>{surfaces.home}</div>
+      <div className={tab === 'diff' ? 'work pair' : (files || !opened) && ['edit', 'ver'].includes(tab) ? 'work' : 'work alone'} style={{ '--top': split ? `${split}px` : 'clamp(190px, 37%, 420px)' } as React.CSSProperties}>
+        {fileList}
+        <div hidden={tab !== 'edit'} className="write"><DocumentEditor /></div>
+        <div hidden={tab !== 'diff'} className="cells"><ComparisonPanel /></div>
+        <div hidden={tab !== 'ver'}>{surfaces.ver}</div>
+        <div hidden={tab !== 'log'}>{surfaces.log}</div>
+        <div hidden={tab !== 'audit'}><OperationPanel /></div>
+      </div>
+      {(['lib', 'set', 'plug'] as const).map(name => <div key={name} hidden={tab !== name}>{extras[name]}</div>)}
+    </>}
   </div>;
 }

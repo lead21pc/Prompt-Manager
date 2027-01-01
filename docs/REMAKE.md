@@ -253,3 +253,21 @@ Các thay đổi chính: `StudioCanvas.tsx`, `NodeSources.tsx`, `studio-session.
 Tạo Soạn/So sánh/Kiểm tra/Phiên bản từ menu nhanh kích hoạt cùng ngữ cảnh công cụ như khi thêm từ khay. Bài kéo/resize tự do trong `tests/remake-graph-ui.test.ts` được chỉnh sang hướng có khoảng trống và đợi focus hoàn tất: hướng kéo cũ đi vào node B và panel delta nên bị vùng đệm mới chặn. Bài impact riêng vẫn cố tình kéo node vào nhau, kiểm chỉ node đang thao tác dịch chuyển và giữ bố trí qua reload.
 
 Kiểm chứng cuối ngày 2027-01-01: **133/133 backend, 33/33 trình duyệt và 16/16 Electron đạt, không skip**, cùng TypeScript, build web/backend, desktop compile và launcher. Bao phủ vị trí theo con trỏ sau pan/zoom ở thu phóng 90%/150%, menu sát mép màn hình, tìm kiếm/bàn phím/hủy, Space trong editor, phân biệt A/B tiếng Anh, template hiện có, sai kiểu cổng, hủy đổi dây giữ ID, nguồn live/file/revision, record đang sửa, mở lại node nguồn đã đóng, đổi workspace khi có menu, graph/nguồn/draft qua Local Storage clear và restart Electron thật. Bộ hồi quy tiếp tục giữ M1–M4, writer/draft/recovery, version/core, changelog/evidence, prompt/behavior, export/plugin, regex, cập nhật và Workspace. Log cuối: `.cache/first-package-backend.log`, `.cache/first-package-final-ui.log`, `.cache/first-package-final-desktop.log`, `.cache/first-package-lint.log`, `.cache/first-package-launcher.log`. Ảnh fixture: `.cache/first-package-board.png`, `.cache/first-package-impact.png`. Không dùng hồ sơ thật hoặc gọi model thật.
+
+
+## Simple/Advanced · kế hoạch tích hợp đã chốt
+
+Người dùng duyệt ba checkpoint triển khai tuần tự, kiểm thử và commit local từng mốc; chưa push/tag/release. Simple lấy luồng giao diện gốc tại `9702aa8` làm nền `0.5.0`; canvas tại `3ef5f4c` là nền Advanced `0.1.0-alpha.1`. Gói tích hợp sau checkpoint 3 là `0.1.0-alpha.2`. Checkout `../Prompt-Manager` và hồ sơ legacy không được sửa hay tự động nhập.
+
+1. Khôi phục Simple trên workspace/session/writer hiện tại; đối chiếu các luồng gốc.
+2. Chuyển giao diện, nhớ ngữ cảnh riêng, giữ trạng thái khi chuyển và chuyển nguồn rõ ràng giữa hai bên.
+3. Kiểm chứng tác vụ đang chạy, bản nháp/form chưa lưu, phản hồi muộn, xung đột, khởi động lại, VI/EN và nhận diện version/kênh cập nhật.
+
+### Checkpoint 1 · khôi phục Simple
+
+- `SimpleShell` phục hồi điều hướng, các khu tài liệu và bố cục của bản gốc; `DocumentWorkspace` dùng lại các panel hiện hành với bố cục Soạn/So sánh/Phiên bản/Nhật ký/Kiểm tra/Thư viện/Cài đặt. Không sao chép controller hay backend cũ.
+- Trường cài đặt `workbench` chọn `simple` hoặc `advanced`, độc lập với cờ `adv` hiện có. Checkpoint 1 giữ mặc định Advanced để chưa thay cách khởi động trước checkpoint 2; Simple được kiểm thử bằng cài đặt khởi tạo.
+- Mở/tạo file trong Simple không tự tạo reader/module; dùng một writer và cùng kho buffer với các module. Bộ lưu, recovery, revision và kiểm tra xung đột giữ nguyên.
+- Package/lock ghi nhận nền Advanced `0.1.0-alpha.1`; chưa tạo tag hoặc phát hành.
+
+Kiểm chứng checkpoint 1: TypeScript và build đạt; 133/133 backend đạt; 10 ca trình duyệt liên quan đến Simple, phiên/controller, writer, canvas và VI/EN đã đạt. Ca controller phát hiện điều kiện tải provider bị thu hẹp đã được sửa và chạy lại cùng Simple, 2/2 đạt. Đã xem ảnh Simple thực tế. Chưa kiểm chứng chuyển giao diện hoặc restart Electron cho Simple; thuộc checkpoint 2/3.

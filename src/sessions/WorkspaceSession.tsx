@@ -29,7 +29,7 @@ const RECENT = 'pm-recent', CARET = 'pm-caret';
 const FOLDERS = 'pm-folders';
 const recent = () => { const list = stored<unknown>(RECENT, []); return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []; };
 function useWorkspaceController(tab: Tab) {
-  const { L, say, when, n, adv, files, lang, area, split } = useUi();
+  const { L, say, when, n, adv, files, lang, area, split, workbench } = useUi();
   const [recorded, setRecorded] = useState<RecordedChange | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [active, setActive] = useState('');
@@ -260,7 +260,7 @@ function useWorkspaceController(tab: Tab) {
     onLoaded: (result: DocumentComparison) => { for (const source of [result.left, result.right]) { const doc = source.kind === 'current' && everything.find(d => d.id === source.documentId); if (doc) patchDocument({ ...doc, currentHash: source.contentHash, relativePath: source.relativePath, missing: 0 }); } } };
   const operationInput = { visible: tab === 'audit', workspaceId: active, pending: pendingSelection, diff: operationDiff, documents, opened, draft: draft?.content, apply: (text: string) => { changeContent(text); setSettings({ tab: 'edit' }); }, created: async (id: string) => { await scan(active); await load(id); setSettings({ tab: 'edit' }); } };
   return {
-    tab, L, say, when, n, adv, files, initialized, canvasNavigation, documentPanel, changePanel, loadPanel, savePanel, restorePanel, updatePanel, panelVersion,
+    tab, L, say, when, n, adv, files, workbench, initialized, canvasNavigation, documentPanel, changePanel, loadPanel, savePanel, restorePanel, updatePanel, panelVersion,
     lang, area, split, recorded, workspaces, active, root, logWorkspace,
     setRoot, loaded, shown, documents, everything, filter, setFilter,
     comparison, setComparison, opened, setOpened, draft, query, setQuery,
@@ -293,7 +293,7 @@ export function WorkspaceScope({ value, children }: { value: Session; children: 
 export function WorkspaceSessionProvider({ children }: { children: React.ReactNode }) {
   const workspace = useWorkspaceController(useUi().tab);
   const studioModel = useStudioSession();
-  const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession({ ...workspace.operationInput, visible: studioModel.isOpen('audit') && workspace.tab === 'audit' });
+  const comparisonModel = useComparisonSession(workspace.comparisonInput), operationModel = useOperationSession({ ...workspace.operationInput, visible: workspace.tab === 'audit' && (workspace.workbench === 'simple' || studioModel.isOpen('audit')) });
   const trialModel = useTrialSession({ workspaceId: workspace.active, currentDocumentId: workspace.opened?.document.id, initializing: !workspace.initialized, restoreCanvas: workspace.canvasNavigation.workspaceId !== workspace.active || workspace.canvasNavigation.restore, studio: studioModel, comparison: workspace.comparison, comparisonKey: comparisonModel.result ? `${comparisonModel.result.left.contentHash}:${comparisonModel.result.right.contentHash}:${comparisonModel.stale}` : '', setComparison: workspace.setComparison, hydrate: async ids => { const needed = ids.filter(id => workspace.workspaces.some(w => w.id === id) && !workspace.loaded[id]); if (needed.length) await workspace.readAll(needed); } });
   const material = operationModel.selections.length === 1 && operationModel.mode === 'ai' && !operationModel.stale(operationModel.selections[0]) ? operationModel.selections[0] : null;
   const checks = operationModel.operation === 'audit' ? operationModel.own.set : null;
@@ -308,13 +308,13 @@ export function WorkspaceSessionProvider({ children }: { children: React.ReactNo
   const reviewModel = useCompareReviewSession({ result: compared, diff: reviewDiff, workspaceId: workspace.active });
   const behaviorModel = useBehaviorSession({ left: reviewDiff?.left, right: reviewDiff?.right, leftHash: reviewDiff?.leftHash || '', rightHash: reviewDiff?.rightHash || '', workspaceId: compared ? comparisonModel.owner(compared.right.documentId) || workspace.active : '', documents: workspace.everything, created: workspace.created });
   const openDocument: typeof workspace.openDocument = (id, line) => {
-    const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id });
+    if (workspace.workbench === 'advanced') { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); }
     return workspace.openDocument(id, line);
   };
-  const created: typeof workspace.created = async (folder, id) => { await workspace.created(folder, id); const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); };
-  const createFile: typeof workspace.createFile = () => workspace.createFile(id => { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); });
+  const created: typeof workspace.created = async (folder, id) => { await workspace.created(folder, id); if (workspace.workbench === 'advanced') { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); } };
+  const createFile: typeof workspace.createFile = () => workspace.createFile(workspace.workbench === 'advanced' ? id => { const panelId = studioModel.open('reader'); studioModel.patch(panelId, { documentId: id }); } : undefined);
   useEffect(() => {
-    if (workspace.initialized && trialModel.ready && !trialModel.loading && !trialModel.data.canvas && workspace.opened && !studioModel.nodes.some(n => n.data.role === 'editor' || n.data.role === 'reader')) {
+    if (workspace.workbench === 'advanced' && workspace.initialized && trialModel.ready && !trialModel.loading && !trialModel.data.canvas && workspace.opened && !studioModel.nodes.some(n => n.data.role === 'editor' || n.data.role === 'reader')) {
       const id = studioModel.open('reader', undefined, false); studioModel.patch(id, { documentId: workspace.opened.document.id });
     }
   }, [workspace.initialized, trialModel.ready, trialModel.loading, workspace.opened?.document.id]);

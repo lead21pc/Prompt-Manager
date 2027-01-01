@@ -27,6 +27,7 @@ export const DIFF_COLORS = [
 export const SCALES = [0, 0.9, 1, 1.25, 1.5] as const; // 0: fit the window
 
 export interface Settings {
+  workbench: 'simple' | 'advanced';
   lang: Lang; tab: Tab; area: DocumentKind; adv: boolean; files: boolean;
   theme: 'auto' | 'light' | 'dark'; brand: string; del: string; add: string; strength: number;
   fontSize: number; scale: number; dense: boolean; hide: Tab[];
@@ -36,6 +37,7 @@ export interface Settings {
   plugin: string;
 }
 export const DEFAULTS: Settings = {
+  workbench: 'advanced',
   lang: 'vi', tab: 'home', area: 'ci', adv: false, files: true,
   theme: 'auto', brand: 'ink', del: '#e0322b', add: '#0f9d58', strength: 26,
   fontSize: 16, scale: 0, dense: false, hide: [], split: 0, limits: {}, plugin: '',
@@ -50,6 +52,7 @@ const flag = oneOf([true, false]), color = (v: unknown) => typeof v === 'string'
 const LIMIT_KEYS = PLATFORMS.flatMap(p => p.limits.map(l => limitKey(p, l)));
 export const isLimit = (v: unknown): v is number => Number.isInteger(v) && between(1, 10_000_000)(v);
 const valid: Record<keyof Settings, (v: unknown) => boolean> = {
+  workbench: oneOf(['simple', 'advanced']),
   lang: oneOf(['vi', 'en']), tab: oneOf([...TABS, 'plug']), area: oneOf(KINDS), adv: flag, files: flag, theme: oneOf(['auto', 'light', 'dark']),
   brand: oneOf(BRANDS.map(b => b.id)), del: color, add: color, strength: between(8, 40), fontSize: between(14, 21),
   scale: oneOf(SCALES), dense: flag, hide: v => Array.isArray(v) && v.every(t => HIDEABLE.includes(t)),
