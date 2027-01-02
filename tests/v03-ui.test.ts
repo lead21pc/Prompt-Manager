@@ -78,6 +78,10 @@ test(
         permissions: ['clipboard-read', 'clipboard-write'],
       });
       context.setDefaultTimeout(8000);
+      await context.addInitScript(() => {
+        // This test reads the view with details off; a first run shows them.
+        if (!localStorage.getItem('pm-settings')) localStorage.setItem('pm-settings', JSON.stringify({ adv: false }));
+      });
       const page = await context.newPage(),
         errors: string[] = [];
       page.on('pageerror', e => errors.push(e.message));

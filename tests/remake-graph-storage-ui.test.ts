@@ -57,7 +57,7 @@ test(
       await focusModule(page, one);
       assert.equal(await first.getByLabel('Tên cấu hình', { exact: true }).inputValue(), 'Original');
       assert.match(await first.getByRole('alert').innerText(), /Record đã đổi/);
-      await first.getByRole('button', { name: 'Tải lại dữ liệu M3', exact: true }).click();
+      await first.getByRole('button', { name: 'Tải lại cấu hình và tình huống', exact: true }).click();
       await page.waitForFunction(
         id =>
           document.querySelector<HTMLInputElement>(`[data-node-instance="${id}"] label input`)?.value ===
@@ -130,7 +130,7 @@ test(
         document.querySelector('.studio-status')?.textContent?.includes('Canvas đã đổi'),
       );
       await focusModule(page, one);
-      await first.getByRole('button', { name: 'Tải lại dữ liệu M3', exact: true }).click();
+      await first.getByRole('button', { name: 'Tải lại cấu hình và tình huống', exact: true }).click();
       await page.waitForFunction(
         id =>
           document.querySelector<HTMLInputElement>(`[data-node-instance="${id}"] label input`)?.value === 'Pending A',

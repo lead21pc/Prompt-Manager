@@ -195,11 +195,11 @@ test('M4: corrupt records are preserved and SQLite failures do not report a save
     f.store.db
       .prepare('UPDATE state SET value=? WHERE key=?')
       .run(JSON.stringify({ ...trace, status: 'changed' }), traceKey);
-    assert.throws(() => f.installations.list(f.workspace.id), /M4 hỏng/);
+    assert.throws(() => f.installations.list(f.workspace.id), /liên kết cài đặt hỏng/);
     f.store.db.prepare('UPDATE state SET value=? WHERE key=?').run(JSON.stringify(trace), traceKey);
     f.store.db.prepare('UPDATE state SET value=? WHERE key=?').run('{broken', key);
-    assert.throws(() => f.installations.list(f.workspace.id), /M4 hỏng/);
-    assert.throws(() => f.installations.create(f.workspace.id, f.input), /M4 hỏng/);
+    assert.throws(() => f.installations.list(f.workspace.id), /liên kết cài đặt hỏng/);
+    assert.throws(() => f.installations.create(f.workspace.id, f.input), /liên kết cài đặt hỏng/);
     assert.equal(f.store.db.prepare('SELECT value FROM state WHERE key=?').get(key)!.value, '{broken');
   } finally {
     f.close();

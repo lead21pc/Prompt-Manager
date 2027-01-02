@@ -183,7 +183,10 @@ test(
       assert.match(await summary(page, config).innerText(), /chưa phát bản đã lưu/);
       const trial = await addModule(page, 'trial');
       await connectInput(page, trial, 'config', config, 'config');
-      assert.match(await summary(page, trial).locator('[data-summary-port=config]').innerText(), /Nguồn chưa sẵn sàng/);
+      assert.match(
+        await summary(page, trial).locator('[data-summary-port=config]').innerText(),
+        /Chưa chọn cấu hình đã lưu/,
+      );
       await saveBoard(page);
       saved = (await board()).canvas.snapshot;
       await page.evaluate(() => localStorage.clear());

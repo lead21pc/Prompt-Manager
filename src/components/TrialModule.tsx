@@ -189,12 +189,12 @@ export default function TrialModule({ node }: { node: StudioNode }) {
           const data = await service.refreshRecords(id);
           if (node.data.role === 'config' && p.recordId) {
             const record = data.configs.find(c => c.id === p.recordId);
-            if (!record) throw new Error('Mục M3 không tồn tại trong workspace này.');
+            if (!record) throw new Error('Không tìm thấy cấu hình, tình huống hoặc manifest này trong workspace này.');
             patch({ form: record, baseRevision: record.revision });
           }
           if (node.data.role === 'scenario' && p.recordId) {
             const record = data.scenarios.find(c => c.id === p.recordId);
-            if (!record) throw new Error('Mục M3 không tồn tại trong workspace này.');
+            if (!record) throw new Error('Không tìm thấy cấu hình, tình huống hoặc manifest này trong workspace này.');
             patch({ form: record, baseRevision: record.revision });
           }
         });

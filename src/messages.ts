@@ -10,7 +10,10 @@ const TABLE: [vi: string, en: string][] = [
   ['Tên board không hợp lệ.', 'The board name is invalid.'],
   ['Thư mục board không hợp lệ.', 'The boards folder is invalid.'],
   ['Dữ liệu liên kết cài đặt không hợp lệ; không ghi đè.', 'Installation data is invalid; refusing to overwrite it.'],
-  ['Dữ liệu M4 hỏng; giữ nguyên dữ liệu, không reset.', 'M4 data is damaged; nothing was reset.'],
+  [
+    'Dữ liệu liên kết cài đặt hỏng; giữ nguyên dữ liệu, không reset.',
+    'Installation data is damaged; nothing was reset.',
+  ],
   ['Snapshot phiên bản không khớp hash.', 'The version snapshot does not match its hash.'],
   ['Liên kết không tồn tại trong workspace.', 'The installation does not exist in this workspace.'],
   [
@@ -19,11 +22,14 @@ const TABLE: [vi: string, en: string][] = [
   ],
   ['Cổng không tương thích hoặc tạo vòng nối.', 'The ports are incompatible or would create a cycle.'],
   ['Đang ghi module này; hãy đợi.', 'This module is being saved; please wait.'],
-  // Prepared trial manifests and canvas persistence (M3)
-  ['Dữ liệu M3 hỏng; giữ nguyên dữ liệu, không reset.', 'M3 data is damaged; nothing was reset.'],
-  ['Mục M3 không tồn tại trong workspace này.', 'The M3 record does not exist in this workspace.'],
-  ['Metadata M3 hỏng; không ghi đè.', 'M3 metadata is damaged; refusing to overwrite it.'],
-  ['Manifest M3 hỏng; không reset.', 'The M3 manifest is damaged; nothing was reset.'],
+  // Prepared trial manifests and canvas persistence
+  ['Dữ liệu phiên thử hỏng; giữ nguyên dữ liệu, không reset.', 'Trial data is damaged; nothing was reset.'],
+  [
+    'Không tìm thấy cấu hình, tình huống hoặc manifest này trong workspace này.',
+    'This configuration, scenario or manifest is not in this workspace.',
+  ],
+  ['Metadata phiên thử hỏng; không ghi đè.', 'Trial metadata is damaged; refusing to overwrite it.'],
+  ['Manifest phiên thử hỏng; không reset.', 'The trial manifest is damaged; nothing was reset.'],
   // Runs of a prepared manifest from the canvas (M5)
   ['Yêu cầu chạy phiên thử không hợp lệ.', 'The trial run request is invalid.'],
   ['Thiếu manifest.', 'No manifest was given.'],
@@ -84,8 +90,9 @@ const TABLE: [vi: string, en: string][] = [
     'Save the configuration and scenario before confirming the trial.',
   ],
   ['Chọn cấu hình và tình huống đã lưu.', 'Choose a saved configuration and scenario.'],
-  ['Dữ liệu M3', 'M3 data'],
-  ['Lựa chọn M3', 'M3 choice'],
+  ['Dữ liệu phiên thử', 'Trial data'],
+  ['Revision phiên thử', 'Trial revision'],
+  ['Lựa chọn phiên thử', 'Trial choice'],
   ['Tọa độ canvas', 'Canvas coordinate'],
   ['Node canvas', 'Canvas node'],
   ['Nền tảng đích', 'Target platform'],

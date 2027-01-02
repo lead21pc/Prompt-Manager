@@ -28,15 +28,15 @@ function text(value: unknown, name: string, max = 500, required = false): string
   return value as string;
 }
 function object(value: any) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) bad('Dữ liệu M3 không hợp lệ.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) bad('Dữ liệu phiên thử không hợp lệ.');
   return value;
 }
 function choice<T extends string>(value: any, values: readonly T[]): T {
-  if (!values.includes(value)) bad('Lựa chọn M3 không hợp lệ.');
+  if (!values.includes(value)) bad('Lựa chọn phiên thử không hợp lệ.');
   return value;
 }
 function integer(value: any) {
-  if (!Number.isSafeInteger(value) || value < 0) bad('Revision M3 không hợp lệ.');
+  if (!Number.isSafeInteger(value) || value < 0) bad('Revision phiên thử không hợp lệ.');
   return value as number;
 }
 function coordinate(value: any, min = -1000000, max = 1000000) {
@@ -99,7 +99,7 @@ export class TrialStore {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
       return value;
     } catch {
-      throw new WorkspaceError('Dữ liệu M3 hỏng; giữ nguyên dữ liệu, không reset.', 500);
+      throw new WorkspaceError('Dữ liệu phiên thử hỏng; giữ nguyên dữ liệu, không reset.', 500);
     }
   }
   private write(key: string, value: unknown) {
@@ -109,14 +109,15 @@ export class TrialStore {
   }
   private record<T>(workspaceId: string, kind: string, id: string): TrialRecord<T> {
     const result = this.read<TrialRecord<T>>(this.prefix(workspaceId) + kind + ':' + text(id, 'ID', 100, true));
-    if (!result) throw new WorkspaceError('Mục M3 không tồn tại trong workspace này.', 404);
+    if (!result)
+      throw new WorkspaceError('Không tìm thấy cấu hình, tình huống hoặc manifest này trong workspace này.', 404);
     if (
       result.id !== id ||
       result.workspaceId !== workspaceId ||
       !Number.isSafeInteger(result.revision) ||
       result.revision < 1
     )
-      throw new WorkspaceError('Metadata M3 hỏng; không ghi đè.', 500);
+      throw new WorkspaceError('Metadata phiên thử hỏng; không ghi đè.', 500);
     if (kind === 'config') this.configValue(result);
     if (kind === 'scenario') this.scenarioValue(result);
     return result;
@@ -165,7 +166,7 @@ export class TrialStore {
       !m.left?.provenance ||
       !m.right?.provenance
     )
-      throw new WorkspaceError('Manifest M3 hỏng; không reset.', 500);
+      throw new WorkspaceError('Manifest phiên thử hỏng; không reset.', 500);
     text(m.name, 'Tên manifest', 200, true);
     coordinate(m.createdAt, 0, Number.MAX_SAFE_INTEGER);
     this.configValue(m.config);

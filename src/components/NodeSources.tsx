@@ -18,7 +18,14 @@ export default function NodeSources({ nodeId }: { nodeId: string }) {
     producer?: string,
     output?: string,
   ): { text: string; warning?: boolean } {
-    if (!value) return { text: L('Nguồn chưa sẵn sàng', 'Source not ready'), warning: true };
+    if (!value) {
+      const from = producer ? studio.nodes.find(n => n.id === producer)?.data.role : role;
+      if (from === 'config')
+        return { text: L('Chưa chọn cấu hình đã lưu', 'No saved configuration chosen'), warning: true };
+      if (from === 'scenario')
+        return { text: L('Chưa chọn tình huống đã lưu', 'No saved scenario chosen'), warning: true };
+      return { text: L('Nguồn chưa sẵn sàng', 'Source not ready'), warning: true };
+    }
     if (value.type === 'source') {
       const side = value.side,
         doc = root.everything.find(d => d.id === side.documentId);

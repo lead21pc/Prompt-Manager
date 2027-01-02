@@ -52,6 +52,8 @@ test(
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       context.setDefaultTimeout(10000);
       await context.addInitScript(() => {
+        // This test reads the view with details off; a first run shows them.
+        if (!localStorage.getItem('pm-settings')) localStorage.setItem('pm-settings', JSON.stringify({ adv: false }));
         if (!localStorage.getItem('pm-picker')) localStorage.setItem('pm-picker', '"open"');
       });
       const page = await context.newPage(),

@@ -146,7 +146,8 @@ test(
         await page.locator(`#pm[data-workbench=${name.toLowerCase()}]`).waitFor();
       };
       await page.locator('#rail [data-tab=edit]').click();
-      await page.locator('.files summary').filter({ hasText: 'Khu khác' }).click();
+      // The chosen area has no file, so Other areas opens by itself.
+      await page.getByText(/chưa có file\. Các file của thư mục này nằm ở Khu khác bên dưới\./).waitFor();
       await page.getByRole('button', { name: /AGENTS.md markdown/ }).click();
       const simpleText = page.locator('textarea[data-document]');
       await simpleText.fill('Shared unsaved rules.');
