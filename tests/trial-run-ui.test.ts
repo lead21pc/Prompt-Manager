@@ -12,8 +12,13 @@ import { drawer, focusModule, moduleView } from './graph-helpers';
 async function provider() {
   const seen: any[] = [],
     held: (() => void)[] = [];
-  let hold = false;
+  let hold = false,
+    dropped = 0;
   const server = http.createServer(async (req, res) => {
+    // The app closed this request before it was answered, as it does when a run is stopped.
+    res.on('close', () => {
+      if (!res.writableEnded) dropped++;
+    });
     let text = '';
     for await (const chunk of req) text += chunk;
     const body = JSON.parse(text);
@@ -28,6 +33,7 @@ async function provider() {
   return {
     url: `http://127.0.0.1:${(server.address() as any).port}/v1`,
     seen,
+    dropped: () => dropped,
     hold: (on: boolean) => (hold = on),
     release: () => held.splice(0).forEach(r => r()),
     close: () =>
@@ -202,6 +208,10 @@ test(
       await runs().getByRole('status').filter({ hasText: 'Đang chạy bản A' }).waitFor();
       await runs().getByRole('button', { name: 'Dừng', exact: true }).click();
       await runs().getByRole('button', { name: 'Tiếp tục', exact: true }).waitFor();
+      // The window stops at once; the server then closes its own provider request. Only after that is the answer let go.
+      const until = Date.now() + 10000;
+      while (!fake.dropped() && Date.now() < until) await new Promise(r => setTimeout(r, 20));
+      assert.equal(fake.dropped(), 1, 'the server stopped the provider call');
       fake.hold(false);
       fake.release();
       assert.equal((await calls()).length, 2);
