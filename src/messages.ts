@@ -24,6 +24,27 @@ const TABLE: [vi: string, en: string][] = [
   ['Mục M3 không tồn tại trong workspace này.', 'The M3 record does not exist in this workspace.'],
   ['Metadata M3 hỏng; không ghi đè.', 'M3 metadata is damaged; refusing to overwrite it.'],
   ['Manifest M3 hỏng; không reset.', 'The M3 manifest is damaged; nothing was reset.'],
+  // Runs of a prepared manifest from the canvas (M5)
+  ['Yêu cầu chạy phiên thử không hợp lệ.', 'The trial run request is invalid.'],
+  ['Thiếu manifest.', 'No manifest was given.'],
+  ['Số lần chạy phải từ 1 đến {}.', 'The number of attempts must be from 1 to {}.'],
+  [
+    'Chỉ chạy được cấu hình AGENTS.md qua CLI hoặc API; tuyến trình duyệt chưa có.',
+    'Only AGENTS.md configurations run, through a CLI or an API; browser routes are not available yet.',
+  ],
+  [
+    'Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Sửa Provider ID trong cấu hình.',
+    'The CLI route runs only with claude-cli, codex-cli or agy-cli. Change the provider ID in the configuration.',
+  ],
+  ['Không tìm thấy công cụ {} trên máy này.', 'The tool {} was not found on this computer.'],
+  [
+    'Provider {} không có trong Cài đặt AI. Sửa Provider ID trong cấu hình.',
+    'Provider {} is not in AI settings. Change the provider ID in the configuration.',
+  ],
+  ['Provider {} đang tắt trong Cài đặt AI.', 'Provider {} is turned off in AI settings.'],
+  ['Provider {} chưa có API key.', 'Provider {} has no API key.'],
+  ['Manifest của lần chạy không khớp; không chạy tiếp.', 'The manifest of this run does not match; the run stops.'],
+  ['Manifest không tồn tại trong workspace này.', 'The manifest does not exist in this workspace.'],
   [
     'Mục này đã đổi ở phiên khác. Bản đang sửa được giữ nguyên; hãy tải lại trước khi ghi.',
     'This record changed in another session. Your edits are kept; reload before saving.',

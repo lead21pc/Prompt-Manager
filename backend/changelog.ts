@@ -229,6 +229,7 @@ export class ChangelogStore {
         const run = new BehaviorStore(this.store).run(body.runtime.runId);
         if (
           body.runtime.status !== 'controlled' ||
+          run.manifestId ||
           !previous.evidence.some(e => e.available && behaviorMatches(run, e.change))
         )
           throw new WorkspaceError('Lần chạy hành vi không khớp nguồn của mục changelog.');

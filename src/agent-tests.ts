@@ -21,6 +21,41 @@ export const isTestFile = (relativePath: string) => /\.tests\.(md|txt)$/i.test(r
 export const TEST_LIMITS = { tests: 30, title: 300, task: 4000, words: 20, word: 200, attempts: 5 } as const;
 const TASK = /^(việc|nhiệm vụ|task)\s*:\s*/i;
 
+/** Adds the words of a Phải có: / Cấm có: line to a case. Returns false when the line is not such a line. */
+function criterion(target: Pick<AgentTest, 'must' | 'never'>, line: string, title: string, problems: Pair[]) {
+  const label = (['must', 'never'] as const).find(k => LABELS[k].test(line));
+  if (!label) return false;
+  for (const word of words(line.replace(LABELS[label], ''))) {
+    if (target[label].length >= TEST_LIMITS.words || word.length > TEST_LIMITS.word) continue;
+    if (/^\/(.+)\/$/.test(word) && slowRegex(word.slice(1, -1))) {
+      problems.push([
+        `Bỏ qua “${word}” ở tình huống “${title}”: một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app. Viết lại không lặp nhóm.`,
+        `“${word}” under “${title}” is skipped: a repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app. Write it without repeating the group.`,
+      ]);
+      continue;
+    }
+    if (!pattern(word)) {
+      problems.push([
+        `“${word}” ở tình huống “${title}” không phải regex hợp lệ.`,
+        `“${word}” under “${title}” is not a valid regex.`,
+      ]);
+      continue;
+    }
+    target[label].push(word);
+  }
+  return true;
+}
+/**
+ * The words a trial scenario's criteria ask for: its Phải có: / Must have: and Cấm có: / Must not have: lines, as in a tests file.
+ * Other lines are for the person reading the result. No such line means the answers cannot be scored by the app.
+ */
+export function parseCriteria(text: string, title: string) {
+  const found: Pick<AgentTest, 'must' | 'never'> = { must: [], never: [] },
+    problems: Pair[] = [];
+  for (const raw of text.replace(/\r\n/g, '\n').split('\n')) criterion(found, raw.trim(), title, problems);
+  return { ...found, problems, scored: found.must.length + found.never.length > 0 };
+}
+
 /**
  * # Name of the set
  * ## A case
@@ -64,30 +99,8 @@ export function parseTests(text: string): TestSet {
       continue;
     }
     if (!current || /^<!--.*-->$/.test(line)) continue;
-    const label = (['must', 'never'] as const).find(k => LABELS[k].test(line));
-    if (!label) {
-      if (line || current.task)
-        current.task += `${current.task ? '\n' : ''}${TASK.test(line) ? line.replace(TASK, '') : raw.trimEnd()}`;
-      continue;
-    }
-    for (const word of words(line.replace(LABELS[label], ''))) {
-      if (current[label].length >= TEST_LIMITS.words || word.length > TEST_LIMITS.word) continue;
-      if (/^\/(.+)\/$/.test(word) && slowRegex(word.slice(1, -1))) {
-        problems.push([
-          `Bỏ qua “${word}” ở tình huống “${current.title}”: một nhóm lặp lại có lặp hoặc có lựa chọn bên trong, như (a+)+, có thể làm treo app. Viết lại không lặp nhóm.`,
-          `“${word}” under “${current.title}” is skipped: a repeated group that repeats or has alternatives inside, as in (a+)+, can freeze the app. Write it without repeating the group.`,
-        ]);
-        continue;
-      }
-      if (!pattern(word)) {
-        problems.push([
-          `“${word}” ở tình huống “${current.title}” không phải regex hợp lệ.`,
-          `“${word}” under “${current.title}” is not a valid regex.`,
-        ]);
-        continue;
-      }
-      current[label].push(word);
-    }
+    if (!criterion(current, line, current.title, problems) && (line || current.task))
+      current.task += `${current.task ? '\n' : ''}${TASK.test(line) ? line.replace(TASK, '') : raw.trimEnd()}`;
   }
   close();
   if (!tests.length)
@@ -110,6 +123,10 @@ export interface BehaviorCall {
   side: Side;
   attempt: number;
   ok: boolean;
+  /** The case has no wanted or forbidden words, so the answer is kept without a verdict; ok is then false. */
+  unscored?: boolean;
+  /** The model stopped at its output-token limit; the answer is kept but incomplete. */
+  truncated?: boolean;
   answer: string;
   error?: string;
   seconds: number;
@@ -139,6 +156,10 @@ export interface BehaviorRun {
   tests: AgentTest[];
   createdAt: string;
   calls: BehaviorCall[];
+  /** Set when the run executes a prepared trial manifest: its sources, configuration and scenario come from that manifest. */
+  manifestId?: string;
+  /** How a manifest run reaches the model: a CLI agent reading AGENTS.md, or an API call with the version as system instruction. */
+  route?: 'cli' | 'api';
 }
 /** An app-run test applies only to the same documents and bytes, in the same A-to-B order. */
 export function behaviorMatches(run: BehaviorRun, change: Pick<RecordedChange, 'workspaceId' | 'left' | 'right'>) {
