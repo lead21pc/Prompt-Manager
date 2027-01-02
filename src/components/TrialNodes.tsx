@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 import type { TrialConfigInput, TrialManifest } from '../trial-types';
 import type { BehaviorCall } from '../agent-tests';
 import { TEST_LIMITS } from '../agent-tests';
 import { runDone, runOrder } from '../sessions/trial-session';
 import { PLATFORMS } from '../instruction-platforms';
+import { request } from '../api';
+import { isUsable } from './PromptAIIntegration';
+import type { AIIntegrationState, AIProviderConfig } from '../types';
 import '../trial.css';
 
 function Status() {
@@ -32,6 +35,68 @@ function Status() {
         </small>
       )}
     </>
+  );
+}
+// Tools a behaviour run can start: the same three the server accepts for the CLI route.
+const RUN_TOOLS = ['claude-cli', 'codex-cli', 'agy-cli'];
+/** The provider of a configuration, picked from what AI settings know, with the state of each so a person sees why a run may be refused. */
+function ProviderField({
+  route,
+  value,
+  change,
+}: {
+  route: 'cli' | 'api';
+  value: string;
+  change: (provider: string, defaultModel?: string) => void;
+}) {
+  const { L } = useWorkspaceSession();
+  const [state, setState] = useState<AIIntegrationState | null>(null);
+  useEffect(() => {
+    let live = true;
+    request<AIIntegrationState>('/api/ai/state').then(
+      s => {
+        if (live) setState(s);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [route]);
+  const choices = Object.values(state?.providers || {}).filter(p =>
+    route === 'cli' ? RUN_TOOLS.includes(p.id) : !p.id.endsWith('-cli'),
+  );
+  const note = (p: AIProviderConfig) =>
+    isUsable(p)
+      ? ''
+      : !p.enabled
+        ? L(' · chưa bật', ' · not turned on')
+        : route === 'cli'
+          ? L(' · chưa cài', ' · not installed')
+          : L(' · chưa có key', ' · no key');
+  return (
+    <label>
+      {L('Provider', 'Provider')}
+      <select
+        aria-label={L('Provider phiên thử', 'Trial provider')}
+        value={value}
+        onChange={e => change(e.target.value, state?.providers[e.target.value]?.defaultModel)}
+      >
+        <option value="">{L('Chọn provider', 'Choose a provider')}</option>
+        {choices.map(p => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+            {note(p)}
+          </option>
+        ))}
+        {value && !choices.some(p => p.id === value) && (
+          <option value={value}>
+            {value}
+            {state ? L(' · không có trong Cài đặt AI', ' · not in AI settings') : ''}
+          </option>
+        )}
+      </select>
+    </label>
   );
 }
 export function ConfigNode() {
@@ -105,14 +170,13 @@ export function ConfigNode() {
         </label>
         {v.kind === 'agents' ? (
           <>
-            <label>
-              Provider ID
-              <input
-                value={v.provider}
-                placeholder={L('ID từ Cài đặt AI', 'ID from AI settings')}
-                onChange={e => m.patchConfig({ provider: e.target.value })}
-              />
-            </label>
+            <ProviderField
+              route={v.route === 'cli' ? 'cli' : 'api'}
+              value={v.provider}
+              change={(provider, defaultModel) =>
+                m.patchConfig({ provider, ...(defaultModel && !v.model.trim() ? { model: defaultModel } : {}) })
+              }
+            />
             <label>
               {L('Model phiên thử', 'Trial model')}
               <input value={v.model} onChange={e => m.patchConfig({ model: e.target.value })} />

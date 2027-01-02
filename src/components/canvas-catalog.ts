@@ -38,10 +38,28 @@ export const CATALOG: ModuleKind[] = [
   'scenario',
 ];
 export const TEMPLATES = [
-  ['write', 'Soạn văn bản', 'Write text'],
-  ['compare', 'So sánh · hai phía', 'Compare · two sides'],
-  ['quad', 'So sánh · 2×2', 'Compare · 2×2'],
-  ['testing', 'Chuẩn bị phiên thử', 'Prepare a trial'],
+  ['write', 'Soạn văn bản', 'Write text', 'Một module Soạn.', 'One Write module.'],
+  [
+    'compare',
+    'So sánh · hai phía',
+    'Compare · two sides',
+    'Hai nguồn A và B nối vào một module So sánh.',
+    'Sources A and B wired to a Compare module.',
+  ],
+  [
+    'quad',
+    'So sánh · 2×2',
+    'Compare · 2×2',
+    'Như hai phía, thêm hai khung phần bớt của A và phần thêm của B.',
+    'Like two sides, plus panes for what A lost and what B added.',
+  ],
+  [
+    'testing',
+    'Chuẩn bị phiên thử',
+    'Prepare a trial',
+    'Nguồn A, B, cấu hình chạy và tình huống nối vào Testing. Chạy được AGENTS.md qua CLI hoặc API.',
+    'Sources A and B, a run configuration and a scenario wired to Testing. Runs AGENTS.md through a CLI or an API.',
+  ],
 ] as const;
 export type Drawer = 'modules' | 'templates' | 'files' | 'home' | 'set' | 'lib' | 'log' | 'plug' | null;
 export type AddMenu = {

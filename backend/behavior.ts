@@ -188,13 +188,13 @@ export class BehaviorStore {
     if (effort !== undefined && !EFFORTS.includes(effort)) invalid('Mức reasoning không hợp lệ.');
     if (route === 'cli') {
       if (!BEHAVIOR_TOOLS.includes(provider))
-        invalid('Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Sửa Provider ID trong cấu hình.');
+        invalid('Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Chọn lại provider trong cấu hình.');
       if (!findCli(provider)) invalid(`Không tìm thấy công cụ ${provider} trên máy này.`);
     } else {
       const settings = this.aiState().providers[provider],
         key = settings?.apiKey || (provider === 'gemini' ? process.env.GEMINI_API_KEY : '');
       if (isCli(provider) || !settings)
-        invalid(`Provider ${provider} không có trong Cài đặt AI. Sửa Provider ID trong cấu hình.`);
+        invalid(`Provider ${provider} không có trong Cài đặt AI. Chọn lại provider trong cấu hình.`);
       if (settings.enabled === false) invalid(`Provider ${provider} đang tắt trong Cài đặt AI.`);
       if (!['lmstudio', 'ollama'].includes(provider) && (!key || key === 'not-needed'))
         invalid(`Provider ${provider} chưa có API key.`);

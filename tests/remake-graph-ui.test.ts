@@ -169,7 +169,7 @@ test(
       await focusModule(page, 'config');
       const config = moduleView(page, 'config');
       await config.getByLabel('Tên cấu hình', { exact: true }).fill('Independent config');
-      await config.getByLabel('Provider ID', { exact: true }).fill('codex');
+      await config.getByLabel('Provider phiên thử', { exact: true }).selectOption('codex-cli');
       await config.getByLabel('Model phiên thử', { exact: true }).fill('fixture');
       await config.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click();
       await config.getByRole('status').waitFor();

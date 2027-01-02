@@ -33,13 +33,13 @@ const TABLE: [vi: string, en: string][] = [
     'Only AGENTS.md configurations run, through a CLI or an API; browser routes are not available yet.',
   ],
   [
-    'Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Sửa Provider ID trong cấu hình.',
-    'The CLI route runs only with claude-cli, codex-cli or agy-cli. Change the provider ID in the configuration.',
+    'Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Chọn lại provider trong cấu hình.',
+    'The CLI route runs only with claude-cli, codex-cli or agy-cli. Choose another provider in the configuration.',
   ],
   ['Không tìm thấy công cụ {} trên máy này.', 'The tool {} was not found on this computer.'],
   [
-    'Provider {} không có trong Cài đặt AI. Sửa Provider ID trong cấu hình.',
-    'Provider {} is not in AI settings. Change the provider ID in the configuration.',
+    'Provider {} không có trong Cài đặt AI. Chọn lại provider trong cấu hình.',
+    'Provider {} is not in AI settings. Choose another provider in the configuration.',
   ],
   ['Provider {} đang tắt trong Cài đặt AI.', 'Provider {} is turned off in AI settings.'],
   ['Provider {} chưa có API key.', 'Provider {} has no API key.'],

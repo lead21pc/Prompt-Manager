@@ -43,7 +43,7 @@ test(
       const one = await addModule(page, 'config'),
         first = moduleView(page, one);
       await first.getByLabel('Tên cấu hình', { exact: true }).fill('Original');
-      await first.getByLabel('Provider ID', { exact: true }).fill('codex');
+      await first.getByLabel('Provider phiên thử', { exact: true }).selectOption('codex-cli');
       await first.getByLabel('Model phiên thử', { exact: true }).fill('fixture');
       await first.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click();
       await first.getByRole('status').waitFor();
