@@ -34,8 +34,74 @@ const short = (text: string) => {
   return t.length > 28 ? `${t.slice(0, 27)}…` : t;
 };
 
+/** How strongly a rule binds, lowest first: it allows, it recommends, it requires. Only words of one of these levels count. */
+const LEVELS: RegExp[] = [
+  /(?<![\p{L}\p{N}])(may|can|could|might|optional(?:ly)?|có thể|được phép|tùy chọn)(?! not| ?n't)(?![\p{L}\p{N}])/giu,
+  /(?<![\p{L}\p{N}])(should(?: not)?|shouldn't|prefer(?:ably)?|recommended|nên|không nên|khuyến khích)(?![\p{L}\p{N}])/giu,
+  /(?<![\p{L}\p{N}])(must(?: not)?|mustn't|shall(?: not)?|never|always|required?|forbidden|do not|don't|không bao giờ|luôn(?: luôn)?|phải|không được|bắt buộc|cấm|tuyệt đối)(?![\p{L}\p{N}])/giu,
+];
+/** Words that carve an exception out of a rule, and words that put a condition on it. */
+const EXCEPTION =
+  /(?<![\p{L}\p{N}])(unless|except(?: when| if)?|other than|trừ khi|trừ phi|ngoại trừ|trừ trường hợp)(?![\p{L}\p{N}])/giu;
+const CONDITION = /(?<![\p{L}\p{N}])(only if|only when|if|when|whenever|nếu|khi)(?![\p{L}\p{N}])/giu;
+const found = (pattern: RegExp, text: string) => [...text.matchAll(pattern)].map(m => m[1].toLowerCase());
+/** The level of a rule and its strongest word, then its exceptions and conditions. */
+function shape(text = '') {
+  let level = 0,
+    word = '';
+  LEVELS.forEach((pattern, i) => {
+    const hit = found(pattern, text)[0];
+    if (hit) [level, word] = [i + 1, hit];
+  });
+  const exceptions = found(EXCEPTION, text),
+    // "trừ khi" and "except when" hold a condition word of their own, so exceptions are taken out first.
+    conditions = found(CONDITION, text.replace(EXCEPTION, ' '));
+  return { level, word, exceptions, conditions };
+}
+/** What a rewording does to the reach of a rule, when the words show it. Both texts must state a level for a level change. */
+export function reach(oldText = '', newText = ''): { reason: Pair; score: number } | null {
+  const a = shape(oldText),
+    b = shape(newText);
+  const gained = (x: string[], y: string[]) => y.find(w => !x.includes(w)),
+    addedException = gained(a.exceptions, b.exceptions),
+    droppedException = gained(b.exceptions, a.exceptions);
+  if (addedException)
+    return {
+      score: 3,
+      reason: [`Đổi · thêm ngoại lệ “${addedException}”`, `Changed · adds the exception “${addedException}”`],
+    };
+  if (droppedException)
+    return {
+      score: 3,
+      reason: [`Đổi · bỏ ngoại lệ “${droppedException}”`, `Changed · drops the exception “${droppedException}”`],
+    };
+  if (a.level && b.level && a.level > b.level)
+    return {
+      score: 3,
+      reason: [`Đổi · hạ độ mạnh “${a.word}” thành “${b.word}”`, `Changed · weaker, “${a.word}” to “${b.word}”`],
+    };
+  const addedCondition = gained(a.conditions, b.conditions),
+    droppedCondition = gained(b.conditions, a.conditions);
+  if (addedCondition)
+    return {
+      score: 3,
+      reason: [`Đổi · thêm điều kiện “${addedCondition}”`, `Changed · adds the condition “${addedCondition}”`],
+    };
+  if (droppedCondition)
+    return {
+      score: 3,
+      reason: [`Đổi · bỏ điều kiện “${droppedCondition}”`, `Changed · drops the condition “${droppedCondition}”`],
+    };
+  if (a.level && b.level && a.level < b.level)
+    return {
+      score: 2,
+      reason: [`Đổi · nâng độ mạnh “${a.word}” thành “${b.word}”`, `Changed · stronger, “${a.word}” to “${b.word}”`],
+    };
+  return null;
+}
+
 export type Review = { difference: Difference; reason: Pair };
-/** What a person should read first: rules gone or reworded around a word such as "never", "only" or "must", then other lost and reworded rules. */
+/** What a person should read first: rules gone, reworded around a word such as "never", "only" or "must", or reworded to reach less or more far (an exception, a condition, a weaker or stronger word), then other lost and reworded rules. */
 export function reviewFirst(list: Difference[], keep = 5): Review[] {
   const scored = list.flatMap((d, index) => {
     if (d.kind === 'lost') {
@@ -81,10 +147,22 @@ export function reviewFirst(list: Difference[], keep = 5): Review[] {
             : from
               ? [`Đổi · bỏ “${from}”`, `Changed · drops “${from}”`]
               : [`Đổi · thêm “${to}”`, `Changed · adds “${to}”`];
-      return [{ d, index, score: touched ? 3 : 1, reason }];
+      const shifted = reach(d.oldText, d.newText);
+      return [shifted ? { d, index, ...shifted } : { d, index, score: touched ? 3 : 1, reason }];
     }
     if (d.kind === 'added') {
-      const word = strong(d.newText)[0];
+      // A new sentence with an exception may be an old rule that now reaches less far, so it is read before other new rules.
+      const exception = shape(d.newText).exceptions[0],
+        word = strong(d.newText)[0];
+      if (exception)
+        return [
+          {
+            d,
+            index,
+            score: 2,
+            reason: [`Thêm · có ngoại lệ “${exception}”`, `Added · has the exception “${exception}”`] as Pair,
+          },
+        ];
       return word ? [{ d, index, score: 1, reason: [`Thêm · có “${word}”`, `Added · says “${word}”`] as Pair }] : [];
     }
     return [];
