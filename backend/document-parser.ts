@@ -9,10 +9,13 @@ export function parseSource(source: string, type: WorkspaceDocument['type']): Pa
   if (type === 'markdown') {
     const entries: ParsedDocument['entries'] = [];
     const stack: { level: number; index: number }[] = [];
-    function text(node: any): string { return node.value ?? node.alt ?? node.children?.map(text).join('') ?? ''; }
+    function text(node: any): string {
+      return node.value ?? node.alt ?? node.children?.map(text).join('') ?? '';
+    }
     function visit(node: any) {
       if (node.type === 'heading') {
-        const level = node.depth, start = node.position.start.line;
+        const level = node.depth,
+          start = node.position.start.line;
         while (stack.length && stack.at(-1)!.level >= level) entries[stack.pop()!.index].endLine = start - 1;
         const title = text(node);
         entries.push({ path: title, title, line: start, endLine: lines.length, parent: stack.at(-1)?.index });
@@ -32,10 +35,27 @@ export function parseSource(source: string, type: WorkspaceDocument['type']): Pa
   function visit(node: any, keyPath: string, parent?: number, keyStart?: number) {
     if (!node) return;
     const range = node.range || [0, 0];
-    const title = isMap(node) ? keyPath : isSeq(node) ? keyPath : `${keyPath}: ${String(node.value ?? node.source ?? '')}`;
+    const title = isMap(node)
+      ? keyPath
+      : isSeq(node)
+        ? keyPath
+        : `${keyPath}: ${String(node.value ?? node.source ?? '')}`;
     const index = entries.length;
-    entries.push({ path: keyPath, title, line: counter.linePos(keyStart ?? range[0]).line, endLine: counter.linePos(range[1]).line, parent });
-    if (isMap(node)) for (const pair of node.items) visit(pair.value, keyPath ? `${keyPath}.${String((pair.key as any)?.value)}` : String((pair.key as any)?.value), index, (pair.key as any)?.range?.[0]);
+    entries.push({
+      path: keyPath,
+      title,
+      line: counter.linePos(keyStart ?? range[0]).line,
+      endLine: counter.linePos(range[1]).line,
+      parent,
+    });
+    if (isMap(node))
+      for (const pair of node.items)
+        visit(
+          pair.value,
+          keyPath ? `${keyPath}.${String((pair.key as any)?.value)}` : String((pair.key as any)?.value),
+          index,
+          (pair.key as any)?.range?.[0],
+        );
     if (isSeq(node)) node.items.forEach((item, i) => visit(item, `${keyPath}[${i}]`, index));
   }
   visit(parsed.contents, '');

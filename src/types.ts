@@ -1,4 +1,11 @@
-export interface ModelConfig { provider?: string; modelName: string; temperature?: number; maxOutputTokens?: number; topP?: number; effort?: string }
+export interface ModelConfig {
+  provider?: string;
+  modelName: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  topP?: number;
+  effort?: string;
+}
 export interface AIProviderConfig {
   id: string;
   name: string;

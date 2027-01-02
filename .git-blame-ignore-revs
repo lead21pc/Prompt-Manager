@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by git blame on GitHub and by git blame --ignore-revs-file .git-blame-ignore-revs
+# style: format every source file with prettier
+a70cc7d9150d97071f53f7c42cb6855b24d9f03d

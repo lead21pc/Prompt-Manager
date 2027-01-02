@@ -4,8 +4,17 @@ import { useSessionState } from './session-state';
 export type Answer = { ok: boolean; note: string; of?: string };
 export type Answers = Record<string, Answer>;
 const read = (key: string): Answers => {
-  try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return Object.fromEntries(Object.entries(value).filter(([, a]: any) => typeof a?.ok === 'boolean' && typeof a.note === 'string' && (a.of === undefined || typeof a.of === 'string'))) as Answers; }
-  catch { return {}; }
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '{}');
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        ([, a]: any) =>
+          typeof a?.ok === 'boolean' && typeof a.note === 'string' && (a.of === undefined || typeof a.of === 'string'),
+      ),
+    ) as Answers;
+  } catch {
+    return {};
+  }
 };
 export function useManualCheckSession(key: string) {
   const [answers, setAnswers] = useSessionState<Answers>(key, () => read(key));
