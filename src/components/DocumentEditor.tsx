@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 import { usePlugins } from '../plugin-host';
 import { live } from '../plugin-types';
@@ -7,13 +7,14 @@ import { UiError, setSettings } from '../settings';
 import { structureSummary } from '../verification';
 import type { TextSelection } from '../operation-types';
 import RecoveryPanel from './RecoveryPanel';
+import { PhysicalDiff } from './PhysicalDiff';
 import ExportPanel from './ExportPanel';
 import PluginFrame from './PluginFrame';
 import SidePane from './PromptTools';
 import { api } from '../api';
 import { AREAS } from '../settings';
 import { KINDS } from '../document-kind';
-import type { WorkspaceDocument } from '../workspace-types';
+import type { DocumentComparison, WorkspaceDocument } from '../workspace-types';
 const CARET = 'pm-caret',
   normalized = (text: string) => text.replace(/\r\n/g, '\n');
 export default function DocumentEditor() {
@@ -59,6 +60,33 @@ export default function DocumentEditor() {
   } = useWorkspaceSession();
   const editor = useRef<HTMLTextAreaElement>(null),
     panels = usePlugins().plugins.filter(p => live(p, 'panel'));
+  const [changes, setChanges] = useState(false),
+    [changesDiff, setChangesDiff] = useState<DocumentComparison | null>(null);
+  useEffect(() => setChanges(false), [opened?.document.id]);
+  const showChanges = changes && dirty && !!opened && !!draft;
+  // What the draft changes in the file as it was opened, worked out again a moment after typing stops.
+  useEffect(() => {
+    setChangesDiff(null);
+    if (!showChanges) return;
+    let live = true;
+    const timer = setTimeout(
+      () =>
+        api<DocumentComparison>('/diff', {
+          left: { kind: 'text', text: opened!.content },
+          right: { kind: 'text', text: draft!.content },
+        }).then(
+          d => {
+            if (live) setChangesDiff(d);
+          },
+          () => undefined,
+        ),
+      300,
+    );
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [showChanges, opened?.content, draft?.content]);
   const empty = (
     <p className="pad">
       {L('Chọn tài liệu hoặc nối nguồn vào module Soạn.', 'Choose a document or connect a source to the Write module.')}
@@ -137,7 +165,16 @@ export default function DocumentEditor() {
       {!opened || !draft ? (
         empty
       ) : (
-        <div className="stack">
+        <div
+          className="stack"
+          onKeyDown={e => {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!busy) void saveFile();
+            }
+          }}
+        >
           <div className="head bare">
             {workbench === 'simple' && (
               <button onClick={() => toAdvanced('document')}>{L('Mở trong Advanced', 'Open in Advanced')}</button>
@@ -208,7 +245,12 @@ export default function DocumentEditor() {
                 {L('Xuất…', 'Export…')}
               </button>
             )}
-            <button className="go" disabled={busy} onClick={() => void saveFile()}>
+            <button
+              className="go"
+              disabled={busy}
+              title={L('Lưu file (Ctrl+S)', 'Save file (Ctrl+S)')}
+              onClick={() => void saveFile()}
+            >
               {L('Lưu file', 'Save file')}
             </button>
           </div>
@@ -283,6 +325,11 @@ export default function DocumentEditor() {
                     ? L('Lưu trước rồi mới kiểm tra được một đoạn.', 'Save first to check a passage.')
                     : L('Bôi đen một đoạn để kiểm tra riêng.', 'Select a passage to check it alone.')}
                 </small>
+                {dirty && (
+                  <button aria-pressed={showChanges} onClick={() => setChanges(!changes)}>
+                    {L('Thay đổi chưa lưu', 'Unsaved changes')}
+                  </button>
+                )}
                 <button
                   disabled={dirty || !pendingSelection}
                   onClick={() => (sendToAudit ? sendToAudit() : setSettings({ tab: 'audit' }))}
@@ -299,6 +346,30 @@ export default function DocumentEditor() {
               goLine={line => goLine(line, draft.content)}
             />
           </div>
+          {showChanges && (
+            <section className="box" aria-label={L('Thay đổi chưa lưu', 'Unsaved changes')}>
+              <div className="bar">
+                <strong>{L('Thay đổi chưa lưu', 'Unsaved changes')}</strong>
+                <small>
+                  {external
+                    ? L(
+                        'So với file lúc bạn mở nó. File trên đĩa đã đổi từ đó; lưu sẽ kiểm tra xung đột.',
+                        'Against the file as you opened it. The file on disk has changed since; saving will check for a conflict.',
+                      )
+                    : L(
+                        'So với file trên đĩa. Chưa có gì được ghi ra file.',
+                        'Against the file on disk. Nothing has been written to the file yet.',
+                      )}
+                </small>
+              </div>
+              {changesDiff && (
+                <PhysicalDiff
+                  diff={changesDiff}
+                  heads={[<p key="a">{L('File đã mở', 'File as opened')}</p>, <p key="b">{L('Bản nháp', 'Draft')}</p>]}
+                />
+              )}
+            </section>
+          )}
           {panels.map(p => (
             <PluginFrame key={p.manifest.id} plugin={p} point="panel" />
           ))}
