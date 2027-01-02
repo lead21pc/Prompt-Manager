@@ -106,7 +106,7 @@ function AppView() {
             <header className="canvas-chrome">
               <div id="logo">
                 <b>PM</b>
-                <strong>PromptManager</strong>
+                <strong>Capability-PromptManager</strong>
               </div>
               <span>{L('Xưởng tự do', 'Free canvas studio')}</span>
               <small title={workspaces.find(w => w.id === active)?.rootPath}>

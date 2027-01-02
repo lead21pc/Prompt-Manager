@@ -53,7 +53,7 @@
   "description": "Local document workspace and prompt manager",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lead21pc/Prompt-Manager.git"
+    "url": "https://github.com/lead21pc/Capability-PromptManager.git"
   },
   "author": "Sheeplark",
   "main": "desktop-dist/main.cjs"

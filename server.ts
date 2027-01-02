@@ -318,7 +318,7 @@ export async function startServer(options: { port?: number; distPath?: string; s
     void vite?.close();
   });
   console.log(
-    `[Prompt Manager Server] Booted successfully on http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`,
+    `[Capability-PromptManager Server] Booted successfully on http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`,
   );
   return server;
 }

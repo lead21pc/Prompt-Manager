@@ -1,9 +1,9 @@
-# Prompt Manager
+# Capability-PromptManager
 
 **Write, compare, test and version the instructions you give to AI: custom instructions, prompts and agent rule files such as `AGENTS.md`. A local-first desktop app for Windows, open source, with optional AI.**
 
-[![Test](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml/badge.svg)](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml)
-[![Latest release](https://img.shields.io/github/v/release/lead21pc/Prompt-Manager?sort=semver&display_name=tag)](https://github.com/lead21pc/Prompt-Manager/releases/latest)
+[![Test](https://github.com/lead21pc/Capability-PromptManager/actions/workflows/test.yml/badge.svg)](https://github.com/lead21pc/Capability-PromptManager/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/lead21pc/Capability-PromptManager?sort=semver&display_name=tag)](https://github.com/lead21pc/Capability-PromptManager/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js 22.13 or later](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
@@ -20,7 +20,7 @@ English · [Tiếng Việt](README.vi.md)
 
 A set of instructions grows through many small edits. After a while it is hard to say which version is in use, what an edit removed, and whether a shorter wording still asks for the same thing. A plain text diff does not answer that: it marks every reworded sentence as deleted and added.
 
-Prompt Manager treats instructions as something you engineer:
+Capability-PromptManager treats instructions as something you engineer:
 
 - **Every version is kept** with its exact text and SHA-256, and you can see which one it came from.
 - **A change is described by the rule it affects**, with the two full texts as evidence.
@@ -36,7 +36,7 @@ Prompt Manager treats instructions as something you engineer:
 
 Switch at any time from the top bar. Each side keeps its own place; **Open in Advanced** and **Open in Simple** carry a specific file or A/B pair across.
 
-Both workbenches ship together under one version number. Simple is the tabbed app of 0.5.0, kept as it was; Advanced is new in 0.6.0. If you want the tabbed app on its own, [v0.5.0](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.5.0) stays available.
+Both workbenches ship together under one version number. Simple is the tabbed app of 0.5.0, kept as it was; Advanced is new in 0.6.0. If you want the tabbed app on its own, [v0.5.0](https://github.com/lead21pc/Capability-PromptManager/releases/tag/v0.5.0) stays available.
 
 ## Features
 
@@ -68,14 +68,14 @@ Both workbenches ship together under one version number. Simple is the tabbed ap
 
 **Requirements:** Windows x64, [Node.js](https://nodejs.org) 22.13 or later with npm, and an internet connection the first time, to download dependencies and Electron. Git is needed only to install with `git clone`.
 
-1. Download **Source code (zip)** from the [latest release](https://github.com/lead21pc/Prompt-Manager/releases/latest) and unzip it, or clone the release tag:
+1. Download **Source code (zip)** from the [latest release](https://github.com/lead21pc/Capability-PromptManager/releases/latest) and unzip it, or clone the release tag:
 
    ```powershell
-   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
-   cd PromptManager
+   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Capability-PromptManager.git Capability-PromptManager
+   cd Capability-PromptManager
    ```
 
-2. Open `PromptManager.bat`. The first start installs dependencies from the lockfile and builds the app, which can take a few minutes. Later starts rebuild only what changed.
+2. Open `Capability-PromptManager.bat` (`PromptManager.bat` in v0.6.0). The first start installs dependencies from the lockfile and builds the app, which can take a few minutes. Later starts rebuild only what changed.
 
 To run the steps by hand:
 
@@ -128,7 +128,7 @@ Every pull request runs type checking, 140 backend tests, 46 browser tests and 1
 - Test drive instructions in a browser.
 - An installer for people without Node.js.
 
-Ideas and bug reports are welcome in [issues](https://github.com/lead21pc/Prompt-Manager/issues).
+Ideas and bug reports are welcome in [issues](https://github.com/lead21pc/Capability-PromptManager/issues).
 
 ## Contributing
 

@@ -350,14 +350,14 @@ Bản tích hợp 0.6.0 hiển thị version và hai nền Simple/Advanced, như
 - your copy has commits that GitHub does not: you made your own changes, so merge them yourself;
 - the folder is not a Git checkout, or its branch follows nothing.
 
-After updating, close the app and open `Prompt Manager.bat` again; it installs and builds what changed. Your data is outside the source folder and is not touched. A copy downloaded as a ZIP cannot update itself: the panel shows the newest release on GitHub with a link to download it.
+After updating, close the app and open `Capability-PromptManager.bat` again; it installs and builds what changed. Your data is outside the source folder and is not touched. A copy downloaded as a ZIP cannot update itself: the panel shows the newest release on GitHub with a link to download it.
 
 ## Desktop troubleshooting
 
 - The desktop backend uses `127.0.0.1:43128`. If that port is occupied, the app reports an error and exits; close the conflicting process before retrying.
 - An unavailable user-data directory or backend failure produces an error dialog. Inspect `desktop.log` in the selected user-data directory.
 - A backend crash is not automatically restarted. Close and reopen the app after resolving the cause.
-- If `PromptManager.bat` stops, its window stays open with the reason: Node.js missing or too old, no connection for the first download, a build error, or the app being open while its source changed.
+- If `Capability-PromptManager.bat` stops, its window stays open with the reason: Node.js missing or too old, no connection for the first download, a build error, or the app being open while its source changed.
 - To force a clean start, close the app, delete `node_modules`, `dist`, and `desktop-dist` in the source folder, and open the `.bat` file again. Your data is not in that folder.
 
-For unresolved problems, open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with sanitized reproduction details.
+For unresolved problems, open an [issue](https://github.com/lead21pc/Capability-PromptManager/issues) with sanitized reproduction details.

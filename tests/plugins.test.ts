@@ -83,7 +83,7 @@ test('plugins: installed off with nothing allowed, each permission given on its 
   const page = store.frame('outline-check');
   assert.match(page, /^<!doctype html><meta charset="utf-8"><script>\(\(\) => \{/);
   assert.match(page, /window\.pm = Object\.freeze/);
-  assert.match(page, /Sample plugin for Prompt Manager/);
+  assert.match(page, /Sample plugin for Capability-PromptManager/);
   assert.match(FRAME_POLICY, /^sandbox allow-scripts; default-src 'none';/);
   assert.doesNotMatch(FRAME_POLICY, /allow-same-origin|connect-src/);
 

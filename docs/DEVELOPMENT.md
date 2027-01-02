@@ -7,8 +7,8 @@
 Use Node.js 22.13.0 or later with `node:sqlite`, npm, and Git. Windows is the qualified desktop target. The checked-in `package-lock.json` is the dependency baseline.
 
 ```powershell
-git clone --branch v0.6.0 https://github.com/lead21pc/Prompt-Manager.git PromptManager
-cd PromptManager
+git clone --branch v0.6.0 https://github.com/lead21pc/Capability-PromptManager.git Capability-PromptManager
+cd Capability-PromptManager
 npm ci
 ```
 
@@ -76,7 +76,7 @@ npm run test:desktop
 
 | Command | Scope and prerequisites |
 | --- | --- |
-| `node desktop/launch.mjs --check` | Installs and builds when needed, as `PromptManager.bat` does, without opening the window. |
+| `node desktop/launch.mjs --check` | Installs and builds when needed, as `Capability-PromptManager.bat` does, without opening the window. |
 | `npm run format`, `npm run format:check` | Prettier for `.ts`, `.tsx` and `.mjs` files, with the settings in `.prettierrc.json`; CI fails when a file is not formatted. |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
 | `npm test` | Backend tests, including documents, versions, sections, and messages: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
@@ -96,7 +96,7 @@ For a manual native-picker check, start the desktop app with a temporary data di
 
 ## Launcher
 
-The app is distributed as source; there is no `.exe` build. `PromptManager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
+The app is distributed as source; there is no `.exe` build. `Capability-PromptManager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
 
 - compares the content of `package-lock.json` with `node_modules/.prompt-manager` and runs `npm ci` when they differ;
 - compares the content of the source files with `desktop-dist/.source` and runs both builds when they differ;
@@ -176,4 +176,4 @@ Use a focused branch or fork for a pull request. Describe the concrete problem a
 
 Keep observed diff facts, AI interpretations, predictions, and runtime verification distinct. Manual changelog use must remain available without a provider. Changes to persistence should test migration and historical evidence resolution, not just successful startup.
 
-For substantial architecture or feature proposals, open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) first. Use sanitized fixtures and logs; contributions should not depend on access to private documents or a maintainer's API key.
+For substantial architecture or feature proposals, open an [issue](https://github.com/lead21pc/Capability-PromptManager/issues) first. Use sanitized fixtures and logs; contributions should not depend on access to private documents or a maintainer's API key.

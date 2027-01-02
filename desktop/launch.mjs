@@ -1,4 +1,4 @@
-// What "PromptManager.bat" runs: make sure the libraries and the build match this checkout, then open the window.
+// What "Capability-PromptManager.bat" runs: make sure the libraries and the build match this checkout, then open the window.
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -74,8 +74,8 @@ const install = read(installed) !== libraries,
   build = install || read(built) !== source || !fs.existsSync(path.join('dist', 'index.html'));
 if (build && (await running()))
   stop(
-    'Code đã đổi nhưng app đang mở. Hãy đóng PromptManager rồi chạy lại file này.',
-    'The code has changed but the app is open. Close PromptManager, then run this file again.',
+    'Code đã đổi nhưng app đang mở. Hãy đóng Capability-PromptManager rồi chạy lại file này.',
+    'The code has changed but the app is open. Close Capability-PromptManager, then run this file again.',
   );
 if (install) {
   say(

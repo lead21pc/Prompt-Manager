@@ -90,14 +90,14 @@ export default function SimpleShell({
   return (
     <>
       <div className="workbench-chrome">
-        <strong>PromptManager</strong>
+        <strong>Capability-PromptManager</strong>
         <WorkbenchControls onNewBoard={onNewBoard} />
       </div>
       <aside id="rail">
         <div id="logo">
-          Prompt
+          Capability
           <br />
-          <b>Manager</b>
+          <b>PromptManager</b>
         </div>
         <nav aria-label={L('Phần việc', 'Sections')}>
           {TABS.filter(t => !hide.includes(t)).map(t => (

@@ -246,7 +246,7 @@ export function codexHome(
     // TOML basic strings take JSON's escapes, which covers the backslashes of a Windows path.
     // Apps and plugins are the connectors of the person's ChatGPT account: they reach files outside the sandbox and add their tools to every call.
     const config = [
-      '# Written by Prompt Manager for its own Codex calls. Your own Codex setup is not used here.',
+      '# Written by Capability-PromptManager for its own Codex calls. Your own Codex setup is not used here.',
       '[features]',
       'apps = false',
       'plugins = false',
@@ -266,7 +266,7 @@ export function codexHome(
     write(
       path.join(home, 'rules', 'default.rules'),
       [
-        '# Written by Prompt Manager: the only commands its Codex calls may run, all of them reading.',
+        '# Written by Capability-PromptManager: the only commands its Codex calls may run, all of them reading.',
         ...READ_COMMANDS.map(command => `prefix_rule(pattern=[${JSON.stringify(command)}], decision="allow")`),
         '',
       ].join('\n'),
