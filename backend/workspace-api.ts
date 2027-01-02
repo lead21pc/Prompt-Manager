@@ -87,17 +87,23 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
       .then(entry => res.status(201).json(entry))
       .catch(next);
   });
-  router.post('/behavior/runs', (req, res) => res.status(201).json(new BehaviorStore(store).create(req.body)));
+  router.post('/behavior/runs', (req, res) => res.status(201).json(new BehaviorStore(store, aiState).create(req.body)));
   router.get('/behavior/runs', (req, res) =>
     res.json(
-      new BehaviorStore(store).runs(
+      new BehaviorStore(store, aiState).runs(
         String(req.query.workspaceId || ''),
         req.query.left ? String(req.query.left) : undefined,
         req.query.right ? String(req.query.right) : undefined,
       ),
     ),
   );
-  router.get('/behavior/runs/:id', (req, res) => res.json(new BehaviorStore(store).run(req.params.id)));
+  router.post('/workspaces/:id/studio/runs', (req, res) =>
+    res.status(201).json(new BehaviorStore(store, aiState).fromManifest(req.params.id, req.body)),
+  );
+  router.get('/workspaces/:id/studio/manifests/:manifestId/runs', (req, res) =>
+    res.json(new BehaviorStore(store, aiState).manifestRuns(req.params.id, req.params.manifestId)),
+  );
+  router.get('/behavior/runs/:id', (req, res) => res.json(new BehaviorStore(store, aiState).run(req.params.id)));
   // One agent at a time: each call copies a folder and may run for minutes. Closing the request stops the agent.
   let calling = false;
   router.post('/behavior/runs/:id/calls', (req, res, next) => {
@@ -110,7 +116,7 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
     res.on('close', () => {
       if (!res.writableEnded) stop.abort();
     });
-    void new BehaviorStore(store)
+    void new BehaviorStore(store, aiState)
       .call(req.params.id, req.body, stop.signal)
       .then(call => res.json(call))
       .catch(next)

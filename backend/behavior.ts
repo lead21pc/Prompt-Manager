@@ -4,11 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, EFFORTS, removeFolder } from './cli-provider';
+import { AGENTS_FILE, BEHAVIOR_TOOLS, callAgent, EFFORTS, findCli, isCli, removeFolder } from './cli-provider';
+import { callProvider, TRUNCATED_ERROR } from './execution';
+import { TrialStore } from './trial';
 import { WorkspaceError, WorkspaceStore } from './workspace';
-import { judge, TEST_LIMITS } from '../src/agent-tests';
+import { judge, parseCriteria, TEST_LIMITS } from '../src/agent-tests';
 import type { AgentTest, BehaviorCall, BehaviorRun, BehaviorSource, Side } from '../src/agent-tests';
-import type { ComparisonSource } from '../src/workspace-types';
+import type { TrialManifest } from '../src/trial-types';
+import type { AIIntegrationState } from '../src/types';
+import type { ComparisonSource, ComparisonProvenance } from '../src/workspace-types';
 
 const invalid = (message: string): never => {
   throw new WorkspaceError(message);
@@ -127,14 +131,115 @@ function sampleHash(folder: string) {
 }
 
 type Stored = Omit<BehaviorRun, 'calls'> & {
-  leftSource: ComparisonSource;
-  rightSource: ComparisonSource;
+  /** Absent in a manifest run, whose versions are the frozen texts of its manifest. */
+  leftSource?: ComparisonSource;
+  rightSource?: ComparisonSource;
   sampleWorkspaceId: string | null;
   sampleHash?: string;
 };
+const frozen = ({ documentId, relativePath, contentHash, revisionId }: ComparisonProvenance): BehaviorSource => ({
+  documentId,
+  relativePath,
+  contentHash,
+  ...(revisionId ? { revisionId } : {}),
+});
 
 export class BehaviorStore {
-  constructor(readonly store: WorkspaceStore) {}
+  constructor(
+    readonly store: WorkspaceStore,
+    readonly aiState: () => AIIntegrationState = () => ({ providers: {} }),
+  ) {}
+  /** Copies a registered folder once to name and fingerprint it; each call copies it again and must find the same bytes. */
+  private sample(sampleWorkspaceId: string | null) {
+    if (sampleWorkspaceId === null) return { sample: null, fingerprint: undefined };
+    const root = this.store.workspace(sampleWorkspaceId).rootPath,
+      probe = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-sample-'));
+    try {
+      const copied = copySample(root, probe);
+      return { sample: { name: path.basename(root), ...copied }, fingerprint: sampleHash(probe) };
+    } finally {
+      fs.rmSync(probe, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+  private insert(run: Stored) {
+    this.store.db
+      .prepare('INSERT INTO behavior_runs VALUES (?, ?, ?, ?, ?, ?)')
+      .run(run.id, run.workspaceId, run.left.contentHash, run.right.contentHash, JSON.stringify(run), run.createdAt);
+    return this.run(run.id);
+  }
+  /**
+   * Freezes a run of a prepared trial manifest: its two versions, its scenario as the one case, and the route, tool or
+   * provider, model and level of its configuration. The manifest stays as it is. Nothing is sent to a model yet.
+   */
+  fromManifest(workspaceId: string, body: any): BehaviorRun {
+    if (!body || typeof body !== 'object') invalid('Yêu cầu chạy phiên thử không hợp lệ.');
+    const { manifestId, attempts } = body;
+    if (typeof manifestId !== 'string' || !manifestId) invalid('Thiếu manifest.');
+    if (!Number.isInteger(attempts) || attempts < 1 || attempts > TEST_LIMITS.attempts)
+      invalid(`Số lần chạy phải từ 1 đến ${TEST_LIMITS.attempts}.`);
+    const manifest = new TrialStore(this.store).manifest(workspaceId, manifestId),
+      { config, scenario } = manifest;
+    if (config.kind !== 'agents' || (config.route !== 'cli' && config.route !== 'api'))
+      invalid('Chỉ chạy được cấu hình AGENTS.md qua CLI hoặc API; tuyến trình duyệt chưa có.');
+    const route = config.route as 'cli' | 'api',
+      provider = config.provider,
+      model = config.model,
+      effort = config.effort || undefined;
+    if (effort !== undefined && !EFFORTS.includes(effort)) invalid('Mức reasoning không hợp lệ.');
+    if (route === 'cli') {
+      if (!BEHAVIOR_TOOLS.includes(provider))
+        invalid('Tuyến CLI chỉ chạy bằng claude-cli, codex-cli hoặc agy-cli. Sửa Provider ID trong cấu hình.');
+      if (!findCli(provider)) invalid(`Không tìm thấy công cụ ${provider} trên máy này.`);
+    } else {
+      const settings = this.aiState().providers[provider],
+        key = settings?.apiKey || (provider === 'gemini' ? process.env.GEMINI_API_KEY : '');
+      if (isCli(provider) || !settings)
+        invalid(`Provider ${provider} không có trong Cài đặt AI. Sửa Provider ID trong cấu hình.`);
+      if (settings.enabled === false) invalid(`Provider ${provider} đang tắt trong Cài đặt AI.`);
+      if (!['lmstudio', 'ollama'].includes(provider) && (!key || key === 'not-needed'))
+        invalid(`Provider ${provider} chưa có API key.`);
+    }
+    const criteria = parseCriteria(scenario.expected, scenario.name),
+      { sample, fingerprint } = this.sample(
+        route === 'cli' && config.sampleWorkspaceId ? config.sampleWorkspaceId : null,
+      );
+    return this.insert({
+      id: crypto.randomUUID(),
+      workspaceId,
+      manifestId: manifest.id,
+      route,
+      left: frozen(manifest.left.provenance),
+      right: frozen(manifest.right.provenance),
+      sampleWorkspaceId: sample ? config.sampleWorkspaceId : null,
+      ...(fingerprint ? { sampleHash: fingerprint } : {}),
+      setName: manifest.name,
+      setPath: '',
+      sample,
+      provider,
+      model,
+      ...(effort ? { effort } : {}),
+      attempts,
+      tests: [
+        {
+          title: scenario.name.slice(0, TEST_LIMITS.title),
+          task: scenario.task,
+          must: criteria.must,
+          never: criteria.never,
+        },
+      ],
+      createdAt: new Date().toISOString(),
+    });
+  }
+  /** Runs of one manifest, newest first. */
+  manifestRuns(workspaceId: string, manifestId: string): BehaviorRun[] {
+    this.store.workspace(workspaceId);
+    const rows = this.store.db
+      .prepare(
+        "SELECT id FROM behavior_runs WHERE workspaceId=? AND json_extract(data,'$.manifestId')=? ORDER BY createdAt DESC LIMIT 50",
+      )
+      .all(workspaceId, manifestId) as { id: string }[];
+    return rows.map(r => this.run(r.id));
+  }
   /** Freezes the two versions, the cases and the agent of a run. Nothing is sent to the agent yet. */
   create(body: any): BehaviorRun {
     if (!body || typeof body !== 'object') invalid('Yêu cầu test hành vi không hợp lệ.');
@@ -184,20 +289,8 @@ export class BehaviorStore {
     const a = this.side(left, leftHash),
       b = this.side(right, rightHash);
     const workspaceId = this.store.document(b.documentId).workspaceId;
-    let sample: BehaviorRun['sample'] = null,
-      fingerprint: string | undefined;
-    if (sampleWorkspaceId !== null) {
-      const root = this.store.workspace(sampleWorkspaceId).rootPath,
-        probe = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-sample-'));
-      try {
-        const copied = copySample(root, probe);
-        sample = { name: path.basename(root), ...copied };
-        fingerprint = sampleHash(probe);
-      } finally {
-        fs.rmSync(probe, { recursive: true, force: true, maxRetries: 3 });
-      }
-    }
-    const run: Stored = {
+    const { sample, fingerprint } = this.sample(sampleWorkspaceId);
+    return this.insert({
       id: crypto.randomUUID(),
       workspaceId,
       left: a,
@@ -215,11 +308,7 @@ export class BehaviorStore {
       attempts,
       tests: tests.map((t: AgentTest) => ({ title: t.title, task: t.task, must: [...t.must], never: [...t.never] })),
       createdAt: new Date().toISOString(),
-    };
-    this.store.db
-      .prepare('INSERT INTO behavior_runs VALUES (?, ?, ?, ?, ?, ?)')
-      .run(run.id, workspaceId, a.contentHash, b.contentHash, JSON.stringify(run), run.createdAt);
-    return this.run(run.id);
+    });
   }
   private side(source: ComparisonSource, expected: unknown): BehaviorSource {
     const { provenance } = this.store.comparisonSource(source);
@@ -254,11 +343,13 @@ export class BehaviorStore {
       leftHash && rightHash
         ? this.store.db
             .prepare(
-              'SELECT id FROM behavior_runs WHERE workspaceId=? AND leftHash=? AND rightHash=? ORDER BY createdAt DESC LIMIT 20',
+              "SELECT id FROM behavior_runs WHERE workspaceId=? AND leftHash=? AND rightHash=? AND json_extract(data,'$.manifestId') IS NULL ORDER BY createdAt DESC LIMIT 20",
             )
             .all(workspaceId, leftHash, rightHash)
         : this.store.db
-            .prepare('SELECT id FROM behavior_runs WHERE workspaceId=? ORDER BY createdAt DESC LIMIT 50')
+            .prepare(
+              "SELECT id FROM behavior_runs WHERE workspaceId=? AND json_extract(data,'$.manifestId') IS NULL ORDER BY createdAt DESC LIMIT 50",
+            )
             .all(workspaceId)
     ) as { id: string }[];
     return rows.map(r => this.run(r.id));
@@ -277,11 +368,8 @@ export class BehaviorStore {
       attempt > run.attempts
     )
       invalid('Lần gọi test không hợp lệ.');
-    const source = side === 'a' ? run.leftSource : run.rightSource,
-      expected = side === 'a' ? run.left.contentHash : run.right.contentHash;
-    const { content, provenance } = this.store.comparisonSource(source);
-    if (provenance.contentHash !== expected)
-      throw new WorkspaceError('Bản A hoặc B đã thay đổi từ lúc bắt đầu chạy; hãy so sánh lại rồi chạy test mới.', 409);
+    const content = this.content(run, side);
+    if (run.route === 'api') return this.save(id, run, { test, side, attempt }, content, signal);
     // Windows can name the temporary folder by its short 8.3 name; Claude Code then takes every file in it for one outside the project and waits for approval.
     const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-manager-behavior-'))),
       start = performance.now();
@@ -299,34 +387,85 @@ export class BehaviorStore {
         effort: run.effort,
         signal,
       });
-      if (signal?.aborted) invalid('Đã dừng lần gọi test.');
-      const answer = result.success ? result.text.slice(0, 100000) : '';
-      let ok = false,
-        error = result.success ? undefined : result.error;
-      if (result.success)
-        try {
-          ok = judgeAnswer(run.tests[test], answer).ok;
-        } catch (e: any) {
-          error = e.message;
-        }
-      const call: BehaviorCall = {
-        test,
-        side,
-        attempt,
-        ok,
-        answer,
-        ...(error ? { error } : {}),
-        seconds: Math.round((performance.now() - start) / 100) / 10,
-        ...(result.usage?.input !== undefined ? { input: result.usage.input } : {}),
-        ...(result.usage?.output !== undefined ? { output: result.usage.output } : {}),
-        at: new Date().toISOString(),
-      };
-      this.store.db
-        .prepare('INSERT OR REPLACE INTO behavior_calls VALUES (?, ?, ?, ?, ?)')
-        .run(id, test, side, attempt, JSON.stringify(call));
-      return call;
+      return this.record(id, run, { test, side, attempt }, result, start, signal);
     } finally {
       removeFolder(cwd);
     }
+  }
+  /** The text of one version: frozen in the manifest of a manifest run, otherwise the saved source, which must still hold the same bytes. */
+  private content(run: Stored, side: Side) {
+    if (run.manifestId) {
+      const manifest: TrialManifest = new TrialStore(this.store).manifest(run.workspaceId, run.manifestId),
+        frozenSide = side === 'a' ? manifest.left : manifest.right;
+      if (frozenSide.provenance.contentHash !== (side === 'a' ? run.left : run.right).contentHash)
+        throw new WorkspaceError('Manifest của lần chạy không khớp; không chạy tiếp.', 500);
+      return frozenSide.content;
+    }
+    const { content, provenance } = this.store.comparisonSource((side === 'a' ? run.leftSource : run.rightSource)!);
+    if (provenance.contentHash !== (side === 'a' ? run.left : run.right).contentHash)
+      throw new WorkspaceError('Bản A hoặc B đã thay đổi từ lúc bắt đầu chạy; hãy so sánh lại rồi chạy test mới.', 409);
+    return content;
+  }
+  /** An API call with the version as system instruction and the scenario's task as the person's message. */
+  private async save(
+    id: string,
+    run: Stored,
+    at: { test: number; side: Side; attempt: number },
+    content: string,
+    signal?: AbortSignal,
+  ) {
+    const start = performance.now(),
+      result = await callProvider(
+        {
+          modelConfig: { provider: run.provider, modelName: run.model, ...(run.effort ? { effort: run.effort } : {}) },
+          systemInstruction: content,
+        },
+        run.tests[at.test].task,
+        this.aiState(),
+        signal,
+      );
+    return this.record(id, run, at, result, start, signal);
+  }
+  /** Scores an answer and keeps it. A stopped call is not kept; a failed write keeps nothing and reports the error. */
+  private record(
+    id: string,
+    run: Stored,
+    { test, side, attempt }: { test: number; side: Side; attempt: number },
+    result: Awaited<ReturnType<typeof callProvider>>,
+    start: number,
+    signal?: AbortSignal,
+  ): BehaviorCall {
+    if (signal?.aborted) invalid('Đã dừng lần gọi test.');
+    const answer = result.success ? result.text.slice(0, 100000) : '',
+      criteria = run.tests[test],
+      // Only manifest runs: a tests file keeps how it has always been scored.
+      unscored = !!run.manifestId && !criteria.must.length && !criteria.never.length,
+      truncated = !!run.manifestId && !!result.truncated;
+    let ok = false,
+      error = result.success ? (truncated ? TRUNCATED_ERROR : undefined) : result.error;
+    if (result.success && !truncated && !unscored)
+      try {
+        ok = judgeAnswer(criteria, answer).ok;
+      } catch (e: any) {
+        error = e.message;
+      }
+    const call: BehaviorCall = {
+      test,
+      side,
+      attempt,
+      ok,
+      ...(unscored ? { unscored: true } : {}),
+      ...(truncated ? { truncated: true } : {}),
+      answer,
+      ...(error ? { error } : {}),
+      seconds: Math.round((performance.now() - start) / 100) / 10,
+      ...(result.usage?.input !== undefined ? { input: result.usage.input } : {}),
+      ...(result.usage?.output !== undefined ? { output: result.usage.output } : {}),
+      at: new Date().toISOString(),
+    };
+    this.store.db
+      .prepare('INSERT OR REPLACE INTO behavior_calls VALUES (?, ?, ?, ?, ?)')
+      .run(id, test, side, attempt, JSON.stringify(call));
+    return call;
   }
 }

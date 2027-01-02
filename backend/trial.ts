@@ -137,51 +137,7 @@ export class TrialStore {
       if (kind === 'config') configs.push(this.record<TrialConfigInput>(workspaceId, kind, id));
       else if (kind === 'scenario') scenarios.push(this.record<TrialScenarioInput>(workspaceId, kind, id));
       else if (kind === 'manifest') {
-        const m = this.read<TrialManifest>(key);
-        if (
-          !m ||
-          m.id !== id ||
-          m.workspaceId !== workspaceId ||
-          m.status !== 'prepared' ||
-          m.execution !== null ||
-          !m.left?.provenance ||
-          !m.right?.provenance
-        )
-          throw new WorkspaceError('Manifest M3 hỏng; không reset.', 500);
-        text(m.name, 'Tên manifest', 200, true);
-        coordinate(m.createdAt, 0, Number.MAX_SAFE_INTEGER);
-        this.configValue(m.config);
-        this.scenarioValue(m.scenario);
-        for (const record of [m.config, m.scenario]) {
-          text(record.id, 'ID', 100, true);
-          if (record.workspaceId !== workspaceId || integer(record.revision) < 1) bad('Metadata manifest hỏng.');
-        }
-        for (const source of [m.left, m.right]) {
-          text(source.content, 'Nội dung manifest', Number.MAX_SAFE_INTEGER);
-          choice(source.provenance.kind, ['text', 'current', 'revision']);
-          text(source.provenance.documentId, 'Document ID', 100);
-          text(source.provenance.relativePath, 'Đường dẫn nguồn', 32768);
-          choice(source.provenance.type, ['text', 'markdown', 'yaml']);
-          if (!/^[a-f0-9]{64}$/.test(source.provenance.contentHash)) bad('Hash manifest hỏng.');
-          if (source.provenance.kind === 'revision') text(source.provenance.revisionId, 'Revision ID', 100, true);
-          if (source.workspaceId !== null) text(source.workspaceId, 'Workspace ID', 100, true);
-        }
-        const placement =
-          m.config.kind === 'prompt'
-            ? 'user-message'
-            : m.config.kind === 'ci'
-              ? 'instruction-field'
-              : m.config.route === 'cli'
-                ? 'instruction-file'
-                : 'api-instructions';
-        const evidence =
-          m.config.route === 'cli'
-            ? 'cli-test-drive'
-            : m.config.route === 'api'
-              ? 'api-response-comparison'
-              : m.config.route;
-        if (m.inputPlacement !== placement || m.evidenceKind !== evidence)
-          bad('Ý nghĩa bằng chứng trong manifest không hợp lệ.');
+        const m = this.checkManifest(workspaceId, id, this.read<TrialManifest>(key));
         manifests.push(m);
       }
     }
@@ -192,6 +148,59 @@ export class TrialStore {
       this.canvas(canvas.snapshot);
     }
     return { configs, scenarios, manifests: manifests.sort((a, b) => b.createdAt - a.createdAt), canvas };
+  }
+  /** A stored manifest, checked as list() checks it. It is never rewritten; a run refers to it by id. */
+  manifest(workspaceId: string, id: string): TrialManifest {
+    const m = this.read<TrialManifest>(this.prefix(workspaceId) + 'manifest:' + text(id, 'ID', 100, true));
+    if (!m) throw new WorkspaceError('Manifest không tồn tại trong workspace này.', 404);
+    return this.checkManifest(workspaceId, id, m);
+  }
+  private checkManifest(workspaceId: string, id: string, m: TrialManifest | null): TrialManifest {
+    if (
+      !m ||
+      m.id !== id ||
+      m.workspaceId !== workspaceId ||
+      m.status !== 'prepared' ||
+      m.execution !== null ||
+      !m.left?.provenance ||
+      !m.right?.provenance
+    )
+      throw new WorkspaceError('Manifest M3 hỏng; không reset.', 500);
+    text(m.name, 'Tên manifest', 200, true);
+    coordinate(m.createdAt, 0, Number.MAX_SAFE_INTEGER);
+    this.configValue(m.config);
+    this.scenarioValue(m.scenario);
+    for (const record of [m.config, m.scenario]) {
+      text(record.id, 'ID', 100, true);
+      if (record.workspaceId !== workspaceId || integer(record.revision) < 1) bad('Metadata manifest hỏng.');
+    }
+    for (const source of [m.left, m.right]) {
+      text(source.content, 'Nội dung manifest', Number.MAX_SAFE_INTEGER);
+      choice(source.provenance.kind, ['text', 'current', 'revision']);
+      text(source.provenance.documentId, 'Document ID', 100);
+      text(source.provenance.relativePath, 'Đường dẫn nguồn', 32768);
+      choice(source.provenance.type, ['text', 'markdown', 'yaml']);
+      if (!/^[a-f0-9]{64}$/.test(source.provenance.contentHash)) bad('Hash manifest hỏng.');
+      if (source.provenance.kind === 'revision') text(source.provenance.revisionId, 'Revision ID', 100, true);
+      if (source.workspaceId !== null) text(source.workspaceId, 'Workspace ID', 100, true);
+    }
+    const placement =
+      m.config.kind === 'prompt'
+        ? 'user-message'
+        : m.config.kind === 'ci'
+          ? 'instruction-field'
+          : m.config.route === 'cli'
+            ? 'instruction-file'
+            : 'api-instructions';
+    const evidence =
+      m.config.route === 'cli'
+        ? 'cli-test-drive'
+        : m.config.route === 'api'
+          ? 'api-response-comparison'
+          : m.config.route;
+    if (m.inputPlacement !== placement || m.evidenceKind !== evidence)
+      bad('Ý nghĩa bằng chứng trong manifest không hợp lệ.');
+    return m;
   }
   private save<T>(workspaceId: string, kind: string, id: string | null, revision: number, value: T): TrialRecord<T> {
     const prefix = this.prefix(workspaceId);

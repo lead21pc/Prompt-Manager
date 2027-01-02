@@ -74,7 +74,10 @@ export async function callProvider(
   version: { modelConfig: ModelConfig; systemInstruction?: string },
   content: string,
   state?: AIIntegrationState,
+  /** Stops the request when the person stops the run. */
+  signal?: AbortSignal,
 ): Promise<ProviderResult> {
+  const wait = (ms: number) => (signal ? AbortSignal.any([AbortSignal.timeout(ms), signal]) : AbortSignal.timeout(ms));
   const config = version.modelConfig;
   const provider = config.provider || 'gemini';
   const settings = state?.providers[provider];
@@ -113,6 +116,7 @@ export async function callProvider(
           maxOutputTokens: config.maxOutputTokens,
           topP: config.topP,
           ...(config.effort ? { thinkingConfig: { thinkingLevel: config.effort as any } } : {}),
+          ...(signal ? { abortSignal: signal } : {}),
         },
       };
       let result;
@@ -153,7 +157,7 @@ export async function callProvider(
         const response = await fetch(`${root}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(LOCAL_TIMEOUT),
+          signal: wait(LOCAL_TIMEOUT),
           body: JSON.stringify({
             model,
             stream: false,
@@ -212,7 +216,7 @@ export async function callProvider(
     const response = await fetch(`${baseUrl.replace(/\/$/, '')}/${anthropic ? 'messages' : 'chat/completions'}`, {
       method: 'POST',
       headers,
-      signal: AbortSignal.timeout(LOCAL_NAMES[provider] ? LOCAL_TIMEOUT : TIMEOUT),
+      signal: wait(LOCAL_NAMES[provider] ? LOCAL_TIMEOUT : TIMEOUT),
       // Current Anthropic models reject sampling parameters with HTTP 400; thinking also counts toward max_tokens.
       body: JSON.stringify({
         model,

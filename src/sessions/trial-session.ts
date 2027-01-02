@@ -15,6 +15,7 @@ import type {
 } from '../trial-types';
 import type { useStudioSession } from './studio-session';
 import { migrateCanvas } from '../graph';
+import type { BehaviorCall, BehaviorRun, Side } from '../agent-tests';
 import type { GraphSnapshot } from '../graph';
 import type { GraphParams } from '../graph';
 
@@ -77,6 +78,24 @@ type Input = {
   setComparison: (value: ComparisonSelection) => void;
   hydrate: (workspaceIds: string[]) => Promise<unknown>;
 };
+/** The runs of one manifest and the one that may be running, owned by the workspace session rather than a module view. */
+export type ManifestRuns = {
+  runs: BehaviorRun[];
+  loaded: boolean;
+  running: string;
+  progress: { test: number; side: Side; attempt: number } | null;
+  error: string;
+};
+const emptyRuns = (): ManifestRuns => ({ runs: [], loaded: false, running: '', progress: null, error: '' });
+/** Every attempt runs A then B, so that a stop or a failure leaves both versions equally far along. */
+export const runOrder = (run: BehaviorRun) =>
+  Array.from({ length: run.attempts }, (_, i) =>
+    run.tests.flatMap((_t, test) => (['a', 'b'] as Side[]).map(side => ({ test, side, attempt: i + 1 }))),
+  ).flat();
+/** A call that failed says nothing about the version and is run again on Continue. */
+export const runDone = (run: BehaviorRun, c: { test: number; side: Side; attempt: number }) =>
+  run.calls.some(x => x.test === c.test && x.side === c.side && x.attempt === c.attempt && !x.error);
+
 /** Forms and requests belong to the workspace, independently of the three node views. */
 export function useTrialSession(input: Input) {
   const cache = useRef(new Map<string, Entry>()),
@@ -86,6 +105,76 @@ export function useTrialSession(input: Input) {
     previous = useRef(''),
     graphOwner = useRef('');
   const nodeWrites = useRef(new Set<string>());
+  // Keyed by the workspace and manifest that started them, so a late answer lands where it began whatever board is shown.
+  const manifestRuns = useRef(new Map<string, ManifestRuns>()),
+    stoppers = useRef(new Map<string, AbortController>()),
+    loadingRuns = useRef(new Set<string>());
+  const runsKey = (id: string, manifestId: string) => `${id}:${manifestId}`;
+  const runsOf = (id: string, manifestId: string) => {
+    const key = runsKey(id, manifestId);
+    if (!manifestRuns.current.has(key)) manifestRuns.current.set(key, emptyRuns());
+    return manifestRuns.current.get(key)!;
+  };
+  const putRun = (id: string, manifestId: string, run: BehaviorRun) => {
+    const state = runsOf(id, manifestId);
+    state.runs = [run, ...state.runs.filter(r => r.id !== run.id)];
+    refresh();
+  };
+  async function loadRuns(id: string, manifestId: string) {
+    const state = runsOf(id, manifestId);
+    try {
+      const runs = await api<BehaviorRun[]>(
+        `/workspaces/${id}/studio/manifests/${encodeURIComponent(manifestId)}/runs`,
+      );
+      // A run started or answered while the list was loading keeps what this window already has.
+      const local = new Map(state.runs.map(r => [r.id, r]));
+      state.runs = [
+        ...state.runs.filter(r => !runs.some(x => x.id === r.id)),
+        ...runs.map(r => ((local.get(r.id)?.calls.length || 0) > r.calls.length ? local.get(r.id)! : r)),
+      ];
+      state.loaded = true;
+    } catch (error) {
+      state.error = (error as Error).message;
+    } finally {
+      refresh();
+    }
+  }
+  /** Runs, one at a time, every call of the run that has no answer yet. Nothing runs by itself after a restart. */
+  async function drive(id: string, manifestId: string, start: BehaviorRun) {
+    const key = runsKey(id, manifestId),
+      state = runsOf(id, manifestId);
+    if (state.running) return;
+    const stop = new AbortController();
+    stoppers.current.set(key, stop);
+    state.running = start.id;
+    state.error = '';
+    refresh();
+    let run = start;
+    try {
+      for (const c of runOrder(run).filter(c => !runDone(run, c))) {
+        if (stop.signal.aborted) break;
+        state.progress = c;
+        refresh();
+        const call = await api<BehaviorCall>(`/behavior/runs/${run.id}/calls`, c, 'POST', stop.signal);
+        run = {
+          ...run,
+          calls: [...run.calls.filter(x => x.test !== c.test || x.side !== c.side || x.attempt !== c.attempt), call],
+        };
+        putRun(id, manifestId, run);
+        if (call.error) {
+          state.error = call.error;
+          break;
+        }
+      }
+    } catch (error) {
+      if (!stop.signal.aborted) state.error = (error as Error).message;
+    } finally {
+      state.running = '';
+      state.progress = null;
+      if (stoppers.current.get(key) === stop) stoppers.current.delete(key);
+      refresh();
+    }
+  }
   const get = (id: string) => {
     if (!cache.current.has(id)) cache.current.set(id, entry());
     return cache.current.get(id)!;
@@ -398,6 +487,33 @@ export function useTrialSession(input: Input) {
       refresh();
       return saved;
     },
+    runs: (id: string, manifestId: string) => {
+      const key = runsKey(id, manifestId);
+      if (id && manifestId && !loadingRuns.current.has(key)) {
+        loadingRuns.current.add(key);
+        void loadRuns(id, manifestId);
+      }
+      return runsOf(id, manifestId);
+    },
+    startRun: async (id: string, manifestId: string, attempts: number) => {
+      const state = runsOf(id, manifestId);
+      if (state.running) return;
+      state.error = '';
+      try {
+        const run = await api<BehaviorRun>(`/workspaces/${id}/studio/runs`, { manifestId, attempts });
+        putRun(id, manifestId, run);
+        await drive(id, manifestId, run);
+      } catch (error) {
+        state.error = (error as Error).message;
+        refresh();
+      }
+    },
+    continueRun: (id: string, manifestId: string, runId: string) => {
+      const run = runsOf(id, manifestId).runs.find(r => r.id === runId);
+      if (run) void drive(id, manifestId, run);
+    },
+    // Stopping closes the request; the server stops the tool or the provider call, and keeps nothing of that call.
+    stopRun: (id: string, manifestId: string) => stoppers.current.get(runsKey(id, manifestId))?.abort(),
     patchConfig,
     patchScenario,
     selectConfig,
