@@ -1,6 +1,7 @@
 import { useDeferredValue, useMemo } from 'react';
 import { useWorkspaceSession } from '../sessions/WorkspaceSession';
 import InstructionPreview from './InstructionPreview';
+import ApiRequestCopy from './ApiRequestCopy';
 import { PhysicalDiff } from './PhysicalDiff';
 import { isUsable } from './PromptAIIntegration';
 import { copyText } from './clipboard';
@@ -92,6 +93,7 @@ export default function SidePane({
 }) {
   const { promptModel } = useWorkspaceSession();
   const {
+    kind,
     L,
     say,
     n,
@@ -176,6 +178,12 @@ export default function SidePane({
         )}
       </div>
       {pane === 'preview' && <InstructionPreview documentId={documentId} path={path} text={value} />}
+      {/* A custom instruction, and a system prompt sent through an API, is the system part of a request. */}
+      {pane === 'preview' && kind === 'ci' && (
+        <div className="foot row">
+          <ApiRequestCopy text={value} role="system" />
+        </div>
+      )}
       {pane === 'outline' && <Outline value={value} goLine={goLine} />}
       {pane === 'fill' && (
         <>
@@ -228,6 +236,7 @@ export default function SidePane({
             >
               {L('Sao chép prompt đã điền', 'Copy the filled prompt')}
             </button>
+            <ApiRequestCopy text={filled} role="user" />
           </div>
         </>
       )}

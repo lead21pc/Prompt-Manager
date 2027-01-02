@@ -203,6 +203,7 @@ export function usePromptSession({
   }
   return {
     documentId,
+    kind,
     L,
     say,
     n,
