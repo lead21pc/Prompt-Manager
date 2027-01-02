@@ -44,7 +44,7 @@ export function CompareTechnical({ result }: { result: DocumentComparison }) {
   const report = () =>
     JSON.stringify(
       {
-        app: 'Prompt Manager',
+        app: 'Capability-PromptManager',
         made: new Date().toISOString(),
         pairing,
         a: { path: result.left.relativePath || null, source: result.left.kind, sha256: result.left.contentHash },

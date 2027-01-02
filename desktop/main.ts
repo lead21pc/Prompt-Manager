@@ -45,7 +45,7 @@ function fail(message: string) {
   log('fatal: ' + message);
   if (window && !window.isDestroyed()) window.hide();
   dialog.showErrorBox(
-    L('PromptManager — không thể tiếp tục', 'PromptManager — cannot continue'),
+    L('Capability-PromptManager — không thể tiếp tục', 'Capability-PromptManager — cannot continue'),
     `${message}\n${L('Dữ liệu không bị reset.', 'Your data was not reset.')}\n${L('Nhật ký', 'Log')}: ${logFile || L('không ghi được', 'could not be written')}`,
   );
   window?.destroy();
@@ -178,7 +178,7 @@ else {
         clearTimeout(deadline);
         log('backend ready');
         window = new BrowserWindow({
-          title: 'PromptManager',
+          title: 'Capability-PromptManager',
           width: 1440,
           height: 960,
           minWidth: 960,

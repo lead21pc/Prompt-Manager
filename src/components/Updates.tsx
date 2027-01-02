@@ -232,8 +232,8 @@ export function UpdatePanel({ state, setState }: { state: UpdateCheck | null; se
           {done?.updated && (
             <p role="status" className="note good">
               {L(
-                `Đã cập nhật lên commit ${s.source === 'git' ? s.commit : ''}. Đóng app rồi mở lại bằng Prompt Manager.bat; lần mở đó app tự build lại.`,
-                `Updated to commit ${s.source === 'git' ? s.commit : ''}. Close the app and open it again with Prompt Manager.bat; it rebuilds itself on that start.`,
+                `Đã cập nhật lên commit ${s.source === 'git' ? s.commit : ''}. Đóng app rồi mở lại bằng Capability-PromptManager.bat; lần mở đó app tự build lại.`,
+                `Updated to commit ${s.source === 'git' ? s.commit : ''}. Close the app and open it again with Capability-PromptManager.bat; it rebuilds itself on that start.`,
               )}
             </p>
           )}

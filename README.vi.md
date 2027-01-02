@@ -1,9 +1,9 @@
-# Prompt Manager
+# Capability-PromptManager
 
 **Viết, so sánh, thử và quản lý phiên bản hướng dẫn cho AI: custom instruction, prompt và file luật cho agent như `AGENTS.md`. Ứng dụng desktop chạy trên máy, cho Windows, mã nguồn mở, AI là tùy chọn.**
 
-[![Test](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml/badge.svg)](https://github.com/lead21pc/Prompt-Manager/actions/workflows/test.yml)
-[![Bản phát hành mới nhất](https://img.shields.io/github/v/release/lead21pc/Prompt-Manager?sort=semver&display_name=tag)](https://github.com/lead21pc/Prompt-Manager/releases/latest)
+[![Test](https://github.com/lead21pc/Capability-PromptManager/actions/workflows/test.yml/badge.svg)](https://github.com/lead21pc/Capability-PromptManager/actions/workflows/test.yml)
+[![Bản phát hành mới nhất](https://img.shields.io/github/v/release/lead21pc/Capability-PromptManager?sort=semver&display_name=tag)](https://github.com/lead21pc/Capability-PromptManager/releases/latest)
 [![Giấy phép MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows x64](https://img.shields.io/badge/platform-Windows%20x64-blue.svg)
 ![Node.js từ 22.13](https://img.shields.io/badge/node-%E2%89%A5%2022.13-brightgreen.svg)
@@ -20,7 +20,7 @@
 
 Một bộ hướng dẫn lớn lên qua rất nhiều lần sửa nhỏ. Sau một thời gian, khó nói bản nào đang dùng, lần sửa nào đã bỏ mất điều gì, và câu viết gọn hơn có còn đòi hỏi đúng như cũ không. Diff văn bản thông thường không trả lời được: nó coi mỗi câu viết lại là một câu bị xóa và một câu mới.
 
-Prompt Manager coi hướng dẫn là thứ cần làm kỹ thuật:
+Capability-PromptManager coi hướng dẫn là thứ cần làm kỹ thuật:
 
 - **Giữ mọi phiên bản** với nguyên văn và SHA-256, biết bản nào sinh ra từ bản nào.
 - **Mô tả thay đổi theo quy tắc bị ảnh hưởng**, kèm toàn văn hai bản làm bằng chứng.
@@ -36,7 +36,7 @@ Prompt Manager coi hướng dẫn là thứ cần làm kỹ thuật:
 
 Đổi giao diện bất cứ lúc nào trên thanh đầu. Mỗi bên giữ chỗ đang làm của nó; **Mở trong Advanced** và **Mở trong Simple** mang đúng một file hoặc một cặp A/B sang bên kia.
 
-Hai giao diện phát hành chung dưới một số phiên bản. Simple là app theo tab của 0.5.0, giữ nguyên như cũ; Advanced mới có từ 0.6.0. Nếu chỉ muốn dùng app theo tab, [v0.5.0](https://github.com/lead21pc/Prompt-Manager/releases/tag/v0.5.0) vẫn còn đó.
+Hai giao diện phát hành chung dưới một số phiên bản. Simple là app theo tab của 0.5.0, giữ nguyên như cũ; Advanced mới có từ 0.6.0. Nếu chỉ muốn dùng app theo tab, [v0.5.0](https://github.com/lead21pc/Capability-PromptManager/releases/tag/v0.5.0) vẫn còn đó.
 
 ## Tính năng
 
@@ -68,14 +68,14 @@ Hai giao diện phát hành chung dưới một số phiên bản. Simple là ap
 
 **Yêu cầu:** Windows x64, [Node.js](https://nodejs.org) từ 22.13 kèm npm, và mạng ở lần chạy đầu để tải dependency và Electron. Chỉ cần Git nếu cài bằng `git clone`.
 
-1. Tải **Source code (zip)** ở [bản phát hành mới nhất](https://github.com/lead21pc/Prompt-Manager/releases/latest) rồi giải nén, hoặc clone đúng tag phát hành:
+1. Tải **Source code (zip)** ở [bản phát hành mới nhất](https://github.com/lead21pc/Capability-PromptManager/releases/latest) rồi giải nén, hoặc clone đúng tag phát hành:
 
    ```powershell
-   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Prompt-Manager.git PromptManager
-   cd PromptManager
+   git clone --branch v0.6.0 --depth 1 https://github.com/lead21pc/Capability-PromptManager.git Capability-PromptManager
+   cd Capability-PromptManager
    ```
 
-2. Mở `PromptManager.bat`. Lần đầu sẽ cài dependency theo lockfile và build ứng dụng, có thể mất vài phút. Các lần sau chỉ build lại phần đã đổi.
+2. Mở `Capability-PromptManager.bat` (ở v0.6.0 là `PromptManager.bat`). Lần đầu sẽ cài dependency theo lockfile và build ứng dụng, có thể mất vài phút. Các lần sau chỉ build lại phần đã đổi.
 
 Chạy thủ công:
 
@@ -128,7 +128,7 @@ Mỗi pull request đều chạy kiểm tra kiểu, 140 test backend, 46 test tr
 - Chạy thử hướng dẫn trong trình duyệt.
 - Bộ cài cho người không có Node.js.
 
-Ý tưởng và báo lỗi xin gửi ở [issues](https://github.com/lead21pc/Prompt-Manager/issues).
+Ý tưởng và báo lỗi xin gửi ở [issues](https://github.com/lead21pc/Capability-PromptManager/issues).
 
 ## Đóng góp
 

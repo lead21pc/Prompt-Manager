@@ -2,7 +2,7 @@
   "id": "outline-check",
   "name": ["Dàn ý và soát", "Outline and checks"],
   "version": "1.0.0",
-  "author": "Prompt Manager",
+  "author": "Capability-PromptManager",
   "description": ["Plugin mẫu: dàn ý của file, vài phép soát đơn giản, và một bản dàn ý để xuất. Dùng nó làm điểm bắt đầu khi viết plugin của bạn.", "Sample plugin: the outline of a file, a few simple checks, and an outline to export. Start from it when you write your own."],
   "entry": "index.html",
   "permissions": ["file.read", "draft.write", "storage"],

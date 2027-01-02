@@ -1,4 +1,4 @@
-# PromptManager · ghi chú phát triển bản tích hợp Simple/Advanced
+# Capability-PromptManager · ghi chú phát triển bản tích hợp Simple/Advanced
 
 Ghi chú này giữ những gì còn đúng với mã hiện tại: phạm vi, tiến độ các mốc, cách chạy song song với dòng 0.5 và cách sao lưu. Nhật ký làm việc đầy đủ của từng checkpoint M0 đến M4 và đợt tích hợp nằm trong lịch sử Git: `git show d5628d3:docs/REMAKE.md`.
 
@@ -26,7 +26,7 @@ Advanced là một xưởng tự do cho văn bản: thanh gọn mở drawer, ké
 ## Chạy hai bản và bảo toàn dữ liệu
 
 - Dòng 0.5: `Prompt Manager.bat`; `%APPDATA%/Prompt Manager`; desktop loopback `43127`.
-- Bản tích hợp 0.6: `PromptManager.bat`; `%APPDATA%/PromptManager`; desktop loopback `43128`.
+- Bản tích hợp 0.6: `Capability-PromptManager.bat` (tới v0.6.0 là `PromptManager.bat`); `%APPDATA%/PromptManager`; desktop loopback `43128`.
 - Cả hai giữ tên biến môi trường `PROMPT_MANAGER_*` để không phá các script/test hiện có. Chỉ dùng override `PROMPT_MANAGER_USER_DATA` trỏ tới thư mục riêng, không dùng chung một hồ sơ cho hai tiến trình.
 - Bản remake khởi động bằng hồ sơ riêng, không tự nhập/di chuyển/xóa dữ liệu cũ. File tài liệu vẫn nằm ở thư mục người dùng đã đăng ký. Sao lưu hồ sơ app không thay cho sao lưu các file gốc đó.
 - Local Storage của Electron gắn với origin (bao gồm cổng). Sao chép hồ sơ cũ sang remake không tự chuyển thiết lập/bản nháp chỉ có ở Local Storage sang origin mới. Draft đã ghi vào SQLite vẫn có đường phục hồi hiện có. Trước khi chuyển, phải giữ bản sao hồ sơ cũ và hoàn tất ghi draft ra đĩa; không coi thao tác copy là công cụ migration.
@@ -40,7 +40,7 @@ Phục hồi vào một thư mục trống mới, so sánh danh sách file, kíc
 
 ## Giới hạn đã biết
 
-- Chưa có gói EXE hay bộ cài; app chạy từ mã nguồn qua `PromptManager.bat` và cần Node.js.
+- Chưa có gói EXE hay bộ cài; app chạy từ mã nguồn qua `Capability-PromptManager.bat` và cần Node.js.
 - Kiểm thử model dùng fixture HTTP/CLI cục bộ; chưa có kiểm chứng tự động với provider thật (`npm run test:cli` gọi thật, chạy tay trên máy có CLI).
 - Canvas đổi sau lần lưu vẫn cần **Lưu canvas**. Kết quả chỉ nằm trong RAM, và tác vụ model đang chạy không tự tiếp tục sau restart.
 - Chưa có công cụ chuyển Local Storage giữa origin của hai bản.

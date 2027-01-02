@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A plugin adds a tab, a panel, a Preview platform, a check or an export format to Prompt Manager. It runs in an isolated frame: it cannot read files, reach the network or touch the rest of the app. It can only ask the app, by message, for the things the person allowed it, one permission at a time. A plugin starts off when it is added, with nothing allowed, and its source can be read in Settings before it is turned on.
+A plugin adds a tab, a panel, a Preview platform, a check or an export format to Capability-PromptManager. It runs in an isolated frame: it cannot read files, reach the network or touch the rest of the app. It can only ask the app, by message, for the things the person allowed it, one permission at a time. A plugin starts off when it is added, with nothing allowed, and its source can be read in Settings before it is turned on.
 
 The sample in [`plugins/outline-check`](../plugins/outline-check) uses every place a plugin can show. Copy it to start.
 

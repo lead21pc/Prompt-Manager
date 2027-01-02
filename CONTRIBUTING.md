@@ -1,10 +1,10 @@
-# Đóng góp cho Prompt Manager
+# Đóng góp cho Capability-PromptManager
 
 Cảm ơn bạn đã dành thời gian cải thiện dự án. [README](README.md) mô tả bản tích hợp; [hướng dẫn phát triển](docs/DEVELOPMENT.md) ghi cách chạy và cấu trúc hiện tại.
 
 ## Báo lỗi và đề xuất
 
-Mở [issue](https://github.com/lead21pc/Prompt-Manager/issues) với phiên bản gói, Windows/Node.js, giao diện Simple hoặc Advanced, các bước tái hiện, kết quả mong đợi và kết quả thực tế. Với lỗi dữ liệu hoặc restart, ghi rõ thao tác lưu file, lưu canvas và lần khởi động lại.
+Mở [issue](https://github.com/lead21pc/Capability-PromptManager/issues) với phiên bản gói, Windows/Node.js, giao diện Simple hoặc Advanced, các bước tái hiện, kết quả mong đợi và kết quả thực tế. Với lỗi dữ liệu hoặc restart, ghi rõ thao tác lưu file, lưu canvas và lần khởi động lại.
 
 Dùng văn bản mẫu tối thiểu. Không đính kèm khóa API, `db.json`, hồ sơ thật, backup, tài liệu riêng hoặc log chưa kiểm tra. Với lỗi liên quan dữ liệu nhạy cảm, mô tả hành vi bằng dữ liệu thay thế; không công khai nội dung gây lộ thông tin.
 
@@ -13,8 +13,8 @@ Với thay đổi lớn, mở issue để thống nhất vấn đề và phạm 
 ## Chuẩn bị mã nguồn
 
 ```powershell
-git clone https://github.com/lead21pc/Prompt-Manager.git
-cd Prompt-Manager
+git clone https://github.com/lead21pc/Capability-PromptManager.git
+cd Capability-PromptManager
 npm ci
 npm run dev
 ```
