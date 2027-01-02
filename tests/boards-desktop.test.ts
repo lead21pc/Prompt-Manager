@@ -93,8 +93,15 @@ test(
       await drawer(page, 'files');
       await page.locator('select[aria-label="Workspace đã đăng ký"]:visible').first().selectOption(a.id);
       await closeDrawer(page);
-      await moduleView(page, sourceA).locator('textarea').waitFor();
-      assert.equal(await moduleView(page, sourceA).locator('textarea').inputValue(), 'Saved source A.');
+      // Both boards call their first source module "source", so board B's module stays on screen until board A has loaded.
+      assert.equal(sourceA, sourceB);
+      await page.waitForFunction(
+        id =>
+          (document.querySelector(`[data-node-instance="${id}"] textarea`) as HTMLTextAreaElement | null)?.value ===
+          'Saved source A.',
+        sourceA,
+      );
+      assert.equal(await page.locator('[data-node-instance]').count(), 1);
       await mode(page, 'Simple');
       await page.getByRole('button', { name: /prompt.md markdown/ }).click();
       assert.equal(await text.inputValue(), 'Unsaved A survives restart.');
