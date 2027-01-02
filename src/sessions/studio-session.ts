@@ -50,6 +50,23 @@ function settleNode(nodes: StudioNode[], id: string) {
     ? nodes
     : nodes.map(n => (n.id === id ? { ...n, position } : n));
 }
+/** The resizer writes width and height on the node; the board keeps a module's size in its style, which saving and the impact zone read. */
+function withResizedStyle(node: StudioNode, changes: NodeChange<StudioNode>[]): StudioNode {
+  const change = [...changes]
+    .reverse()
+    .find(c => c.type === 'dimensions' && c.id === node.id && c.setAttributes && c.dimensions);
+  if (change?.type !== 'dimensions' || !change.dimensions) return node;
+  const { width: _width, height: _height, ...rest } = node,
+    { width, height } = change.dimensions;
+  return {
+    ...rest,
+    style: {
+      ...node.style,
+      ...(change.setAttributes === 'height' ? {} : { width }),
+      ...(change.setAttributes === 'width' ? {} : { height }),
+    },
+  };
+}
 export const initialStudioNodes = (): StudioNode[] => [];
 /** Instances and typed connections belong to the board; closing a view keeps its session. */
 export function useStudioSession() {
@@ -343,7 +360,7 @@ export function useStudioSession() {
         let next = applyNodeChanges(
           changes.filter(c => c.type !== 'remove'),
           ns,
-        );
+        ).map(n => withResizedStyle(n, changes));
         for (const change of changes)
           if (
             (change.type === 'dimensions' && change.id === selected && !change.resizing) ||
