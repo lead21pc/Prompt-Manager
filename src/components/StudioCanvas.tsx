@@ -263,6 +263,9 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
               onClick={() => toggle(name)}
             >
               <span aria-hidden="true">{icon}</span>
+              <span className="rail-label" aria-hidden="true">
+                {drawerNames[name]}
+              </span>
             </button>
           ))}
       </aside>
@@ -383,15 +386,19 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
               </>
             ) : drawer === 'templates' ? (
               <nav>
-                {TEMPLATES.map(([name, vi, en]) => (
+                {TEMPLATES.map(([name, vi, en, aboutVi, aboutEn]) => (
                   <button
                     key={name}
                     draggable
                     data-template={name}
                     onDragStart={e => drag(e, { template: name })}
-                    onClick={() => studio.template(name)}
+                    onClick={() => {
+                      studio.template(name);
+                      setDrawer(null);
+                    }}
                   >
-                    {L(vi, en)}
+                    <strong>{L(vi, en)}</strong>
+                    <small>{L(aboutVi, aboutEn)}</small>
                   </button>
                 ))}
               </nav>

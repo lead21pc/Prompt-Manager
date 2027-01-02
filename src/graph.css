@@ -1,9 +1,12 @@
 /* A compact tool rail opens one temporary desk drawer; the board keeps the remaining space. */
-#pm.canvas-app .graph-studio { position: relative; grid-template-columns: calc(48px * var(--zoom)) minmax(0, 1fr); }
-#pm.canvas-app .graph-studio #rail { width: 48px; padding: 5px; align-items: center; gap: 6px; overflow: auto; }
-#pm.canvas-app .graph-studio #rail > button { display: grid; place-items: center; width: 36px; min-height: 38px; padding: 4px; border: 0; border-radius: 8px; font-size: 23px; color: var(--soft); background: transparent; }
+#pm.canvas-app .graph-studio { position: relative; grid-template-columns: calc(56px * var(--zoom)) minmax(0, 1fr); }
+#pm.canvas-app .graph-studio #rail { width: 56px; padding: 4px 2px; align-items: center; gap: 6px; overflow: auto; }
+#pm.canvas-app .graph-studio #rail > button { display: grid; place-items: center; width: 52px; min-height: 44px; padding: 3px; gap: 1px; align-content: center; border: 0; border-radius: 8px; font-size: 20px; color: var(--soft); background: transparent; }
+#pm.canvas-app .graph-studio #rail > button .rail-label { font-size: 9px; line-height: 1.1; font-weight: 500; white-space: nowrap; }
 #pm.canvas-app .graph-studio #rail > button[aria-expanded=true] { background: var(--tint); color: var(--link); }
-#pm.canvas-app .desk-drawer { position: absolute; z-index: 30; zoom: var(--zoom); top: 44px; bottom: 26px; left: 48px; width: 340px; min-width: 270px; max-width: min(880px, calc(100vw / var(--zoom) - 54px)); overflow: auto; resize: horizontal; background: var(--paper); border: 1px solid var(--line); box-shadow: 8px 0 30px #0002; }
+#pm.canvas-app .desk-drawer { position: absolute; z-index: 30; zoom: var(--zoom); top: 44px; bottom: 26px; left: 56px; width: 340px; min-width: 270px; max-width: min(880px, calc(100vw / var(--zoom) - 62px)); overflow: auto; resize: horizontal; background: var(--paper); border: 1px solid var(--line); box-shadow: 8px 0 30px #0002; }
+#pm.canvas-app .desk-drawer[data-drawer=templates] nav button { display: grid; gap: 2px; justify-items: start; text-align: left; white-space: normal; }
+#pm.canvas-app .desk-drawer[data-drawer=templates] nav button small { color: var(--soft); font-weight: 400; }
 #pm.canvas-app .desk-drawer > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--paper); border-bottom: 1px solid var(--line); }
 #pm.canvas-app .desk-drawer[data-drawer=home] { display: flex; flex-direction: column; min-width: min(270px, calc(100vw / var(--zoom) - 54px)); overflow: hidden; resize: none; }
 #pm.canvas-app .desk-drawer[data-drawer=home] > header { flex: none; padding-right: 20px; }
