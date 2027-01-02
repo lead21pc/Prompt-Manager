@@ -11,6 +11,7 @@ import {
   headline,
   opinions,
   patchText,
+  reach,
   reviewFirst,
   rewordingKey,
   rewordings,
@@ -221,5 +222,54 @@ test('possible rewordings: a lost and an added sentence that share some words, o
       [99, 1],
     ]).map(d => d.kind),
     list.map(d => d.kind),
+  );
+});
+
+test('what to read first: a rule reworded to reach less or more far, by its exceptions, conditions and level', () => {
+  const reason = (a: string, b: string) => reach(a, b)?.reason[1];
+  assert.equal(
+    reason('You must run the tests first.', 'You should run the tests first.'),
+    'Changed · weaker, “must” to “should”',
+  );
+  assert.equal(reason('You may log the request.', 'You must log the request.'), 'Changed · stronger, “may” to “must”');
+  assert.equal(
+    reason('Always answer in English.', 'Always answer in English unless the user writes in another language.'),
+    'Changed · adds the exception “unless”',
+  );
+  assert.equal(
+    reason('Do not edit generated files.', 'Do not edit generated files when the build runs.'),
+    'Changed · adds the condition “when”',
+  );
+  assert.equal(reason('Ask if the request is vague.', 'Ask about the request.'), 'Changed · drops the condition “if”');
+  // Vietnamese levels, and "khi" inside "trừ khi" is part of the exception, not a condition.
+  assert.deepEqual(reach('Bạn phải trả lời bằng tiếng Việt.', 'Bạn nên trả lời bằng tiếng Việt.')?.reason, [
+    'Đổi · hạ độ mạnh “phải” thành “nên”',
+    'Changed · weaker, “phải” to “nên”',
+  ]);
+  assert.equal(
+    reason('Không được xóa file trừ khi người dùng đồng ý.', 'Không được xóa file.'),
+    'Changed · drops the exception “trừ khi”',
+  );
+  // A level change needs a level word on both sides; "cannot" and "could not" say what is impossible, not allowed.
+  assert.equal(
+    reach('Report every claim that was not checked.', 'Mark each claim you could not check yourself.'),
+    null,
+  );
+  assert.equal(reach('You cannot reach the network.', 'You must not reach the network.'), null);
+  assert.equal(reach('Keep the scope of the request.', 'Keep the scope of the task.'), null);
+
+  // In the overview: a weaker rule is read among the first, and a new rule with an exception before other new rules.
+  const list = differences(
+    '# Rules\n- You must run the tests before every commit.\n- Never promise refunds.\n',
+    '# Rules\n- You should run the tests before every commit.\n- Do not promise refunds unless the order is under 30 days old.\n- Always be friendly.\n',
+  );
+  assert.deepEqual(
+    reviewFirst(list).map(r => r.reason[1]),
+    [
+      'Changed · weaker, “must” to “should”',
+      'Lost · says “never”',
+      'Added · has the exception “unless”',
+      'Added · says “always”',
+    ],
   );
 });
