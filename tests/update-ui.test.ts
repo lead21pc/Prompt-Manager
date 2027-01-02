@@ -44,11 +44,14 @@ test(
     const browser = await chromium.launch({ headless: true, channel: 'msedge' });
     try {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      context.setDefaultTimeout(8000);
+      // Each check runs about a dozen git commands and the first one a fetch; on a Windows runner a single check can outlast 8 seconds.
+      context.setDefaultTimeout(30000);
       const page = await context.newPage(),
         errors: string[] = [];
       page.on('pageerror', e => errors.push(e.message));
+      const started = page.waitForResponse(r => r.url().endsWith('/api/update?fetch=1'));
       await page.goto(base);
+      assert.equal((await (await started).json()).behind, 1, 'the start check reaches the remote');
       await page.getByRole('button', { name: 'Có bản mới' }).click();
       const panel = page.getByRole('region', { name: 'Cập nhật' });
       assert.match(
