@@ -12,10 +12,9 @@ process.env.PROMPT_MANAGER_NO_LISTEN = '1'; process.env.NODE_ENV = 'production';
 // The server module reads this path once, so all tests in this file share one settings file.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v02-home-')); process.env.PROMPT_MANAGER_DB_PATH = path.join(home, 'db.json');
 after(() => fs.rmSync(home, { recursive: true, force: true }));
-async function open(files: Record<string, string>, db?: unknown) {
+async function open(files: Record<string, string>) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-v02-')), root = path.join(directory, 'root');
   for (const [name, text] of Object.entries(files)) { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
-  if (db) fs.writeFileSync(path.join(home, 'db.json'), JSON.stringify(db));
   process.env.PROMPT_MANAGER_WORKSPACE_DATA = path.join(directory, 'data');
   const { startServer } = await import('../server'), server = await startServer({ port: 0 }), base = `http://127.0.0.1:${(server.address() as any).port}`;
   assert.equal((server.address() as any).address, '127.0.0.1');
@@ -29,9 +28,8 @@ const area = async (page: Page, kind: string) => { await goTab(page, 'home'); aw
 const list = (page: Page) => page.locator('.files > fieldset > .tree').getByRole('button');
 const waitUntil = async (what: string, ready: () => Promise<boolean> | boolean) => { for (let i = 0; i < 60; i++) { if (await ready()) return; await new Promise(r => setTimeout(r, 100)); } assert.fail(what); };
 
-test('v0.2 browser: three areas, create and sort files, drafts that survive a cleared browser, recovery, reopening, old prompts as files', { timeout: 90000 }, async () => {
-  const old = { prompts: [{ id: 'p1', name: 'Thư cũ', versions: [{ id: 'v1', version: '1.0', template: 'Xin chào' }], activeVersionId: 'v1' }] };
-  const { root, base, page, errors, close } = await open({ 'Global CI v1.md': '# CI\n- Ngắn gọn.\n', 'thư prompt.md': 'Viết cho {{tên}}.\n', 'AGENTS.md': '# Dự án\n', 'linh tinh.md': 'không rõ\n' }, old);
+test('v0.2 browser: three areas, create and sort files, drafts that survive a cleared browser, recovery, reopening', { timeout: 90000 }, async () => {
+  const { root, base, page, errors, close } = await open({ 'Global CI v1.md': '# CI\n- Ngắn gọn.\n', 'thư prompt.md': 'Viết cho {{tên}}.\n', 'AGENTS.md': '# Dự án\n', 'linh tinh.md': 'không rõ\n' });
   try {
     await page.goto(base); await goTab(page, 'home'); assert.deepEqual(await page.locator('.dial strong').allInnerTexts(), ['Custom Instruction', 'Prompt / Megaprompt', 'AGENTS.md']);
     assert.ok((await page.locator('.dial strong + span').allInnerTexts()).every(caption => caption.length > 20));
@@ -59,8 +57,7 @@ test('v0.2 browser: three areas, create and sort files, drafts that survive a cl
     await recovery.getByRole('button', { name: 'Đưa vào bản nháp' }).click(); await waitUntil('the recovered draft must reach the editor', async () => await editor.inputValue() === '# CI\n- Bản nháp một.\n');
     await page.getByRole('button', { name: 'Lưu file', exact: true }).click(); await page.getByRole('status').filter({ hasText: 'Đã lưu file' }).waitFor();
 
-    await goTab(page, 'set'); await page.getByRole('button', { name: 'Xuất ra thư mục đang mở' }).click(); await page.getByRole('status').filter({ hasText: 'Đã ghi 2 file' }).waitFor();
-    assert.equal(fs.readFileSync(path.join(root, 'prompt-cu', 'Thư cũ', 'v1.0.md'), 'utf8'), 'Xin chào\n'); assert.deepEqual(errors, []);
+    assert.deepEqual(errors, []);
   } finally { await close(); }
 });
 

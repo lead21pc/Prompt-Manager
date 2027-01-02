@@ -319,12 +319,12 @@ A missing historical date remains unknown. A date proposal stays proposed and un
 
 | Data | Browser run, by default | Windows desktop, by default |
 | --- | --- | --- |
-| Workspace metadata, revisions, Changes, Entries, evidence links | `data/workspace/workspace.sqlite` | `%APPDATA%\Prompt Manager\workspace\workspace.sqlite` |
-| Immutable original bytes | `data/workspace/snapshots/<sha256>` | `%APPDATA%\Prompt Manager\workspace\snapshots\<sha256>` |
-| Provider settings, and prompts left from version 0.1 | `data/db.json` | `%APPDATA%\Prompt Manager\db.json` |
+| Workspace metadata, revisions, Changes, Entries, evidence links | `data/workspace/workspace.sqlite` | `%APPDATA%\PromptManager\workspace\workspace.sqlite` |
+| Immutable original bytes | `data/workspace/snapshots/<sha256>` | `%APPDATA%\PromptManager\workspace\snapshots\<sha256>` |
+| Provider settings | `data/db.json` | `%APPDATA%\PromptManager\db.json` |
 | Areas, versions, drafts, and recovery copies | In `workspace.sqlite` above | In `workspace.sqlite` above |
 | Newest draft, prompt values and answers, interface settings | Browser localStorage at the current origin | Electron localStorage in its user-data directory |
-| Desktop diagnostics | Not applicable | `%APPDATA%\Prompt Manager\desktop.log` |
+| Desktop diagnostics | Not applicable | `%APPDATA%\PromptManager\desktop.log` |
 
 The document files themselves remain in the folders you registered. API keys in `db.json` are unencrypted. Protect backups and omit credentials and private content from issue reports.
 
@@ -332,7 +332,7 @@ SQLite schema version is currently **5**. Migrations from earlier versions only 
 
 For browser runs (`npm run dev` or `npm start`), `PROMPT_MANAGER_DB_PATH` changes the JSON path and `PROMPT_MANAGER_WORKSPACE_DATA` changes the workspace metadata directory. Without the latter override, workspace metadata defaults to a `workspace/` directory beside the configured JSON file. Desktop sets these paths from Electron user data instead; use an absolute `PROMPT_MANAGER_USER_DATA` path to select a different desktop data directory.
 
-Before backing up or copying app data, close the application and stop its backend. Back up the entire workspace metadata directory, including snapshots, alongside the original document folders. Copy `db.json` separately if you need provider settings or prompts from version 0.1.
+Before backing up or copying app data, close the application and stop its backend. Back up the entire workspace metadata directory, including snapshots, alongside the original document folders. Copy `db.json` separately if you need provider settings.
 
 To move browser app data into a fresh desktop profile, back up the source, close both modes, and copy `db.json` plus the complete `workspace/` directory into a destination that has neither. Do not overwrite existing destination data. Registered workspace paths still point to the original document folders.
 
@@ -354,10 +354,10 @@ After updating, close the app and open `Prompt Manager.bat` again; it installs a
 
 ## Desktop troubleshooting
 
-- The desktop backend uses `127.0.0.1:43127`. If that port is occupied, the app reports an error and exits; close the conflicting process before retrying.
+- The desktop backend uses `127.0.0.1:43128`. If that port is occupied, the app reports an error and exits; close the conflicting process before retrying.
 - An unavailable user-data directory or backend failure produces an error dialog. Inspect `desktop.log` in the selected user-data directory.
 - A backend crash is not automatically restarted. Close and reopen the app after resolving the cause.
-- If `Prompt Manager.bat` stops, its window stays open with the reason: Node.js missing or too old, no connection for the first download, a build error, or the app being open while its source changed.
+- If `PromptManager.bat` stops, its window stays open with the reason: Node.js missing or too old, no connection for the first download, a build error, or the app being open while its source changed.
 - To force a clean start, close the app, delete `node_modules`, `dist`, and `desktop-dist` in the source folder, and open the `.bat` file again. Your data is not in that folder.
 
 For unresolved problems, open an [issue](https://github.com/lead21pc/Prompt-Manager/issues) with sanitized reproduction details.

@@ -6,7 +6,7 @@ import { publicAIState, runText } from "./backend/execution";
 import { localModels } from "./backend/local-models";
 import { workspaceApi } from "./backend/workspace-api";
 import { applyUpdate, checkUpdates } from "./backend/updates";
-import type { AIIntegrationState, AIProviderConfig, OldPrompt } from "./src/types";
+import type { AIIntegrationState, AIProviderConfig } from "./src/types";
 import { familyOf, instant, routeOf } from "./src/agents";
 
 export const app = express();
@@ -25,7 +25,7 @@ app.use((req, res, next) => {
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
 };
-export const localWorkspaceApi = workspaceApi(() => readDb().aiState!, () => readDb().prompts ?? []);
+export const localWorkspaceApi = workspaceApi(() => readDb().aiState!);
 app.use('/api/local', localWorkspaceApi);
 app.use(express.json({ limit: '16mb' }));
 const PORT = 3000;
@@ -95,8 +95,8 @@ const SEED_AI_STATE: AIIntegrationState = {
   }
 };
 
-/** Provider settings. A file from before 0.2 also holds the old prompt library; it is read for the export and otherwise written back as found. */
-interface AppData { aiState?: AIIntegrationState; prompts?: OldPrompt[]; [other: string]: unknown }
+/** Provider settings. A file from before 0.2 also holds the old prompt library, which is written back as found so that such a file is not taken for a damaged one. */
+interface AppData { aiState?: AIIntegrationState; prompts?: { id: string; versions: unknown[] }[]; [other: string]: unknown }
 const store = createJsonStore<AppData>(DB_PATH, () => ({ aiState: structuredClone(SEED_AI_STATE) }), (value): value is AppData => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const { aiState, prompts } = value as AppData;

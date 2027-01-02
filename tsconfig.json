@@ -33,7 +33,6 @@
   ],
   "exclude": [
     "node_modules",
-    "dist",
-    "legacy_demo"
+    "dist"
   ]
 }

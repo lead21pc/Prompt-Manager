@@ -18,10 +18,8 @@ export default defineConfig(() => {
         // Keep backend JSON (including provider keys) out of Vite's static serving.
         deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/**'],
       },
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
+      // DISABLE_HMR=true turns off hot reload and file watching; the development-server test sets it.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

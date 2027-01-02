@@ -2,10 +2,9 @@ import React from 'react';
 import PromptAIIntegration from './PromptAIIntegration';
 import PluginSettings from './PluginSettings';
 import { PhysicalDiff } from './PhysicalDiff';
-import { api } from '../api';
 import { PLATFORMS, PLATFORMS_CHECKED_AT, limitKey } from '../instruction-platforms';
-import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, isLimit, resetLook, setSettings, toMessage, useUi } from '../settings';
-import type { Message, Pair, Settings, Tab } from '../settings';
+import { BRANDS, DIFF_COLORS, HIDEABLE, SCALES, isLimit, resetLook, setSettings, useUi } from '../settings';
+import type { Pair, Settings, Tab } from '../settings';
 import type { DocumentDiff } from '../workspace-types';
 
 const TAB_NAMES: Partial<Record<Tab, Pair>> = { diff: ['So sánh', 'Compare'], audit: ['Kiểm tra', 'Audit'], log: ['Nhật ký', 'Changelog'], ver: ['Phiên bản', 'Versions'], lib: ['Thư viện', 'Library'] };
@@ -27,31 +26,6 @@ function PlatformLimits() {
         <input key={own || limit.max} type="number" min={1} max={10000000} aria-label={`${L('Giới hạn', 'Limit')} ${name}`} defaultValue={own || limit.max} onBlur={e => { const value = Number(e.target.value); if (!isLimit(value)) e.target.value = String(own || limit.max); else if (value !== (own || limit.max)) set(key, value === limit.max ? undefined : value); }} /></label>
       <span>{limit.unit === 'chars' ? L('ký tự', 'characters') : L('dòng', 'lines')}</span><button type="button" disabled={!own} aria-label={`${L('Về số của app:', 'Use the app’s figure:')} ${name}`} onClick={() => set(key)}>{L('Về số của app', 'Reset')}</button></li>; }))}</ul></section>;
 }
-/** The library of versions before 0.2 lives in the app's data file. Writing it out as files is the way to go on using it. */
-function OldPrompts() {
-  const { L, say, n } = useUi();
-  const [count, setCount] = React.useState(0), [folder, setFolder] = React.useState<{ id: string; rootPath: string }>(), [note, setNote] = React.useState<Message>(''), [error, setError] = React.useState<Message>(''), [busy, setBusy] = React.useState(false);
-  const load = async () => {
-    const [old, list] = await Promise.all([api<{ prompts: number }>('/old-prompts'), api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces')]);
-    setCount(old.prompts); setFolder(list.workspaces.find(w => w.id === list.activeWorkspaceId));
-  };
-  React.useEffect(() => { void load().catch(() => {}); }, []);
-  async function save() {
-    setBusy(true); setError(''); setNote('');
-    try {
-      const { workspaces, activeWorkspaceId } = await api<{ workspaces: { id: string; rootPath: string }[]; activeWorkspaceId?: string }>('/workspaces'), target = workspaces.find(w => w.id === activeWorkspaceId); setFolder(target);
-      if (!target) { setError(['Hãy mở một thư mục trong khay Tài liệu trước.', 'Open a folder in the Documents tray first.']); return; }
-      const done = await api<{ folder: string; created: number; skipped: number }>(`/workspaces/${target.id}/old-prompts`, {}), at = `${target.rootPath} › ${done.folder}`;
-      setNote([`Đã ghi ${done.created} file vào ${at}.${done.skipped ? ` Bỏ qua ${done.skipped} file đã có.` : ''}`, `${done.created} files written to ${at}.${done.skipped ? ` ${done.skipped} existing files were left alone.` : ''}`]);
-    } catch (e) { setError(toMessage(e)); } finally { setBusy(false); }
-  }
-  if (!count) return null;
-  return <section className="box pad" aria-label={L('Prompt từ bản cũ', 'Prompts from the old version')}><h2>{L('Prompt từ bản cũ', 'Prompts from the old version')}</h2>
-    <p>{L(`Thư viện prompt của bản 0.1 đã được gỡ. ${n(count)} prompt trong đó vẫn còn nguyên trong dữ liệu của app; xuất chúng ra file để dùng tiếp ở khu Prompt.`, `The prompt library of version 0.1 is gone. Its ${n(count)} prompts are still untouched in the app data; write them out as files to go on using them in the Prompt area.`)}</p>
-    <div className="row"><button type="button" disabled={busy} onClick={() => void save()}>{L('Xuất ra thư mục đang mở', 'Write to the open folder')}</button>{folder && <small>{folder.rootPath}</small>}</div>
-    {note && <p role="status" className="note">{say(note)}</p>}{error && <p role="alert" className="note bad">{say(error)}</p>}</section>;
-}
-
 export default function SettingsPanel({ updates }: { updates?: React.ReactNode }) {
   const { L, say, brand, del, add, strength, fontSize, hide, lang } = useUi();
   const sample = React.useMemo<DocumentDiff>(() => {
@@ -93,6 +67,5 @@ export default function SettingsPanel({ updates }: { updates?: React.ReactNode }
     <PromptAIIntegration />
     {updates}
     <PluginSettings />
-    <OldPrompts />
   </div>;
 }

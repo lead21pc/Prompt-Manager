@@ -1,8 +1,7 @@
 import express, { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AIIntegrationState, OldPrompt } from '../src/types';
-import { exportOldPrompts } from './old-prompts';
+import type { AIIntegrationState } from '../src/types';
 import { exportDocument } from './export';
 import { FRAME_POLICY, PluginStore } from './plugins';
 import { runText } from './execution';
@@ -19,7 +18,7 @@ export function sampleFolder() {
   for (const root of [process.env.PROMPT_MANAGER_APP, process.cwd()]) if (root && fs.existsSync(path.join(root, 'plugins', 'outline-check', 'plugin.json'))) return path.join(root, 'plugins', 'outline-check');
   return undefined;
 }
-export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} }), oldPrompts: () => OldPrompt[] = () => []) {
+export function workspaceApi(aiState: () => AIIntegrationState = () => ({ providers: {} })) {
   const router = Router() as Router & { close: () => void };
   router.use(express.json({ limit: '16mb' }));
   let store: WorkspaceStore;
@@ -115,8 +114,6 @@ export function workspaceApi(aiState: () => AIIntegrationState = () => ({ provid
     res.setHeader('Content-Security-Policy', FRAME_POLICY); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); res.setHeader('X-Content-Type-Options', 'nosniff');
     res.type('html').send(page);
   });
-  router.get('/old-prompts', (_req, res) => res.json({ prompts: oldPrompts().length }));
-  router.post('/workspaces/:id/old-prompts', (req, res) => res.status(201).json(exportOldPrompts(store, req.params.id, oldPrompts())));
   router.get('/workspaces/:id/drafts', (req, res) => res.json(store.drafts(req.params.id)));
   router.get('/documents/:id/draft', (req, res) => res.json(store.draft(req.params.id) ?? null));
   router.put('/documents/:id/draft', (req, res) => res.json(store.saveDraft(req.params.id, req.body?.content, req.body?.expectedHash)));

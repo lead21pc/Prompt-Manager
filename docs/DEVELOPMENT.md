@@ -12,9 +12,9 @@ cd PromptManager
 npm ci
 ```
 
-Electron downloads its runtime the first time it is used. Do not use the archived package files for the current application.
+Electron downloads its runtime the first time it is used.
 
-The current offline workflow needs no environment file. The existing `.env.example` contains older deployment notes; it is not required setup for the document workspace. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
+The current offline workflow needs no environment file. Configure providers through the app when testing optional AI features. Do not add actual credentials to tracked files.
 
 ## Run modes
 
@@ -58,7 +58,7 @@ npm run desktop:compile
 npm run desktop:start
 ```
 
-Production serves built assets, does not start Vite, and does not enable renderer DevTools. The desktop backend runs as an Electron utility process and binds to `127.0.0.1:43127`. It must signal readiness before the window opens. Closing the app shuts down its backend; an unexpected backend exit is surfaced instead of automatically respawning it.
+Production serves built assets, does not start Vite, and does not enable renderer DevTools. The desktop backend runs as an Electron utility process and binds to `127.0.0.1:43128`. It must signal readiness before the window opens. Closing the app shuts down its backend; an unexpected backend exit is surfaced instead of automatically respawning it.
 
 ## Verification
 
@@ -75,14 +75,16 @@ npm run test:desktop
 
 | Command | Scope and prerequisites |
 | --- | --- |
-| `node desktop/launch.mjs --check` | Installs and builds when needed, as `Prompt Manager.bat` does, without opening the window. |
+| `node desktop/launch.mjs --check` | Installs and builds when needed, as `PromptManager.bat` does, without opening the window. |
 | `npm run lint` | TypeScript checking with `tsc --noEmit`. |
 | `npm test` | Backend tests, including documents, versions, sections, and messages: every server message must have a Vietnamese and an English version; persistence, file handling, diff/selection provenance, provider fixtures, changelog states, and evidence. |
 | `npm run build` | Vite frontend build and bundled Node server. |
 | `npm run desktop:compile` | Electron main, preload, and utility-process backend bundles. |
 | `npm run test:ui` | Browser workflows using Playwright and installed Microsoft Edge; build frontend assets first. |
-| `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43127. |
+| `npm run test:desktop` | Electron workflows and lifecycle/error tests; build assets and desktop bundles first. Requires a graphical Windows session and a free port 43128. |
 | `npm run test:cli` | Live calls to the Claude Code, Codex, Antigravity and Gemini command-line tools on PATH, with your own sign-in; tools not found are skipped. Real model calls that count against your accounts, so it is not part of `npm test` or CI. |
+
+Each suite picks its files by name, so a new test file needs no change to `package.json`: `tests/*-ui.test.ts` runs in `npm run test:ui`, `tests/*-desktop.test.ts` in `npm run test:desktop`, `tests/*-live.test.ts` is for live calls, and every other `tests/*.test.ts` runs in `npm test`.
 
 UI and desktop suites use temporary app data. Provider-backed tests use loopback HTTP fixtures rather than live provider keys or billed model calls. Some dependency failures and native dialog return values are simulated; these checks do not establish end-to-end native picker completion or live model quality.
 
@@ -92,11 +94,11 @@ For a manual native-picker check, start the desktop app with a temporary data di
 
 ## Launcher
 
-The app is distributed as source; there is no `.exe` build. `Prompt Manager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
+The app is distributed as source; there is no `.exe` build. `PromptManager.bat` only checks that Node.js exists and runs `desktop/launch.mjs`, which:
 
 - compares the content of `package-lock.json` with `node_modules/.prompt-manager` and runs `npm ci` when they differ;
 - compares the content of the source files with `desktop-dist/.source` and runs both builds when they differ;
-- refuses to do either while port 43127 is in use, because Windows locks the files of a running app;
+- refuses to do either while port 43128 is in use, because Windows locks the files of a running app;
 - starts Electron with this folder and exits.
 
 A marker is written only after its step succeeded. Edits under `src/`, `backend/`, `desktop/`, or the configuration files are therefore picked up by opening the `.bat` file again. The `.bat` file stays ASCII with CRLF line endings; the messages with Vietnamese letters are in the launcher.
@@ -135,7 +137,6 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `src/components/ChangelogPanel.tsx` | Recorded Changes, Entry review, and evidence display. |
 | `backend/workspace.ts` | Workspace identity, file access/save, snapshots, revisions, and SQLite initialization/migration. |
 | `backend/versions.ts` | Named versions, their lines, and the core comparison. |
-| `backend/old-prompts.ts` | Writes prompts of version 0.1 out as files. |
 | `backend/document-diff.ts` | Shared physical line/word diff and facts. |
 | `backend/llm-operation.ts` | Selection validation, context assembly, and structured results. |
 | `backend/changelog.ts` | Persistent Changes/Entries/evidence links, transitions, source resolution, and proposals. |
@@ -147,11 +148,10 @@ The application uses React and TypeScript for the UI, Express for its local API,
 | `server.ts` | Express host, provider settings, and trial runs. |
 | `desktop/` | Electron host, preload, utility backend, build script, and launcher. |
 | `tests/` | Backend, browser, and desktop verification. |
-| `legacy/`, `legacy_demo/` | Historical source archives, excluded from current entry points. |
 
 Current workspace routes live under `/api/local`: workspace registration/scanning/search, document open/save, revisions, diff, AI operations, behaviour tests, export, Changes, and changelog Entries. Plugins (`/plugins`) install from a folder, start off, and are served in a sandboxed frame at `/plugins/:id/frame`; their data and AI calls are checked against what was allowed on the server too. Export (`POST /export`) writes only new files under an absolute folder; with `dry: true` it only reports which would be new and which are already there. One workspace is active; scanning or registering with `activate: false` reads a further folder for Compare without changing that. A Change belongs to the workspace of its newer side, and the older side may come from another one. Source descriptors distinguish CURRENT document IDs from revision IDs. Hashes bind operations to the bytes actually observed; CURRENT has no fabricated revision ID.
 
-SQLite schema version is 5. Each upgrade step adds tables and columns in its own transaction and never rewrites revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. `behavior_runs` holds a behaviour test as it was frozen at its start (both versions, the cases, the agent) and `behavior_calls` each answer, so that a changelog note can point at what was observed. A version's `target` is the place of use, optionally followed by `#` and a line name. Prompts of version 0.1 stay in the JSON file until the person writes them out as files.
+SQLite schema version is 5. Each upgrade step adds tables and columns in its own transaction and never rewrites revision storage. A Change and a version both reference existing snapshot revisions; document contents are not duplicated. `drafts` and `recovery` hold unsaved text. `behavior_runs` holds a behaviour test as it was frozen at its start (both versions, the cases, the agent) and `behavior_calls` each answer, so that a changelog note can point at what was observed. A version's `target` is the place of use, optionally followed by `#` and a line name.
 
 The desktop renderer has Node integration disabled, context isolation enabled, and sandboxing enabled. Its preload exposes the folder-picker boundary. Production navigation/new-window restrictions are implemented for the desktop origin. Host/Origin checks apply to both desktop and browser modes; browser mode accepts only loopback hostnames. These controls do not turn the application into an internet-facing or multi-user service.
 

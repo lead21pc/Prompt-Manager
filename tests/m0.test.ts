@@ -88,19 +88,6 @@ test("Provider API: write-only keys, a trial run sends the text as it is, failur
       await request("/api/ai/state", { providers: { openai: { defaultModel: "edited-during-run" } } });
       release!(); assert.equal((await pending).body.success, true); assert.equal(read().aiState.providers.openai.defaultModel, "edited-during-run");
     });
-    await t.test("the old library is written as files once, with same-named prompts apart, and is not removed", async () => {
-      const root = path.join(directory, "root"); fs.mkdirSync(root);
-      const workspace = (await request("/api/local/workspaces", { rootPath: root })).body.id;
-      assert.equal((await request("/api/local/old-prompts")).body.prompts, 3);
-      assert.deepEqual((await request(`/api/local/workspaces/${workspace}/old-prompts`, {})).body, { folder: "prompt-cu", created: 7, skipped: 0 });
-      const file = (...parts: string[]) => fs.readFileSync(path.join(root, "prompt-cu", ...parts), "utf8");
-      assert.equal(file("Email- chào-khách", "v1.1.0.md"), "<system>\nLịch sự.\n</system>\n\nChào {{tên}}!\n");
-      assert.match(file("Email- chào-khách", "README.md"), /Thư ngắn[\s\S]*1\.1\.0 \(đang dùng\)[\s\S]*Thêm giọng/);
-      assert.equal(file("Email- chào-khách (2)", "v1.0.0.md"), "Bản khác\n"); assert.equal(file("prompt con", "vd.md"), "\n");
-      fs.writeFileSync(path.join(root, "prompt-cu", "Email- chào-khách", "v1.0.0.md"), "đã sửa tay");
-      assert.deepEqual((await request(`/api/local/workspaces/${workspace}/old-prompts`, {})).body, { folder: "prompt-cu", created: 0, skipped: 7 });
-      assert.equal(file("Email- chào-khách", "v1.0.0.md"), "đã sửa tay"); assert.deepEqual(read().prompts, old.prompts);
-    });
     await t.test("a corrupt file blocks reading and writing and keeps its bytes", async () => {
       fs.writeFileSync(file, "{damaged-user-data");
       assert.equal((await request("/api/ai/state")).status, 500); assert.equal((await request("/api/ai/state", { providers: {} })).status, 500); assert.equal((await run()).status, 500);
