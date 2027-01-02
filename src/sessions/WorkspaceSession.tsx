@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { UiError, resolveInitialWorkbench, setSettings, toMessage, useUi } from '../settings';
-import type { Message, Tab } from '../settings';
+import type { Tab } from '../settings';
 import { keep, stored } from '../storage';
 import type { DocumentKind } from '../document-kind';
 import type { RecordedChange } from '../changelog-types';
@@ -22,47 +22,54 @@ import { useManualCheckSession } from './manual-check-session';
 import { useCompareReviewSession } from './compare-review-session';
 import { useBehaviorSession } from './behavior-session';
 import { usePromptSession } from './prompt-session';
-import { DraftWriter } from './draft-writer';
 import { useComparisonSession } from './comparison-session';
 import { useOperationSession } from './operation-session';
 import { useStudioSession } from './studio-session';
 import { useTrialSession } from './trial-session';
 import { ModuleRuntimeProvider } from '../components/ModuleRuntime';
+import {
+  CANVAS_DOCUMENT,
+  CARET,
+  FOLDERS,
+  RECENT,
+  SIMPLE_DOCUMENT,
+  draftKey,
+  lastDocuments,
+  normalized,
+  recent,
+  rememberDocument,
+} from './workspace-storage';
+import type { Draft } from './workspace-storage';
+import { useWorkbenchMessages } from './workbench-messages';
+import { useDraftBuffers, useDocumentPanels } from './document-buffers';
+import { useFolderLists } from './folder-lists';
 import type { GraphSnapshot } from '../graph';
 const NONE: WorkspaceDocument[] = [];
-const normalized = (text: string) => text.replace(/\r\n/g, '\n');
-const draftKey = (id: string) => `document-draft-${id}`;
-type Draft = { content: string; expectedHash: string };
-/** Files opened lately, newest first, and where the caret was in the newest: the app starts again from there. */
-const RECENT = 'pm-recent',
-  CARET = 'pm-caret';
-const SIMPLE_DOCUMENT = 'pm-simple-document',
-  CANVAS_DOCUMENT = 'pm-canvas-document';
-const lastDocuments = (key: string): Record<string, string> => {
-  const value = stored<any>(key, {});
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-};
-const rememberDocument = (key: string, workspaceId: string, documentId: string) =>
-  keep(key, { ...lastDocuments(key), [workspaceId]: documentId });
-/** Folders listed in Compare, in the order they were opened. */
-const FOLDERS = 'pm-folders';
-const recent = () => {
-  const list = stored<unknown>(RECENT, []);
-  return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
-};
 function useWorkspaceController(tab: Tab) {
   const { L, say, when, n, adv, files, lang, area, split, workbench } = useUi();
   const [recorded, setRecorded] = useState<RecordedChange | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const {
+    workspaces,
+    setWorkspaces,
+    loaded,
+    shown,
+    setShown,
+    warnings,
+    setWarnings,
+    read,
+    scan,
+    readAll,
+    patchDocument,
+    show,
+    hide,
+    folder,
+  } = useFolderLists();
   const [active, setActive] = useState('');
   const [logWorkspace, setLogWorkspace] = useState('');
   useEffect(() => setLogWorkspace(''), [active]);
   const [initialized, setInitialized] = useState(false);
   const [canvasNavigation, setCanvasNavigation] = useState({ workspaceId: '', restore: true });
   const [root, setRoot] = useState('');
-  /** Every folder read in this session. Write, Versions and Changelog work in the active one; Compare can use them all. */
-  const [loaded, setLoaded] = useState<Record<string, WorkspaceDocument[]>>({}),
-    [shown, setShown] = useState<string[]>([]);
   const documents = loaded[active] || NONE,
     everything = useMemo(() => Object.values(loaded).flat(), [loaded]);
   const [filter, setFilter] = useState('');
@@ -72,15 +79,7 @@ function useWorkspaceController(tab: Tab) {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searched, setSearched] = useState(false);
-  const [errors, setErrors] = useState<Record<'simple' | 'advanced', Message>>({ simple: '', advanced: '' });
-  const setError = (value: Message) => setErrors(previous => ({ ...previous, [workbench]: value }));
-  const errorFor = (mode: 'simple' | 'advanced') => errors[mode],
-    error = errorFor(workbench);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [notices, setNotices] = useState<Record<'simple' | 'advanced', Message>>({ simple: '', advanced: '' });
-  const setNotice = (value: Message) => setNotices(previous => ({ ...previous, [workbench]: value }));
-  const noticeFor = (mode: 'simple' | 'advanced') => notices[mode],
-    notice = noticeFor(workbench);
+  const { error, errorFor, setError, notice, noticeFor, setNotice, setNotices } = useWorkbenchMessages(workbench);
   const [busy, setBusy] = useState(false);
   const [oldId, setOldId] = useState(''),
     [newId, setNewId] = useState('');
@@ -101,48 +100,16 @@ function useWorkspaceController(tab: Tab) {
       selectedText: text.slice(range.start, range.end),
     });
   }
-  const [unsaved, setUnsaved] = useState<Set<string>>(new Set()),
-    [recovery, setRecovery] = useState(false),
+  const [recovery, setRecovery] = useState(false),
     [exporting, setExporting] = useState(false),
     [history, setHistory] = useState(false),
     [fileName, setFileName] = useState('');
-  /** The browser store takes every keystroke at once; the data folder on disk follows a moment later, in order. */
-  const buffers = useRef(new Map<string, Draft>());
-  const panelDocuments = useRef(new Map<string, OpenDocument>()),
-    panelLoads = useRef(new Map<string, Promise<void>>());
-  const panelVersions = useRef(new Map<string, number>());
-  const [panelVersion, setPanelVersion] = useState(0),
-    [panelBusy, setPanelBusy] = useState<Set<string>>(new Set());
-  const changedPanels = (id?: string) => {
-    if (id) panelVersions.current.set(id, (panelVersions.current.get(id) || 0) + 1);
-    setPanelVersion(n => n + 1);
-  };
+  const { buffers, unsaved, setUnsaved, mark, writerQueue, flush, forget } = useDraftBuffers(setNotices);
   const positions = useRef(new Map<string, { start: number; end: number; top: number }>());
   const rememberPosition = (id: string, position: { start: number; end: number; top: number }) => {
     positions.current.set(id, position);
   };
   const positionFor = (id: string) => positions.current.get(id);
-  const mark = (id: string, on: boolean) =>
-    setUnsaved(previous => {
-      const next = new Set(previous);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  const [writerQueue] = useState(
-    () =>
-      new DraftWriter(
-        (id, value) => api(`/documents/${id}/draft`, value || {}, value ? 'PUT' : 'DELETE'),
-        () => {
-          const warning: Message = [
-            'Chưa ghi được bản nháp vào thư mục dữ liệu. Bản nháp vẫn nằm trong app; hãy lưu file sớm.',
-            'The draft could not be written to the data folder. It is still in the app; save the file soon.',
-          ];
-          setNotices({ simple: warning, advanced: warning });
-        },
-      ),
-  );
-  const flush = () => writerQueue.flush();
   async function settle() {
     if (!(await flush()) && opened && dirty && localStorage.getItem(draftKey(opened.document.id)) === null)
       throw new UiError([
@@ -150,21 +117,6 @@ function useWorkspaceController(tab: Tab) {
         'The draft could not be stored anywhere, so the app has not left this file. Save the file or copy its text first.',
       ]);
   }
-  function forget(id: string) {
-    buffers.current.delete(id);
-    localStorage.removeItem(draftKey(id));
-    mark(id, false);
-    return writerQueue.forget(id).then(
-      () => true,
-      () => true,
-    );
-  }
-  useEffect(
-    () => () => {
-      void writerQueue.flush();
-    },
-    [writerQueue],
-  );
   const [navigation, setNavigation] = useState<{
     documentId: string;
     line: number;
@@ -186,53 +138,28 @@ function useWorkspaceController(tab: Tab) {
       setBusy(false);
     }
   }
-  async function read(id: string, activate: boolean) {
-    const data = await api<{ documents: WorkspaceDocument[]; errors: string[] }>(`/workspaces/${id}/scan`, {
-      activate,
-    });
-    setLoaded(previous => ({ ...previous, [id]: data.documents }));
-    return data;
-  }
-  async function scan(id: string, report = setWarnings as (errors: string[]) => void) {
-    const data = await read(id, true);
-    setWarnings(data.errors);
-    report(data.errors);
-    return data.documents;
-  }
-  /** Reads folders for Compare without touching the one being written in. One that cannot be read does not stop the others. */
-  async function readAll(ids: string[], known = workspaces, earlier: string[] = []) {
-    const results = await Promise.allSettled(ids.map(id => read(id, false)));
-    setWarnings([
-      ...earlier,
-      ...results.flatMap((r, i) =>
-        r.status === 'fulfilled'
-          ? r.value.errors
-          : [`${known.find(w => w.id === ids[i])?.rootPath || ids[i]}: ${(r.reason as Error).message}`],
-      ),
-    ]);
-    return results.flatMap(r => (r.status === 'fulfilled' ? r.value.documents : []));
-  }
-  const patchDocument = (doc: WorkspaceDocument) =>
-    setLoaded(previous => ({
-      ...previous,
-      [doc.workspaceId]: (previous[doc.workspaceId] || []).map(d => (d.id === doc.id ? doc : d)),
-    }));
-  const show = (...ids: string[]) =>
-    setShown(previous => {
-      const next = [...new Set([...previous, ...ids])];
-      keep(FOLDERS, next);
-      return next;
-    });
-  const hide = (id: string) =>
-    setShown(previous => {
-      const next = previous.filter(other => other !== id);
-      keep(FOLDERS, next);
-      return next;
-    });
-  const folder = (id: string) => {
-    const root = workspaces.find(w => w.id === id)?.rootPath || '';
-    return root.split(/[\\/]/).filter(Boolean).at(-1) || root;
-  };
+  const {
+    panelDocuments,
+    changedPanels,
+    panelVersion,
+    documentPanel,
+    changePanel,
+    loadPanel,
+    savePanel,
+    restorePanel,
+    updatePanel,
+  } = useDocumentPanels({
+    buffers,
+    writerQueue,
+    flush,
+    forget,
+    mark,
+    patchDocument,
+    opened,
+    setOpened,
+    setDraft,
+    load,
+  });
   /** A folder just opened: list its drafts, and return to the file that was open last if it lives here. */
   async function enter(id: string, report?: (errors: string[]) => void) {
     const data = await read(id, false),
@@ -364,85 +291,6 @@ function useWorkspaceController(tab: Tab) {
   function changeContent(content: string) {
     if (!opened || !draft) return;
     changePanel(opened.document.id, content);
-  }
-  function documentPanel(id: string) {
-    const data = panelDocuments.current.get(id);
-    return data
-      ? {
-          opened: data,
-          draft: buffers.current.get(id) || { content: normalized(data.content), expectedHash: data.hash },
-          busy: panelBusy.has(id),
-          version: panelVersions.current.get(id) || 0,
-        }
-      : null;
-  }
-  function changePanel(id: string, content: string) {
-    const panel = documentPanel(id);
-    if (!panel || panelBusy.has(id)) return;
-    if (panel.draft.content === content) return;
-    const next = { ...panel.draft, content };
-    buffers.current.set(id, next);
-    changedPanels(id);
-    if (opened?.document.id === id) setDraft(next);
-    if (content === normalized(panel.opened.content) && next.expectedHash === panel.opened.hash) {
-      void forget(id);
-      return;
-    }
-    // An outdated browser copy would win over the disk copy when the file is opened again, so a failed write removes it.
-    if (!keep(draftKey(id), next)) localStorage.removeItem(draftKey(id));
-    mark(id, true);
-    writerQueue.schedule(id, next);
-  }
-  function loadPanel(id: string, force = false) {
-    if (!force && panelDocuments.current.has(id)) return Promise.resolve();
-    if (panelLoads.current.has(id)) return panelLoads.current.get(id)!;
-    const promise = load(id, undefined, undefined, true).finally(() => panelLoads.current.delete(id));
-    panelLoads.current.set(id, promise);
-    return promise;
-  }
-  async function savePanel(id: string) {
-    if (panelBusy.has(id)) throw new UiError(['File đang được lưu.', 'This file is being saved.']);
-    setPanelBusy(ids => new Set([...ids, id]));
-    try {
-      await flush();
-      const panel = documentPanel(id);
-      if (!panel) throw new Error('Tài liệu không tồn tại.');
-      const data = await writerQueue.run(() => api<OpenDocument>(`/documents/${id}`, panel.draft, 'PUT'));
-      writerQueue.cancel(id);
-      buffers.current.delete(id);
-      localStorage.removeItem(draftKey(id));
-      mark(id, false);
-      panelDocuments.current.set(id, data);
-      changedPanels(id);
-      patchDocument(data.document);
-      setOpened(previous => (previous?.document.id === id ? data : previous));
-      if (opened?.document.id === id) setDraft({ content: normalized(data.content), expectedHash: data.hash });
-      return data;
-    } finally {
-      setPanelBusy(ids => {
-        const next = new Set(ids);
-        next.delete(id);
-        return next;
-      });
-    }
-  }
-  async function restorePanel(id: string, recoveryId: string) {
-    if (!(await flush()))
-      throw new UiError([
-        'Chưa ghi được bản khôi phục nên chưa thay bản nháp.',
-        'The recovery copy could not be written, so the draft was not replaced.',
-      ]);
-    const panel = documentPanel(id);
-    if (!panel) return;
-    const restored = await writerQueue.run(() =>
-      api<StoredDraft>(`/documents/${id}/draft/restore`, { recoveryId, previous: panel.draft }),
-    );
-    changePanel(id, restored.content);
-  }
-  function updatePanel(data: OpenDocument) {
-    panelDocuments.current.set(data.document.id, data);
-    changedPanels(data.document.id);
-    setOpened(previous => (previous?.document.id === data.document.id ? data : previous));
   }
   function close() {
     void flush();
