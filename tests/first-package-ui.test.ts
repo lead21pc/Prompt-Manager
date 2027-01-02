@@ -452,3 +452,104 @@ test(
     }
   },
 );
+
+test(
+  'canvas resize: a module made larger keeps its new size and steps clear of the module beside it',
+  { timeout: 90000 },
+  async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-resize-ui-')),
+      root = path.join(directory, 'files');
+    fs.mkdirSync(root);
+    Object.assign(process.env, {
+      PROMPT_MANAGER_DB_PATH: path.join(directory, 'db.json'),
+      PROMPT_MANAGER_WORKSPACE_DATA: path.join(directory, 'data'),
+      PROMPT_MANAGER_NO_LISTEN: '1',
+      NODE_ENV: 'production',
+      GEMINI_API_KEY: '',
+    });
+    const { startServer, localWorkspaceApi } = await import('../server'),
+      server = await startServer({ port: 0 }),
+      base = `http://127.0.0.1:${(server.address() as any).port}`,
+      browser = await chromium.launch({ headless: true, channel: 'msedge' });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+      page.setDefaultTimeout(10000);
+      const w = await page.request
+        .post(base + '/api/local/workspaces', { data: { rootPath: root } })
+        .then(r => r.json());
+      const node = (id: string, x: number) => ({
+        id,
+        role: 'source',
+        position: { x, y: 80 },
+        width: 480,
+        height: 300,
+        visible: true,
+        placement: 'floating',
+        params: { source: { documentId: '', revisionId: '', text: id } },
+      });
+      // b sits to the left of a with only the impact gap between them, so growing b to the right runs into a.
+      const original = {
+        version: 2,
+        nodes: [node('b', 80), node('a', 80 + 480 + 24)],
+        edges: [],
+        viewport: { x: 30, y: 20, zoom: 0.7 },
+      };
+      const written = await page.request.put(`${base}/api/local/workspaces/${w.id}/studio/canvas`, {
+        data: { expectedRevision: 0, snapshot: original },
+      });
+      assert.ok(written.ok(), await written.text());
+      const board = () =>
+        page.request
+          .get(`${base}/api/local/workspaces/${w.id}/studio`)
+          .then(r => r.json())
+          .then(v => v.canvas.snapshot);
+      const ready = () =>
+        page.waitForFunction(
+          () =>
+            !!document.querySelector('.react-flow__node[data-id=a]') && !document.querySelector('.studio-work[inert]'),
+        );
+      const rectangles = () =>
+        page.evaluate(() =>
+          ['a', 'b'].map(id =>
+            document.querySelector(`.react-flow__node[data-id=${id}]`)!.getBoundingClientRect().toJSON(),
+          ),
+        );
+      await page.goto(base);
+      await ready();
+      const b = page.locator('.react-flow__node[data-id=b]');
+      await b.locator('.studio-grip').click({ position: { x: 15, y: 12 } });
+      const handle = (await b.locator('.react-flow__resize-control.handle.bottom.right').boundingBox())!;
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2 + 180, handle.y + handle.height / 2 + 60, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForFunction(() => {
+        const a = document.querySelector('.react-flow__node[data-id=a]')!.getBoundingClientRect(),
+          b = document.querySelector('.react-flow__node[data-id=b]')!.getBoundingClientRect();
+        return a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top;
+      });
+      await saveBoard(page);
+      const saved = await board(),
+        savedB = saved.nodes.find((n: any) => n.id === 'b');
+      assert.deepEqual(
+        saved.nodes.find((n: any) => n.id === 'a').position,
+        original.nodes[1].position,
+        'the other module stays put',
+      );
+      assert.ok(savedB.width > 480 && savedB.height > 300, `the new size is saved: ${savedB.width}x${savedB.height}`);
+      const [, before] = await rectangles();
+      await page.reload();
+      await ready();
+      const [, after] = await rectangles();
+      assert.ok(
+        Math.abs(after.width / after.height - before.width / before.height) < 0.01,
+        'the reopened board shows the saved size',
+      );
+    } finally {
+      await browser.close();
+      await new Promise<void>(r => server.close(() => r()));
+      localWorkspaceApi.close();
+      fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
+    }
+  },
+);
