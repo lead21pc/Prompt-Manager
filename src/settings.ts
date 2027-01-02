@@ -126,6 +126,8 @@ export function readSettings(raw: string | null): Settings {
     /* First run or damaged storage. */
   }
   const result = { ...DEFAULTS } as any;
+  // A first run shows the details: the people this app is for want the model, effort and revision controls at once.
+  if (!raw) result.adv = true;
   if (saved && typeof saved === 'object')
     for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) if (valid[key](saved[key])) result[key] = saved[key];
   if (result.hide.includes(result.tab)) result.tab = 'edit';

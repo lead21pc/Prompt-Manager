@@ -85,7 +85,7 @@ test(
         });
       const trialId = await addModule(page, 'trial'),
         trial = moduleView(page, trialId);
-      await trial.getByRole('button', { name: 'Tải lại dữ liệu M3', exact: true }).click();
+      await trial.getByRole('button', { name: 'Tải lại cấu hình và tình huống', exact: true }).click();
       await trial.locator('.trial-inputs select').nth(0).selectOption(config.id);
       await trial.locator('.trial-inputs select').nth(1).selectOption(scenario.id);
       await connectInput(page, trialId, 'A', editor, 'saved');

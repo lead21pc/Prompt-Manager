@@ -52,7 +52,10 @@ test('translation keeps values, file paths and unknown details', () => {
   assert.match(translate('Failed to fetch', 'vi'), /Không kết nối/);
 });
 test('stored settings: damaged values fall back one by one and a hidden tab is never the open tab', () => {
-  for (const raw of [null, '', '{', '[]', '7', 'null']) assert.deepEqual(readSettings(raw), DEFAULTS);
+  for (const raw of ['{', '[]', '7', 'null']) assert.deepEqual(readSettings(raw), DEFAULTS);
+  // A first run shows the details; a saved choice, or damaged storage, keeps the default off.
+  for (const raw of [null, '']) assert.deepEqual(readSettings(raw), { ...DEFAULTS, adv: true });
+  assert.equal(readSettings(JSON.stringify({ tab: 'diff' })).adv, false);
   const s = readSettings(
     JSON.stringify({
       lang: 'en',

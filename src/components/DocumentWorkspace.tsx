@@ -484,8 +484,16 @@ export default function DocumentWorkspace({
                 open={id => void openDocument(id)}
                 candidates={[]}
               />
+              {!here.length && !!elsewhere.length && !filter && (
+                <p className="note">
+                  {L(
+                    `Khu ${say(AREAS[area].name)} chưa có file. Các file của thư mục này nằm ở Khu khác bên dưới.`,
+                    `${say(AREAS[area].name)} has no files yet. The files of this folder are under Other areas below.`,
+                  )}
+                </p>
+              )}
               {!!elsewhere.length && (
-                <details key={filter ? 'found' : 'all'} open={!!filter}>
+                <details key={filter ? 'found' : here.length ? 'all' : 'none here'} open={!!filter || !here.length}>
                   <summary>
                     {L('Khu khác', 'Other areas')} ({n(named(elsewhere).length)})
                   </summary>

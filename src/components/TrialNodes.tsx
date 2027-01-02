@@ -13,15 +13,18 @@ function Status() {
     <>
       {!active ? (
         <p>
-          {L('Đăng ký hoặc chọn workspace để lưu các node M3.', 'Register or select a workspace to save M3 nodes.')}
+          {L(
+            'Đăng ký hoặc chọn workspace để lưu cấu hình và tình huống.',
+            'Register or select a workspace to save configurations and scenarios.',
+          )}
         </p>
       ) : m.loading ? (
-        <p role="status">{L('Đang đọc dữ liệu M3…', 'Reading M3 data\u2026')}</p>
+        <p role="status">{L('Đang đọc cấu hình và tình huống…', 'Reading configurations and scenarios\u2026')}</p>
       ) : null}
       {m.error && <p role="alert">{say(m.error)}</p>}
       {m.notice && <p role="status">{say(m.notice)}</p>}
       <button disabled={!active || m.busy || m.configDirty || m.scenarioDirty} onClick={m.reload}>
-        {L('Tải lại dữ liệu M3', 'Reload M3 data')}
+        {L('Tải lại cấu hình và tình huống', 'Reload configurations and scenarios')}
       </button>
       {(m.configDirty || m.scenarioDirty) && (
         <small>
@@ -144,8 +147,8 @@ export function ConfigNode() {
                     'API compares responses to the supplied instructions; it does not prove an agent read AGENTS.md from disk.',
                   )
                 : L(
-                    'CLI ghi nhận ý định test drive trên workspace mẫu. M3 chưa sao chép hay thực thi agent.',
-                    'CLI records a planned test drive on a sample workspace. M3 does not copy files or execute an agent.',
+                    'CLI chạy agent trên một bản sao của workspace mẫu, với bản A hoặc B ghi thành AGENTS.md.',
+                    'CLI runs the agent on a copy of the sample workspace, with version A or B written as AGENTS.md.',
                   )}{' '}
               {L(
                 'Chỉ lưu ID provider và model; không nhập API key ở node này.',
@@ -176,7 +179,10 @@ export function ConfigNode() {
                     'Đầu vào A/B đặt vào vùng chỉ dẫn của nền tảng đã chọn.',
                     'A/B inputs belong in the instruction field of the selected platform.',
                   )}{' '}
-              {L('M3 lưu kế hoạch; chưa điều khiển trình duyệt.', 'M3 saves the plan; it does not control a browser.')}
+              {L(
+                'Tuyến này chỉ lưu kế hoạch; app chưa điều khiển trình duyệt.',
+                'This route only saves the plan; the app does not control a browser yet.',
+              )}
             </small>
           </>
         )}

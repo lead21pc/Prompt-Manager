@@ -61,7 +61,12 @@ export default function DocumentEditor() {
     panels = usePlugins().plugins.filter(p => live(p, 'panel'));
   const empty = (
     <p className="pad">
-      {L('Chọn tài liệu hoặc nối nguồn vào module Soạn.', 'Choose a document or connect a source to the Write module.')}
+      {workbench === 'simple'
+        ? L('Chọn một file trong danh sách để bắt đầu.', 'Choose a file from the list to start.')
+        : L(
+            'Chọn tài liệu hoặc nối nguồn vào module Soạn.',
+            'Choose a document or connect a source to the Write module.',
+          )}
     </p>
   );
   const capture = (area: HTMLTextAreaElement, source: TextSelection['source'], hash: string) =>

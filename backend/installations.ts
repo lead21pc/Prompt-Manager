@@ -126,7 +126,7 @@ export class InstallationStore {
           result.traces.push(value);
         } else fail();
       } catch {
-        throw new WorkspaceError('Dữ liệu M4 hỏng; giữ nguyên dữ liệu, không reset.', 500);
+        throw new WorkspaceError('Dữ liệu liên kết cài đặt hỏng; giữ nguyên dữ liệu, không reset.', 500);
       }
     }
     return result;
