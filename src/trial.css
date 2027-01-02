@@ -8,3 +8,10 @@
 #pm .trial-form code { display: block; overflow-wrap: anywhere; font-size: 11px; }
 #pm .trial-hashes, #pm .trial-frozen { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
 #pm .trial-frozen pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#pm .trial-runs { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; }
+#pm .trial-runs .trial-run-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+#pm .trial-runs .trial-run-controls label { width: 9em; }
+#pm .trial-runs table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+#pm .trial-runs th, #pm .trial-runs td { border-top: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+#pm .trial-runs th:first-child, #pm .trial-runs td:first-child { width: 4em; }
+#pm .trial-runs pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16em; overflow: auto; margin: 4px 0 0; }

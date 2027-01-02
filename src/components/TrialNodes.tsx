@@ -1,6 +1,9 @@
 import React from 'react';
 import { useWorkspaceSession } from '../sessions/WorkspaceSession';
-import type { TrialConfigInput } from '../trial-types';
+import type { TrialConfigInput, TrialManifest } from '../trial-types';
+import type { BehaviorCall } from '../agent-tests';
+import { TEST_LIMITS } from '../agent-tests';
+import { runDone, runOrder } from '../sessions/trial-session';
 import { PLATFORMS } from '../instruction-platforms';
 import '../trial.css';
 
@@ -251,7 +254,7 @@ export function ScenarioNode() {
   );
 }
 export function ManifestNode() {
-  const { L, trialModel: m, comparisonModel: c, studioModel: studio } = useWorkspaceSession();
+  const { L, active, trialModel: m, comparisonModel: c, studioModel: studio } = useWorkspaceSession();
   const config = m.data.configs.find(v => v.id === m.configId),
     scenario = m.data.scenarios.find(v => v.id === m.scenarioId),
     saved = m.data.manifests.find(v => v.id === m.manifestId);
@@ -353,7 +356,11 @@ export function ManifestNode() {
         {saved && (
           <article className="trial-frozen" data-testid="frozen-manifest">
             <h3>{saved.name}</h3>
-            <p>{L('Đã chuẩn bị · Chưa thực thi · Chưa có kết quả', 'Prepared · Not executed · No results')}</p>
+            <p>
+              {m.runs(active, saved.id).runs.length
+                ? L('Đã chuẩn bị · Kết quả nằm ở các lần chạy bên dưới', 'Prepared · Results are in the runs below')
+                : L('Đã chuẩn bị · Chưa thực thi · Chưa có kết quả', 'Prepared · Not executed · No results')}
+            </p>
             <code>{saved.id}</code>
             <p>
               {saved.evidenceKind} · {saved.inputPlacement}
@@ -394,6 +401,173 @@ export function ManifestNode() {
           </article>
         )}
       </fieldset>
+      {saved && (
+        <ManifestRuns
+          manifest={saved}
+          current={result && !c.stale ? [result.left.contentHash, result.right.contentHash] : null}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Runs of the shown manifest. They belong to the workspace session: closing or detaching this view stops nothing. */
+function ManifestRuns({ manifest, current }: { manifest: TrialManifest; current: [string, string] | null }) {
+  const { L, say, active, trialModel: m } = useWorkspaceSession();
+  const [attempts, setAttempts] = React.useState(1),
+    [shown, setShown] = React.useState('');
+  const state = m.runs(active, manifest.id),
+    run = state.runs.find(r => r.id === shown) || state.runs[0];
+  const runnable =
+    manifest.config.kind === 'agents' && (manifest.config.route === 'cli' || manifest.config.route === 'api');
+  if (!runnable)
+    return (
+      <p className="trial-runs">
+        {L(
+          'Tuyến trình duyệt chưa chạy được; manifest này chỉ ở trạng thái chuẩn bị.',
+          'Browser routes cannot run yet; this manifest stays prepared.',
+        )}
+      </p>
+    );
+  const order = run ? runOrder(run) : [],
+    left = run ? order.filter(c => !runDone(run, c)).length : 0,
+    running = !!state.running,
+    differs =
+      !!current &&
+      (current[0] !== manifest.left.provenance.contentHash || current[1] !== manifest.right.provenance.contentHash);
+  const verdict = (call: BehaviorCall | undefined) =>
+    !call
+      ? '—'
+      : call.error
+        ? `${L('Lỗi', 'Error')}: ${say(call.error)}`
+        : call.unscored
+          ? L('Chưa chấm', 'Not scored')
+          : call.ok
+            ? L('Đạt', 'Passed')
+            : L('Không đạt', 'Failed');
+  const tally = (side: 'a' | 'b') => {
+    const calls = run?.calls.filter(c => c.side === side && !c.error && !c.unscored) || [];
+    return `${calls.filter(c => c.ok).length}/${calls.length}`;
+  };
+  return (
+    <section className="trial-runs" aria-label={L('Chạy phiên thử', 'Trial runs')} data-testid="manifest-runs">
+      <h4>{L('Chạy phiên thử', 'Trial runs')}</h4>
+      <small>
+        {manifest.config.route === 'api'
+          ? L(
+              'Mỗi bản được gửi làm system instruction, nhiệm vụ của tình huống làm tin nhắn người dùng.',
+              'Each version is sent as the system instruction, the scenario task as the user message.',
+            )
+          : L(
+              'Mỗi bản được ghi thành AGENTS.md trong bản chép thư mục mẫu, rồi agent nhận nhiệm vụ của tình huống.',
+              'Each version is written as AGENTS.md in a copy of the sample folder, then the agent gets the scenario task.',
+            )}{' '}
+        {L('Kết quả thuộc đúng bản trong manifest này.', 'Results belong to the versions frozen in this manifest.')}
+      </small>
+      {differs && (
+        <p role="note" data-testid="manifest-differs">
+          {L(
+            'Nguồn A/B hiện tại khác bản trong manifest. Lần chạy vẫn dùng bản trong manifest.',
+            'The current A/B sources differ from this manifest. Runs still use the manifest versions.',
+          )}
+        </p>
+      )}
+      {state.error && <p role="alert">{say(state.error)}</p>}
+      <div className="trial-run-controls">
+        <label>
+          {L('Số lần mỗi bản', 'Attempts per version')}
+          <input
+            type="number"
+            min={1}
+            max={TEST_LIMITS.attempts}
+            value={attempts}
+            disabled={running}
+            onChange={e => setAttempts(Math.min(TEST_LIMITS.attempts, Math.max(1, Math.round(+e.target.value) || 1)))}
+          />
+        </label>
+        <button
+          disabled={running || !active}
+          onClick={() => {
+            setShown('');
+            void m.startRun(active, manifest.id, attempts);
+          }}
+        >
+          {L('Chạy phiên thử', 'Run trial')}
+        </button>
+        {running ? (
+          <button onClick={() => m.stopRun(active, manifest.id)}>{L('Dừng', 'Stop')}</button>
+        ) : (
+          run &&
+          left > 0 && (
+            <button onClick={() => m.continueRun(active, manifest.id, run.id)}>{L('Tiếp tục', 'Continue')}</button>
+          )
+        )}
+      </div>
+      {state.runs.length > 1 && (
+        <label>
+          {L('Lần chạy', 'Run')}
+          <select value={run?.id || ''} onChange={e => setShown(e.target.value)}>
+            {state.runs.map(r => (
+              <option key={r.id} value={r.id}>
+                {new Date(r.createdAt).toLocaleString()} · {r.provider} {r.model}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {run && (
+        <div className="trial-run" data-testid="manifest-run">
+          <p role="status">
+            {running && state.running === run.id && state.progress
+              ? L(
+                  `Đang chạy bản ${state.progress.side.toUpperCase()}, lần ${state.progress.attempt}…`,
+                  `Running version ${state.progress.side.toUpperCase()}, attempt ${state.progress.attempt}…`,
+                )
+              : left
+                ? L(
+                    `Đã xong ${order.length - left}/${order.length} lượt.`,
+                    `${order.length - left} of ${order.length} calls done.`,
+                  )
+                : L(`Đã xong ${order.length} lượt.`, `All ${order.length} calls done.`)}{' '}
+            {run.tests[0] && !run.tests[0].must.length && !run.tests[0].never.length
+              ? L(
+                  'Tình huống không có dòng Phải có hoặc Cấm có, nên câu trả lời không được chấm.',
+                  'The scenario has no Must have or Must not have line, so answers are not scored.',
+                )
+              : L(`Đạt: A ${tally('a')} · B ${tally('b')}.`, `Passed: A ${tally('a')} · B ${tally('b')}.`)}
+          </p>
+          <small>
+            {run.provider} · {run.model}
+            {run.effort ? ` · ${run.effort}` : ''}
+            {run.sample ? ` · ${run.sample.name} (${run.sample.files})` : ''}
+          </small>
+          <table>
+            <thead>
+              <tr>
+                <th>{L('Lần', 'Attempt')}</th>
+                <th>A</th>
+                <th>B</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: run.attempts }, (_, i) => i + 1).map(attempt => (
+                <tr key={attempt}>
+                  <td>{attempt}</td>
+                  {(['a', 'b'] as const).map(side => {
+                    const call = run.calls.find(c => c.side === side && c.attempt === attempt && c.test === 0);
+                    return (
+                      <td key={side} data-call={`${side}${attempt}`}>
+                        <strong>{verdict(call)}</strong>
+                        {call?.answer && <pre>{call.answer}</pre>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }
