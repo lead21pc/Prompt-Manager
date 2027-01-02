@@ -26,7 +26,7 @@ import ComparisonSources from './ComparisonSources';
 import { createPortal } from 'react-dom';
 import { createSlots, ModuleSlotsProvider } from './module-slots';
 import type { ModuleSlots } from './module-slots';
-import { ModuleView } from './StudioCanvas';
+import { ModuleView } from './ModuleView';
 
 export type Output =
   | { type: 'source'; side: ComparisonSide }
