@@ -79,6 +79,22 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
       else if (drawer === 'files') setDrawer(null);
     }
   }, [canvasFiles]);
+  // Ctrl+S on the board saves the canvas. A document editor on the board saves its file instead and stops the key there.
+  const saveCanvasKey = useRef(() => {});
+  saveCanvasKey.current = () => {
+    if (trial.enabled) void trial.saveCanvas();
+  };
+  useEffect(() => {
+    if (root.workbench !== 'advanced') return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveCanvasKey.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [root.workbench]);
   const toggle = (name: Drawer) => {
     setDrawer(d => (d === name ? null : name));
     if (name === 'files') setSettings({ files: true });
@@ -273,7 +289,11 @@ function Canvas({ files, surfaces }: { files: React.ReactNode; surfaces: Partial
             L('Chọn workspace để lưu board', 'Choose a workspace to save the board')}
         </small>
         <div className="studio-toolbar-actions">
-          <button disabled={!trial.enabled} onClick={() => void trial.saveCanvas()}>
+          <button
+            disabled={!trial.enabled}
+            title={L('Lưu canvas (Ctrl+S)', 'Save canvas (Ctrl+S)')}
+            onClick={() => void trial.saveCanvas()}
+          >
             {L('Lưu canvas', 'Save canvas')}
           </button>
           <button
